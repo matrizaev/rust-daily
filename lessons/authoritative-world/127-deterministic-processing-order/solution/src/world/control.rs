@@ -7,11 +7,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -31,7 +31,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }

@@ -4,8 +4,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -37,14 +37,16 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &World,
     worker: &mut impl NavigationWorker,
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }

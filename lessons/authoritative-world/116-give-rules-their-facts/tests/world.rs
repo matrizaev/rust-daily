@@ -73,11 +73,11 @@ fn only_the_assigned_living_actor_can_move() {
         .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
         .unwrap();
     assert_eq!(
-        world.move_actor(ControllerId(99), FAR),
+        world.submit_move(ControllerId(99), FAR),
         Err(ActionError::UnknownController)
     );
     assert_eq!(
-        world.move_actor(PLAYER_CTL, ORIGIN),
+        world.submit_move(PLAYER_CTL, ORIGIN),
         Ok(MovementOutcome::Unchanged { actor: PLAYER })
     );
     assert!(
@@ -86,12 +86,12 @@ fn only_the_assigned_living_actor_can_move() {
             .is_ok()
     );
     assert_eq!(
-        world.move_actor(TARGET_CTL, FAR),
+        world.submit_move(TARGET_CTL, FAR),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = world.move_actor(PLAYER_CTL, FAR);
-    world.move_actor(PLAYER_CTL, ORIGIN).unwrap();
+    let first = world.submit_move(PLAYER_CTL, FAR);
+    world.submit_move(PLAYER_CTL, ORIGIN).unwrap();
     assert_eq!(
         first,
         Ok(MovementOutcome::Moved {
@@ -129,7 +129,7 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
             liveness: Liveness::Alive
         }
     );
-    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, FAR).is_ok());
     snapshot.target.liveness = Liveness::Dead;
     assert_eq!(snapshot.target.position, NEAR);
     assert_eq!(snapshot.target.liveness, Liveness::Dead);
@@ -166,7 +166,7 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
         decide_attack(&world.observe(PLAYER_CTL, PLAYER).unwrap()),
         None
     );
-    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, FAR).is_ok());
     assert_eq!(
         decide_attack(&world.observe(PLAYER_CTL, TARGET).unwrap()),
         None

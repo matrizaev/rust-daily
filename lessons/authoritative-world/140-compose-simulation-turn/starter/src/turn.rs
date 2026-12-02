@@ -34,7 +34,7 @@ pub struct TurnReport {
 }
 
 impl TurnInput {
-    fn execute(self, world: &mut World) -> InputReport {
+    fn submit_to(self, world: &mut World) -> InputReport {
         match self {
             Self::Intent { controller, intent } => InputReport::Action(ActionReport {
                 controller,

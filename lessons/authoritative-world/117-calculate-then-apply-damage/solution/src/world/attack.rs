@@ -39,7 +39,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)

@@ -1551,7 +1551,7 @@
     "conceptId": "controller-assignment-authority",
     "difficulty": "medium",
     "estimatedMinutes": 9,
-    "scenario": "On Day 1 the world could admit an actor and report its health. Today a player can ask to attack. If controller 10 is assigned to actor 1 and requests an attack on actor 2, actor 1 must do the attacking. The caller picks only the target; otherwise it could name someone else's actor as the attacker. An attack can also defeat an actor, so the world now needs to distinguish living health from death."
+    "scenario": "On Day 1 the world could admit an actor and report its health. Today a controller can request an attack. If controller 10 is assigned to actor 1 and requests an attack on actor 2, actor 1 must do the attacking. The caller picks only the target; otherwise it could name someone else's actor as the attacker. An attack can also defeat an actor, so the world now needs to distinguish living health from death."
   },
   {
     "schemaVersion": 2,
@@ -1593,7 +1593,7 @@
     "conceptId": "intent-pure-policy",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "A creature controller is the first autonomous input source. It can read the observation from Day 4, but still needs a policy. Position::distance is supplied so it can prefer a nearby target. Its decision is a proposal only; the world still decides whether an attack can commit."
+    "scenario": "A creature controller is the first autonomous input source. It can read the observation from Day 4, but still needs a policy. Position::manhattan_distance is supplied so it can prefer a nearby target. Its decision is a proposal only; the world still decides whether an attack can commit."
   },
   {
     "schemaVersion": 2,
@@ -1621,7 +1621,7 @@
     "conceptId": "rule-fact-boundaries",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The melee command now has a one-step reach, and actor setup supplies armor that reduces damage. Both mechanics are already in the starter, along with the existing self-target and liveness rules. The supplied check_attack reads the entire World just to gather four facts, so the attack path looks up the participants twice."
+    "scenario": "The melee command now has a one-step reach, and actor setup supplies armor that reduces damage. Both mechanics are already in the starter, along with the existing self-target and liveness rules. The supplied check_attack reads the entire World just to gather four facts, so the attack path looks up the participants twice. The supplied reach check uses Position::manhattan_distance: horizontal plus vertical separation."
   },
   {
     "schemaVersion": 2,
@@ -1649,7 +1649,7 @@
     "conceptId": "semantic-no-change",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The host needs to distinguish a rejected attack, an armored block and an applied hit. The supplied data model uses Blocked and a private AppliedAttack with positive actual damage and PostHitState. The intent adapter now wraps MovementOutcome for moves, rather than inferring whether they happened."
+    "scenario": "The host needs to distinguish a rejected attack, an armored block and an applied hit. The supplied data model uses Blocked and a private AppliedAttack with positive actual damage and PostHitState. The supplied input code replaces submit_move with submit and Intent::Move. The shared execute_intent passes the resolved actor ID to the private move_actor and wraps its MovementOutcome."
   },
   {
     "schemaVersion": 2,
@@ -1677,7 +1677,7 @@
     "conceptId": "independent-gameplay-operations",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The simulation now supports item drops. The supplied lifecycle holds a potential drop only while alive and moves it into corpse loot on death. Collection is a different player command: a failed loot request must not undo a successful attack. The supplied claim_loot validates and consumes corpse loot; wire its independent entry point."
+    "scenario": "The simulation now supports item drops. Configure ActorSetup::potential_drop at admission. The supplied lifecycle holds that item only while alive and moves it into corpse loot on death. Collection is a separate command: a failed loot request must not undo a successful attack. The supplied claim_loot validates and consumes corpse loot; wire its independent entry point."
   },
   {
     "schemaVersion": 2,
@@ -1789,7 +1789,7 @@
     "conceptId": "detached-worker-request",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "A route request can outlive a turn. The supplied navigation module checks external authority and life and applies a finished route through the same Actor::relocate as a direct move. The supplied route creation and result application use different error types. Direct movement to the current position succeeds unchanged, but requesting a route there returns AlreadyThere. RouteRequest still borrows the actor position, though. Capture the position at submission so the worker need not retain access to World."
+    "scenario": "A route request can outlive a turn. The supplied navigation module checks external authority and life and applies a finished route through the same Actor::relocate as a direct move. The supplied route creation and result application use different error types. Direct movement to the current position succeeds unchanged, but requesting a route there returns AlreadyThere. RouteRequest still borrows the actor position, though. Capture the position at request creation so the worker need not retain access to World."
   },
   {
     "schemaVersion": 2,
@@ -1803,7 +1803,7 @@
     "conceptId": "register-repository-port",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "InlineNavigator currently plans a route locally. Another driver needs to hand the same owned request to a deferred planner. The supplied world now stores its ordered assignments directly and keeps autonomous execution beside regular control; the behavior is unchanged. Decouple queue_route from its concrete worker."
+    "scenario": "InlineNavigator currently plans a route locally. Another driver needs to hand the same owned request to a deferred planner. The supplied world now stores its ordered assignments directly and keeps autonomous execution beside regular control; the behavior is unchanged. Decouple dispatch_route from its concrete worker."
   },
   {
     "schemaVersion": 2,
@@ -1817,7 +1817,7 @@
     "conceptId": "navigation-dispatch-choice",
     "difficulty": "advanced",
     "estimatedMinutes": 9,
-    "scenario": "The host now supplies two planners: InlineNavigator computes immediately, and DeferredNavigator keeps one request for an external planner. Configuration selects between them after the program starts. The existing queue_route call needs to accept that selected worker without losing direct calls for concrete implementations. If the deferred mailbox is full, it returns the original request; worker selection must preserve that contract."
+    "scenario": "The host now supplies two planners: InlineNavigator computes immediately, and DeferredNavigator keeps one request for an external planner. Configuration selects between them after the program starts. The existing dispatch_route call needs to accept that selected worker without losing direct calls for concrete implementations. If the deferred mailbox is full, it returns the original request; worker selection must preserve that contract."
   },
   {
     "schemaVersion": 2,
@@ -1845,7 +1845,7 @@
     "conceptId": "navigation-context-revision",
     "difficulty": "advanced",
     "estimatedMinutes": 9,
-    "scenario": "An actor can move away and back or request a different destination within one lifetime. The supplied Actor::relocate now updates a navigation revision only on actual movement and returns the same typed result for direct moves and routes. Use that revision to supersede older requests while keeping unchanged moves and combat from invalidating them."
+    "scenario": "An actor can move away and back or request a different destination within one lifetime. The supplied Actor::relocate now updates a navigation revision only on actual movement and returns the same typed result for direct moves and routes. Creating a request captures work and advances its revision; it does not dispatch it. Use that revision to supersede older requests while keeping unchanged moves and combat from invalidating them."
   },
   {
     "schemaVersion": 2,
@@ -1859,7 +1859,7 @@
     "conceptId": "return-owned-worker-request",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The host must retry a deferred route after a full mailbox without submitting a new navigation revision. The worker and dispatch types already promise to return the original owned RouteRequest on refusal; the full-mailbox branch is the part you will implement."
+    "scenario": "The host must retry a deferred route after a full mailbox without creating a request with a new revision. The worker and dispatch types already promise to return the original owned RouteRequest on refusal; the full-mailbox branch is the part you will implement."
   },
   {
     "schemaVersion": 2,
@@ -1957,6 +1957,6 @@
     "conceptId": "simulation-turn-composition",
     "difficulty": "advanced",
     "estimatedMinutes": 9,
-    "scenario": "The host needs one turn boundary for elapsed time, ready route results, externally authorized inputs, and ordered autonomous decisions. The supplied TurnInput::execute already routes input through its appropriate authority boundary. Assemble the phases and keep their structured reports rather than projecting them into client updates."
+    "scenario": "The host needs one turn boundary for elapsed time, ready route results, externally authorized inputs, and ordered autonomous decisions. The supplied TurnInput::submit_to already routes input through its appropriate authority boundary. Assemble the phases and keep their structured reports rather than projecting them into client updates."
   }
 ]

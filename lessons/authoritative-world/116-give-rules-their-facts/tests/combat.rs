@@ -62,7 +62,7 @@ fn attack_eligibility_uses_current_living_participants_and_range() {
         Err(ActionError::OutOfRange)
     );
     assert_eq!(world.health(TARGET), Some(20));
-    assert!(world.move_actor(TARGET_CTL, NEAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, NEAR).is_ok());
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
     assert_eq!(
         attack(&mut world, PLAYER_CTL, TARGET),

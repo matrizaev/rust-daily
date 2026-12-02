@@ -11,11 +11,15 @@ pub enum AutonomousControllerError {
 
 impl World {
     pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(&mut self, source: ActorId, intent: Intent) -> Result<(), ActionError> {
+    pub(super) fn execute_intent(
+        &mut self,
+        source: ActorId,
+        intent: Intent,
+    ) -> Result<(), ActionError> {
         match intent {
             Intent::Attack { target } => self.attack(source, target),
         }
@@ -39,7 +43,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }

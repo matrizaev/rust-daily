@@ -68,12 +68,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get(&id)
@@ -106,14 +106,14 @@ impl World {
         if actor.position != result.origin {
             return Err(RouteApplyError::StaleOrigin);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         Ok(actor.relocate(result.actor, result.destination))
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {

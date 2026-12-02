@@ -34890,11 +34890,11 @@ Source: `lessons/authoritative-world/111-controller-authority`
 
 ### Scenario
 
-On Day 1 the world could admit an actor and report its health. Today a player can ask to attack. If controller 10 is assigned to actor 1 and requests an attack on actor 2, actor 1 must do the attacking. The caller picks only the target; otherwise it could name someone else's actor as the attacker. An attack can also defeat an actor, so the world now needs to distinguish living health from death.
+On Day 1 the world could admit an actor and report its health. Today a controller can request an attack. If controller 10 is assigned to actor 1 and requests an attack on actor 2, actor 1 must do the attacking. The caller picks only the target; otherwise it could name someone else's actor as the attacker. An attack can also defeat an actor, so the world now needs to distinguish living health from death.
 
 ### Task
 
-Edit only src/world.rs. Use the supplied ActorSetup as the second parameter to admit. Add a private HashMap<ControllerId, ActorId> to World and extend AdmissionError with ControllerAlreadyAssigned. Get a vacant entry in each map before inserting into either: an occupied actor entry returns ActorAlreadyExists; an occupied controller entry returns ControllerAlreadyAssigned. Commit both only after both entries are vacant. Store ActorLife::Alive(setup.health) and setup.attack_power on the actor; record the controller’s assigned ActorId. Add life_of(id) -> Option<ActorLife> and keep health(id) as the numeric projection. Add player_attack(controller, target) -> Result<(), ActionError>: look up the source with a non-public actor_for returning Option<ActorId>, turn None into UnknownController, and delegate to the supplied attack. That code already handles damage and death and expects the new actor fields.
+Edit only src/world.rs. Use the supplied ActorSetup as the second parameter to admit. Add a private HashMap<ControllerId, ActorId> to World and extend AdmissionError with ControllerAlreadyAssigned. Get a vacant entry in each map before inserting into either: an occupied actor entry returns ActorAlreadyExists; an occupied controller entry returns ControllerAlreadyAssigned. Commit both only after both entries are vacant. Store ActorLife::Alive(setup.health) and setup.attack_power on the actor; record the controller’s assigned ActorId. Add life_of(id) -> Option<ActorLife> and keep health(id) as the numeric projection. Add submit_attack(controller, target) -> Result<(), ActionError>: look up the source with a non-public actor_for returning Option<ActorId>, turn None into UnknownController, and delegate to the supplied attack. That code already handles damage and death and expects the new actor fields.
 
 ### Concept context
 
@@ -35085,7 +35085,7 @@ fn duplicate_admission_never_replaces_an_actor_or_leaks_an_assignment() {
     assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(world.health(TARGET), None);
     assert_eq!(
-        world.player_attack(UNASSIGNED, PLAYER),
+        world.submit_attack(UNASSIGNED, PLAYER),
         Err(ActionError::UnknownController)
     );
     world.admit(TARGET, actor(TARGET_CTL, 30, 13)).unwrap();
@@ -35101,22 +35101,22 @@ fn an_attack_uses_the_assigned_actors_power_and_saturates_at_zero() {
     world.admit(PLAYER, actor(PLAYER_CTL, 100, 20)).unwrap();
     world.admit(TARGET, actor(TARGET_CTL, 30, 13)).unwrap();
     assert_eq!(
-        world.player_attack(UNASSIGNED, TARGET),
+        world.submit_attack(UNASSIGNED, TARGET),
         Err(ActionError::UnknownController)
     );
     assert_eq!(
-        world.player_attack(PLAYER_CTL, ActorId(99)),
+        world.submit_attack(PLAYER_CTL, ActorId(99)),
         Err(ActionError::UnknownActor(ActorId(99)))
     );
     assert_eq!(world.health(TARGET), Some(30));
-    assert_eq!(world.player_attack(TARGET_CTL, PLAYER), Ok(()));
+    assert_eq!(world.submit_attack(TARGET_CTL, PLAYER), Ok(()));
     assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.submit_attack(PLAYER_CTL, TARGET), Ok(()));
     assert_eq!(
         world.life_of(TARGET),
         Some(ActorLife::Alive(10.try_into().unwrap()))
     );
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.submit_attack(PLAYER_CTL, TARGET), Ok(()));
     assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead));
     assert_eq!(world.health(TARGET), Some(0));
 }
@@ -35127,19 +35127,19 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
     world.admit(PLAYER, actor(PLAYER_CTL, 100, 20)).unwrap();
     world.admit(TARGET, actor(TARGET_CTL, 20, 13)).unwrap();
     assert_eq!(
-        world.player_attack(PLAYER_CTL, PLAYER),
+        world.submit_attack(PLAYER_CTL, PLAYER),
         Err(ActionError::SelfTarget)
     );
     assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(world.health(TARGET), Some(20));
 
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.submit_attack(PLAYER_CTL, TARGET), Ok(()));
     assert_eq!(
-        world.player_attack(TARGET_CTL, PLAYER),
+        world.submit_attack(TARGET_CTL, PLAYER),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(
-        world.player_attack(PLAYER_CTL, TARGET),
+        world.submit_attack(PLAYER_CTL, TARGET),
         Err(ActionError::TargetDefeated)
     );
     assert_eq!(world.health(PLAYER), Some(100));
@@ -35151,7 +35151,7 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
 ### Progressive hints
 
 1. Keep the Day 1 actor map, and add a second map keyed by ControllerId. A request already gives you the controller, so a lookup should take you straight to the assigned ActorId.
-2. Hold both Entry::Vacant handles before calling insert on either. In health(id), map life_of(id) with ActorLife::projected_health; in player_attack, turn the optional source into UnknownController with ok_or.
+2. Hold both Entry::Vacant handles before calling insert on either. In health(id), map life_of(id) with ActorLife::projected_health; in submit_attack, turn the optional source into UnknownController with ok_or.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
@@ -35205,7 +35205,7 @@ Source: `lessons/authoritative-world/111-controller-authority/compile_fail/actor
 ```rust
 use rust_daily_lesson::{ActorId, World};
 fn main() {
-    let _ = World::default().player_attack(ActorId(1), ActorId(2));
+    let _ = World::default().submit_attack(ActorId(1), ActorId(2));
 }
 ```
 
@@ -35285,7 +35285,7 @@ impl World {
         self.life_of(id).map(ActorLife::projected_health)
     }
 
-    pub fn player_attack(
+    pub fn submit_attack(
         &mut self,
         controller: ControllerId,
         target: ActorId,
@@ -35340,7 +35340,7 @@ The host now sends relocation requests. An actor must be alive to move, just as 
 
 ### Task
 
-Edit src/world.rs. Store the supplied Position on admission and expose position(id) -> Option<Position>. Implement World::move_actor(controller, position) -> Result<MovementOutcome, ActionError>. Resolve the optional actor_for lookup to UnknownController on a miss. Report UnknownActor with the resolved ID if actor storage has no record, and reject a dead actor before any write. Return Unchanged { actor } when the position matches; otherwise save the old position, apply the relocation, and return Moved { actor, from, to }.
+Edit src/world.rs. Store the supplied Position on admission and expose position(id) -> Option<Position>. Implement World::submit_move(controller, destination) -> Result<MovementOutcome, ActionError>. Resolve the optional actor_for lookup to UnknownController on a miss. Report UnknownActor with the resolved ID if actor storage has no record, and reject a dead actor before any write. Return Unchanged { actor } when the destination equals the current position; otherwise save the old position, apply the relocation, and return Moved { actor, from, to }.
 
 ### Concept context
 
@@ -35413,7 +35413,7 @@ impl World {
         self.life_of(id).map(ActorLife::projected_health)
     }
 
-    pub fn player_attack(
+    pub fn submit_attack(
         &mut self,
         controller: ControllerId,
         target: ActorId,
@@ -35591,16 +35591,16 @@ fn world_applies_hits_and_handles_missing_targets() {
     world
         .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.submit_attack(PLAYER_CTL, TARGET), Ok(()));
     assert_eq!(
         world.life_of(TARGET),
         Some(ActorLife::Alive(10.try_into().unwrap()))
     );
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.submit_attack(PLAYER_CTL, TARGET), Ok(()));
     assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead));
     assert_eq!(world.health(TARGET), Some(0));
     assert_eq!(
-        world.player_attack(PLAYER_CTL, ActorId(99)),
+        world.submit_attack(PLAYER_CTL, ActorId(99)),
         Err(ActionError::UnknownActor(ActorId(99)))
     );
 }
@@ -35619,11 +35619,11 @@ fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
         Err(AdmissionError::ControllerAlreadyAssigned)
     );
     assert_eq!(
-        world.player_attack(ControllerId(99), PLAYER),
+        world.submit_attack(ControllerId(99), PLAYER),
         Err(ActionError::UnknownController)
     );
     assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(world.player_attack(TARGET_CTL, PLAYER), Ok(()));
+    assert_eq!(world.submit_attack(TARGET_CTL, PLAYER), Ok(()));
     assert_eq!(world.health(PLAYER), Some(87));
 }
 
@@ -35637,21 +35637,21 @@ fn only_the_assigned_living_actor_can_move() {
         .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
         .unwrap();
     assert_eq!(
-        world.move_actor(ControllerId(99), FAR),
+        world.submit_move(ControllerId(99), FAR),
         Err(ActionError::UnknownController)
     );
     assert_eq!(
-        world.move_actor(PLAYER_CTL, ORIGIN),
+        world.submit_move(PLAYER_CTL, ORIGIN),
         Ok(MovementOutcome::Unchanged { actor: PLAYER })
     );
-    assert!(world.player_attack(PLAYER_CTL, TARGET).is_ok());
+    assert!(world.submit_attack(PLAYER_CTL, TARGET).is_ok());
     assert_eq!(
-        world.move_actor(TARGET_CTL, FAR),
+        world.submit_move(TARGET_CTL, FAR),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = world.move_actor(PLAYER_CTL, FAR);
-    world.move_actor(PLAYER_CTL, ORIGIN).unwrap();
+    let first = world.submit_move(PLAYER_CTL, FAR);
+    world.submit_move(PLAYER_CTL, ORIGIN).unwrap();
     assert_eq!(
         first,
         Ok(MovementOutcome::Moved {
@@ -35673,19 +35673,19 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
     assert_eq!(
-        world.player_attack(PLAYER_CTL, PLAYER),
+        world.submit_attack(PLAYER_CTL, PLAYER),
         Err(ActionError::SelfTarget)
     );
     assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(world.health(TARGET), Some(20));
 
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.submit_attack(PLAYER_CTL, TARGET), Ok(()));
     assert_eq!(
-        world.player_attack(TARGET_CTL, PLAYER),
+        world.submit_attack(TARGET_CTL, PLAYER),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(
-        world.player_attack(PLAYER_CTL, TARGET),
+        world.submit_attack(PLAYER_CTL, TARGET),
         Err(ActionError::TargetDefeated)
     );
     assert_eq!(world.health(PLAYER), Some(100));
@@ -35808,14 +35808,14 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
         self.life_of(id).map(ActorLife::projected_health)
     }
 
-    pub fn player_attack(
+    pub fn submit_attack(
         &mut self,
         controller: ControllerId,
         target: ActorId,
@@ -35826,7 +35826,7 @@ impl World {
         self.attack(source, target)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -35835,13 +35835,13 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub fn move_actor(
+    pub fn submit_move(
         &mut self,
         controller: ControllerId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let id = self
             .actor_for(controller)
@@ -35855,14 +35855,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -35916,7 +35916,7 @@ The controller input boundary needs detached facts, not references to world stat
 
 ### Task
 
-Edit src/observation.rs. Implement World::observe to return Result<Observation, ObservationError>. Use actor_for to find the source or return UnknownController. Use actor_view once per participant; if a lookup fails, return UnknownActor with that participant’s ID. Dead actors are still observable. Fill OwnActor with its ID, position and ObservedLife; match ActorLife to copy the positive health or Dead. Fill VisibleActor with the target’s ID, position and Liveness only. Return values that remain valid without World.
+Edit src/observation.rs. Implement World::observe to return Result<Observation, ObservationError>. Use actor_for to find the source or return UnknownController. Use the internal World::actor lookup once per participant; if a lookup fails, return UnknownActor with that participant’s ID. Dead actors are still observable. Fill OwnActor with its ID, position and ObservedLife; match ActorLife to copy the positive health or Dead. Fill VisibleActor with the target’s ID, position and Liveness only. Return values that remain valid without World.
 
 ### Concept context
 
@@ -36073,14 +36073,14 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
         self.life_of(id).map(ActorLife::projected_health)
     }
 
-    pub fn player_attack(
+    pub fn submit_attack(
         &mut self,
         controller: ControllerId,
         target: ActorId,
@@ -36091,7 +36091,7 @@ impl World {
         self.attack(source, target)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -36100,13 +36100,13 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub fn move_actor(
+    pub fn submit_move(
         &mut self,
         controller: ControllerId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let id = self
             .actor_for(controller)
@@ -36120,14 +36120,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -36266,16 +36266,16 @@ fn world_applies_hits_and_handles_missing_targets() {
     world
         .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.submit_attack(PLAYER_CTL, TARGET), Ok(()));
     assert_eq!(
         world.life_of(TARGET),
         Some(ActorLife::Alive(10.try_into().unwrap()))
     );
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.submit_attack(PLAYER_CTL, TARGET), Ok(()));
     assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead));
     assert_eq!(world.health(TARGET), Some(0));
     assert_eq!(
-        world.player_attack(PLAYER_CTL, ActorId(99)),
+        world.submit_attack(PLAYER_CTL, ActorId(99)),
         Err(ActionError::UnknownActor(ActorId(99)))
     );
 }
@@ -36294,11 +36294,11 @@ fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
         Err(AdmissionError::ControllerAlreadyAssigned)
     );
     assert_eq!(
-        world.player_attack(ControllerId(99), PLAYER),
+        world.submit_attack(ControllerId(99), PLAYER),
         Err(ActionError::UnknownController)
     );
     assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(world.player_attack(TARGET_CTL, PLAYER), Ok(()));
+    assert_eq!(world.submit_attack(TARGET_CTL, PLAYER), Ok(()));
     assert_eq!(world.health(PLAYER), Some(87));
 }
 
@@ -36312,21 +36312,21 @@ fn only_the_assigned_living_actor_can_move() {
         .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
         .unwrap();
     assert_eq!(
-        world.move_actor(ControllerId(99), FAR),
+        world.submit_move(ControllerId(99), FAR),
         Err(ActionError::UnknownController)
     );
     assert_eq!(
-        world.move_actor(PLAYER_CTL, ORIGIN),
+        world.submit_move(PLAYER_CTL, ORIGIN),
         Ok(MovementOutcome::Unchanged { actor: PLAYER })
     );
-    assert!(world.player_attack(PLAYER_CTL, TARGET).is_ok());
+    assert!(world.submit_attack(PLAYER_CTL, TARGET).is_ok());
     assert_eq!(
-        world.move_actor(TARGET_CTL, FAR),
+        world.submit_move(TARGET_CTL, FAR),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = world.move_actor(PLAYER_CTL, FAR);
-    world.move_actor(PLAYER_CTL, ORIGIN).unwrap();
+    let first = world.submit_move(PLAYER_CTL, FAR);
+    world.submit_move(PLAYER_CTL, ORIGIN).unwrap();
     assert_eq!(
         first,
         Ok(MovementOutcome::Moved {
@@ -36364,7 +36364,7 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
             liveness: Liveness::Alive
         }
     );
-    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, FAR).is_ok());
     snapshot.target.liveness = Liveness::Dead;
     assert_eq!(snapshot.target.position, NEAR);
     assert_eq!(snapshot.target.liveness, Liveness::Dead);
@@ -36393,19 +36393,19 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
     assert_eq!(
-        world.player_attack(PLAYER_CTL, PLAYER),
+        world.submit_attack(PLAYER_CTL, PLAYER),
         Err(ActionError::SelfTarget)
     );
     assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(world.health(TARGET), Some(20));
 
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.submit_attack(PLAYER_CTL, TARGET), Ok(()));
     assert_eq!(
-        world.player_attack(TARGET_CTL, PLAYER),
+        world.submit_attack(TARGET_CTL, PLAYER),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(
-        world.player_attack(PLAYER_CTL, TARGET),
+        world.submit_attack(PLAYER_CTL, TARGET),
         Err(ActionError::TargetDefeated)
     );
     assert_eq!(world.health(PLAYER), Some(100));
@@ -36528,10 +36528,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -36583,7 +36583,7 @@ Source: `lessons/authoritative-world/114-separate-policy-from-mechanics`
 
 ### Scenario
 
-A creature controller is the first autonomous input source. It can read the observation from Day 4, but still needs a policy. Position::distance is supplied so it can prefer a nearby target. Its decision is a proposal only; the world still decides whether an attack can commit.
+A creature controller is the first autonomous input source. It can read the observation from Day 4, but still needs a policy. Position::manhattan_distance is supplied so it can prefer a nearby target. Its decision is a proposal only; the world still decides whether an attack can commit.
 
 ### Task
 
@@ -36635,7 +36635,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -36712,10 +36712,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -36797,14 +36797,14 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
         self.life_of(id).map(ActorLife::projected_health)
     }
 
-    pub fn player_attack(
+    pub fn submit_attack(
         &mut self,
         controller: ControllerId,
         target: ActorId,
@@ -36815,7 +36815,7 @@ impl World {
         self.attack(source, target)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -36824,13 +36824,13 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub fn move_actor(
+    pub fn submit_move(
         &mut self,
         controller: ControllerId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let id = self
             .actor_for(controller)
@@ -36844,14 +36844,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -36990,16 +36990,16 @@ fn world_applies_hits_and_handles_missing_targets() {
     world
         .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.submit_attack(PLAYER_CTL, TARGET), Ok(()));
     assert_eq!(
         world.life_of(TARGET),
         Some(ActorLife::Alive(10.try_into().unwrap()))
     );
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.submit_attack(PLAYER_CTL, TARGET), Ok(()));
     assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead));
     assert_eq!(world.health(TARGET), Some(0));
     assert_eq!(
-        world.player_attack(PLAYER_CTL, ActorId(99)),
+        world.submit_attack(PLAYER_CTL, ActorId(99)),
         Err(ActionError::UnknownActor(ActorId(99)))
     );
 }
@@ -37018,11 +37018,11 @@ fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
         Err(AdmissionError::ControllerAlreadyAssigned)
     );
     assert_eq!(
-        world.player_attack(ControllerId(99), PLAYER),
+        world.submit_attack(ControllerId(99), PLAYER),
         Err(ActionError::UnknownController)
     );
     assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(world.player_attack(TARGET_CTL, PLAYER), Ok(()));
+    assert_eq!(world.submit_attack(TARGET_CTL, PLAYER), Ok(()));
     assert_eq!(world.health(PLAYER), Some(87));
 }
 
@@ -37036,21 +37036,21 @@ fn only_the_assigned_living_actor_can_move() {
         .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
         .unwrap();
     assert_eq!(
-        world.move_actor(ControllerId(99), FAR),
+        world.submit_move(ControllerId(99), FAR),
         Err(ActionError::UnknownController)
     );
     assert_eq!(
-        world.move_actor(PLAYER_CTL, ORIGIN),
+        world.submit_move(PLAYER_CTL, ORIGIN),
         Ok(MovementOutcome::Unchanged { actor: PLAYER })
     );
-    assert!(world.player_attack(PLAYER_CTL, TARGET).is_ok());
+    assert!(world.submit_attack(PLAYER_CTL, TARGET).is_ok());
     assert_eq!(
-        world.move_actor(TARGET_CTL, FAR),
+        world.submit_move(TARGET_CTL, FAR),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = world.move_actor(PLAYER_CTL, FAR);
-    world.move_actor(PLAYER_CTL, ORIGIN).unwrap();
+    let first = world.submit_move(PLAYER_CTL, FAR);
+    world.submit_move(PLAYER_CTL, ORIGIN).unwrap();
     assert_eq!(
         first,
         Ok(MovementOutcome::Moved {
@@ -37088,7 +37088,7 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
             liveness: Liveness::Alive
         }
     );
-    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, FAR).is_ok());
     snapshot.target.liveness = Liveness::Dead;
     assert_eq!(snapshot.target.position, NEAR);
     assert_eq!(snapshot.target.liveness, Liveness::Dead);
@@ -37125,7 +37125,7 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
         decide_attack(&world.observe(PLAYER_CTL, PLAYER).unwrap()),
         None
     );
-    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, FAR).is_ok());
     assert_eq!(
         decide_attack(&world.observe(PLAYER_CTL, TARGET).unwrap()),
         None
@@ -37142,19 +37142,19 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
     assert_eq!(
-        world.player_attack(PLAYER_CTL, PLAYER),
+        world.submit_attack(PLAYER_CTL, PLAYER),
         Err(ActionError::SelfTarget)
     );
     assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(world.health(TARGET), Some(20));
 
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.submit_attack(PLAYER_CTL, TARGET), Ok(()));
     assert_eq!(
-        world.player_attack(TARGET_CTL, PLAYER),
+        world.submit_attack(TARGET_CTL, PLAYER),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(
-        world.player_attack(PLAYER_CTL, TARGET),
+        world.submit_attack(PLAYER_CTL, TARGET),
         Err(ActionError::TargetDefeated)
     );
     assert_eq!(world.health(PLAYER), Some(100));
@@ -37166,7 +37166,7 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
 ### Progressive hints
 
 1. Policy decides what to ask for. The world decides what is legal at execution time.
-2. Match own.life against ObservedLife::Alive and require target.liveness to be Liveness::Alive. Then check identity and Position::distance. Return a target-only intent rather than executing it.
+2. Match own.life against ObservedLife::Alive and require target.liveness to be Liveness::Alive. Then check identity and Position::manhattan_distance. Return a target-only intent rather than executing it.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
@@ -37205,7 +37205,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -37241,7 +37241,7 @@ The host now admits controllers in one fixed mode: External or Autonomous, with 
 
 ### Task
 
-Edit src/world/control.rs. Implement the private-to-World execute(source, intent) by dispatching Intent::Attack to the supplied attack(source, target). Keep submit on the supplied external_actor check; its narrow error converts to ActionError. Leave the supplied AutonomousControllerError handling in place. The supplied run_autonomous_controller reads its configured target, observes and proposes through policy, and must reach the same execute method. Remove the old player_attack adapter.
+Edit src/world/control.rs. Implement the private-to-World execute_intent(source, intent) by dispatching Intent::Attack to the supplied attack(source, target). Keep submit on the supplied authorize_external_controller check; its narrow error converts to ActionError. Leave the supplied AutonomousControllerError handling in place. The supplied run_autonomous_controller reads its configured target, observes and proposes through policy, and must reach the same execute_intent method. Replace the command-specific submit_attack adapter with submit(controller, Intent::Attack { target }). Movement still has its own submit_move entry point.
 
 ### Concept context
 
@@ -37269,21 +37269,25 @@ pub enum AutonomousControllerError {
 }
 
 impl World {
-    pub fn player_attack(
+    pub fn submit_attack(
         &mut self,
         controller: ControllerId,
         target: ActorId,
     ) -> Result<(), ActionError> {
-        let source = self.external_actor(controller)?;
+        let source = self.authorize_external_controller(controller)?;
         self.attack(source, target)
     }
 
     pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(&mut self, _source: ActorId, _intent: Intent) -> Result<(), ActionError> {
+    pub(super) fn execute_intent(
+        &mut self,
+        _source: ActorId,
+        _intent: Intent,
+    ) -> Result<(), ActionError> {
         todo!("run the already-authorized intent")
     }
 
@@ -37305,7 +37309,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -37335,7 +37339,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -37419,10 +37423,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -37465,7 +37469,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -37556,7 +37560,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -37564,10 +37568,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -37580,7 +37584,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -37589,12 +37596,12 @@ impl World {
             ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
         }
     }
-    pub fn move_actor(
+    pub fn submit_move(
         &mut self,
         controller: ControllerId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -37604,14 +37611,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -37814,11 +37821,11 @@ fn only_the_assigned_living_actor_can_move() {
         .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
         .unwrap();
     assert_eq!(
-        world.move_actor(ControllerId(99), FAR),
+        world.submit_move(ControllerId(99), FAR),
         Err(ActionError::UnknownController)
     );
     assert_eq!(
-        world.move_actor(PLAYER_CTL, ORIGIN),
+        world.submit_move(PLAYER_CTL, ORIGIN),
         Ok(MovementOutcome::Unchanged { actor: PLAYER })
     );
     assert!(
@@ -37827,12 +37834,12 @@ fn only_the_assigned_living_actor_can_move() {
             .is_ok()
     );
     assert_eq!(
-        world.move_actor(TARGET_CTL, FAR),
+        world.submit_move(TARGET_CTL, FAR),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = world.move_actor(PLAYER_CTL, FAR);
-    world.move_actor(PLAYER_CTL, ORIGIN).unwrap();
+    let first = world.submit_move(PLAYER_CTL, FAR);
+    world.submit_move(PLAYER_CTL, ORIGIN).unwrap();
     assert_eq!(
         first,
         Ok(MovementOutcome::Moved {
@@ -37870,7 +37877,7 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
             liveness: Liveness::Alive
         }
     );
-    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, FAR).is_ok());
     snapshot.target.liveness = Liveness::Dead;
     assert_eq!(snapshot.target.position, NEAR);
     assert_eq!(snapshot.target.liveness, Liveness::Dead);
@@ -37907,7 +37914,7 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
         decide_attack(&world.observe(PLAYER_CTL, PLAYER).unwrap()),
         None
     );
-    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, FAR).is_ok());
     assert_eq!(
         decide_attack(&world.observe(PLAYER_CTL, TARGET).unwrap()),
         None
@@ -38030,7 +38037,7 @@ fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
 ### Progressive hints
 
 1. Resolve who may act at the input boundary; do not make the combat operation decide whether a controller is a player or a bot.
-2. The two adapters already share execute. Match on Intent there and pass the resolved source and requested target to attack.
+2. The two adapters already share execute_intent. Match on Intent there and pass the resolved source and requested target to attack.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
@@ -38056,11 +38063,11 @@ fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
       "dependencySet": "std",
       "cases": [
         {
-          "name": "no-direct-player-attack",
+          "name": "no-direct-intent-execution",
           "expectedDiagnostics": [
-            "no method named `player_attack`"
+            "method `execute_intent` is private"
           ],
-          "sourcePath": "compile_fail/no_direct_player_attack.rs"
+          "sourcePath": "compile_fail/no_direct_intent_execution.rs"
         }
       ]
     }
@@ -38070,15 +38077,15 @@ fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
 
 #### Compile-fail fixtures
 
-##### no-direct-player-attack
+##### no-direct-intent-execution
 
-Source: `lessons/authoritative-world/115-unify-actor-execution/compile_fail/no_direct_player_attack.rs`
+Source: `lessons/authoritative-world/115-unify-actor-execution/compile_fail/no_direct_intent_execution.rs`
 
 ```rust
-use rust_daily_lesson::{ActorId, ControllerId, World};
+use rust_daily_lesson::{ActorId, Intent, World};
 
 fn main() {
-    let _ = World::default().player_attack(ControllerId(1), ActorId(2));
+    let _ = World::default().execute_intent(ActorId(1), Intent::Attack { target: ActorId(2) });
 }
 ```
 
@@ -38102,11 +38109,15 @@ pub enum AutonomousControllerError {
 
 impl World {
     pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(&mut self, source: ActorId, intent: Intent) -> Result<(), ActionError> {
+    pub(super) fn execute_intent(
+        &mut self,
+        source: ActorId,
+        intent: Intent,
+    ) -> Result<(), ActionError> {
         match intent {
             Intent::Attack { target } => self.attack(source, target),
         }
@@ -38130,7 +38141,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -38146,6 +38157,8 @@ External input and autonomous policy are mutually exclusive authorities. The two
 **December 6, 2026 · Shared authoritative execution**
 
 ActorSetup now specifies ControlMode for the lifetime. The assignment owns the mode and optional target, while the supplied single-controller pass uses detached policy. Lesson 127 replaces the single-controller entry point with an ordered pass. Tests verify that the rejected external bot command never touches the target.
+
+`submit` replaces `submit_attack` here; `submit_move` stays public through lesson 117. The compile-fail fixture uses the real `execute_intent` method and checks that an external caller cannot bypass controller authorization by supplying an actor ID.
 
 ---
 
@@ -38164,7 +38177,7 @@ Source: `lessons/authoritative-world/116-give-rules-their-facts`
 
 ### Scenario
 
-The melee command now has a one-step reach, and actor setup supplies armor that reduces damage. Both mechanics are already in the starter, along with the existing self-target and liveness rules. The supplied check_attack reads the entire World just to gather four facts, so the attack path looks up the participants twice.
+The melee command now has a one-step reach, and actor setup supplies armor that reduces damage. Both mechanics are already in the starter, along with the existing self-target and liveness rules. The supplied check_attack reads the entire World just to gather four facts, so the attack path looks up the participants twice. The supplied reach check uses Position::manhattan_distance: horizontal plus vertical separation.
 
 ### Task
 
@@ -38240,7 +38253,7 @@ fn check_attack(
         .life
         .living_target()
         .ok_or(ActionError::TargetDefeated)?;
-    if attacker.position.distance(defender.position) > 1 {
+    if attacker.position.manhattan_distance(defender.position) > 1 {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -38270,7 +38283,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -38355,10 +38368,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -38401,7 +38414,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -38495,7 +38508,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -38503,10 +38516,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -38519,7 +38532,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -38528,12 +38544,12 @@ impl World {
             ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
         }
     }
-    pub fn move_actor(
+    pub fn submit_move(
         &mut self,
         controller: ControllerId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -38543,14 +38559,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -38594,11 +38610,15 @@ pub enum AutonomousControllerError {
 
 impl World {
     pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(&mut self, source: ActorId, intent: Intent) -> Result<(), ActionError> {
+    pub(super) fn execute_intent(
+        &mut self,
+        source: ActorId,
+        intent: Intent,
+    ) -> Result<(), ActionError> {
         match intent {
             Intent::Attack { target } => self.attack(source, target),
         }
@@ -38622,7 +38642,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -38760,11 +38780,11 @@ fn only_the_assigned_living_actor_can_move() {
         .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
         .unwrap();
     assert_eq!(
-        world.move_actor(ControllerId(99), FAR),
+        world.submit_move(ControllerId(99), FAR),
         Err(ActionError::UnknownController)
     );
     assert_eq!(
-        world.move_actor(PLAYER_CTL, ORIGIN),
+        world.submit_move(PLAYER_CTL, ORIGIN),
         Ok(MovementOutcome::Unchanged { actor: PLAYER })
     );
     assert!(
@@ -38773,12 +38793,12 @@ fn only_the_assigned_living_actor_can_move() {
             .is_ok()
     );
     assert_eq!(
-        world.move_actor(TARGET_CTL, FAR),
+        world.submit_move(TARGET_CTL, FAR),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = world.move_actor(PLAYER_CTL, FAR);
-    world.move_actor(PLAYER_CTL, ORIGIN).unwrap();
+    let first = world.submit_move(PLAYER_CTL, FAR);
+    world.submit_move(PLAYER_CTL, ORIGIN).unwrap();
     assert_eq!(
         first,
         Ok(MovementOutcome::Moved {
@@ -38816,7 +38836,7 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
             liveness: Liveness::Alive
         }
     );
-    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, FAR).is_ok());
     snapshot.target.liveness = Liveness::Dead;
     assert_eq!(snapshot.target.position, NEAR);
     assert_eq!(snapshot.target.liveness, Liveness::Dead);
@@ -38853,7 +38873,7 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
         decide_attack(&world.observe(PLAYER_CTL, PLAYER).unwrap()),
         None
     );
-    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, FAR).is_ok());
     assert_eq!(
         decide_attack(&world.observe(PLAYER_CTL, TARGET).unwrap()),
         None
@@ -39009,7 +39029,7 @@ fn attack_eligibility_uses_current_living_participants_and_range() {
         Err(ActionError::OutOfRange)
     );
     assert_eq!(world.health(TARGET), Some(20));
-    assert!(world.move_actor(TARGET_CTL, NEAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, NEAR).is_ok());
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
     assert_eq!(
         attack(&mut world, PLAYER_CTL, TARGET),
@@ -39125,7 +39145,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -39222,7 +39246,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -39256,7 +39284,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -39341,10 +39369,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -39387,7 +39415,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -39481,7 +39509,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -39489,10 +39517,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -39505,7 +39533,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -39514,12 +39545,12 @@ impl World {
             ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
         }
     }
-    pub fn move_actor(
+    pub fn submit_move(
         &mut self,
         controller: ControllerId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -39529,14 +39560,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -39582,11 +39613,15 @@ pub enum AutonomousControllerError {
 
 impl World {
     pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(&mut self, source: ActorId, intent: Intent) -> Result<(), ActionError> {
+    pub(super) fn execute_intent(
+        &mut self,
+        source: ActorId,
+        intent: Intent,
+    ) -> Result<(), ActionError> {
         match intent {
             Intent::Attack { target } => self.attack(source, target),
         }
@@ -39610,7 +39645,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -39748,11 +39783,11 @@ fn only_the_assigned_living_actor_can_move() {
         .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
         .unwrap();
     assert_eq!(
-        world.move_actor(ControllerId(99), FAR),
+        world.submit_move(ControllerId(99), FAR),
         Err(ActionError::UnknownController)
     );
     assert_eq!(
-        world.move_actor(PLAYER_CTL, ORIGIN),
+        world.submit_move(PLAYER_CTL, ORIGIN),
         Ok(MovementOutcome::Unchanged { actor: PLAYER })
     );
     assert!(
@@ -39761,12 +39796,12 @@ fn only_the_assigned_living_actor_can_move() {
             .is_ok()
     );
     assert_eq!(
-        world.move_actor(TARGET_CTL, FAR),
+        world.submit_move(TARGET_CTL, FAR),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = world.move_actor(PLAYER_CTL, FAR);
-    world.move_actor(PLAYER_CTL, ORIGIN).unwrap();
+    let first = world.submit_move(PLAYER_CTL, FAR);
+    world.submit_move(PLAYER_CTL, ORIGIN).unwrap();
     assert_eq!(
         first,
         Ok(MovementOutcome::Moved {
@@ -39804,7 +39839,7 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
             liveness: Liveness::Alive
         }
     );
-    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, FAR).is_ok());
     snapshot.target.liveness = Liveness::Dead;
     assert_eq!(snapshot.target.position, NEAR);
     assert_eq!(snapshot.target.liveness, Liveness::Dead);
@@ -39841,7 +39876,7 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
         decide_attack(&world.observe(PLAYER_CTL, PLAYER).unwrap()),
         None
     );
-    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, FAR).is_ok());
     assert_eq!(
         decide_attack(&world.observe(PLAYER_CTL, TARGET).unwrap()),
         None
@@ -39997,7 +40032,7 @@ fn attack_eligibility_uses_current_living_participants_and_range() {
         Err(ActionError::OutOfRange)
     );
     assert_eq!(world.health(TARGET), Some(20));
-    assert!(world.move_actor(TARGET_CTL, NEAR).is_ok());
+    assert!(world.submit_move(TARGET_CTL, NEAR).is_ok());
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
     assert_eq!(
         attack(&mut world, PLAYER_CTL, TARGET),
@@ -40106,7 +40141,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -40145,7 +40184,7 @@ Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change`
 
 ### Scenario
 
-The host needs to distinguish a rejected attack, an armored block and an applied hit. The supplied data model uses Blocked and a private AppliedAttack with positive actual damage and PostHitState. The intent adapter now wraps MovementOutcome for moves, rather than inferring whether they happened.
+The host needs to distinguish a rejected attack, an armored block and an applied hit. The supplied data model uses Blocked and a private AppliedAttack with positive actual damage and PostHitState. The supplied input code replaces submit_move with submit and Intent::Move. The shared execute_intent passes the resolved actor ID to the private move_actor and wraps its MovementOutcome.
 
 ### Task
 
@@ -40206,7 +40245,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -40272,7 +40315,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -40357,10 +40400,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -40404,7 +40447,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -40498,7 +40541,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -40506,10 +40549,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -40522,7 +40565,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -40534,7 +40580,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -40545,14 +40591,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -40608,11 +40654,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -40643,7 +40689,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -41268,7 +41314,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -41408,7 +41458,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -41479,7 +41533,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -41565,10 +41619,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -41612,7 +41666,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -41708,7 +41762,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -41716,10 +41770,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -41732,7 +41786,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -41744,7 +41801,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -41755,14 +41812,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -41818,11 +41875,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -41853,7 +41910,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -42492,7 +42549,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -42572,11 +42633,11 @@ Source: `lessons/authoritative-world/120-independent-loot-operations`
 
 ### Scenario
 
-The simulation now supports item drops. The supplied lifecycle holds a potential drop only while alive and moves it into corpse loot on death. Collection is a different player command: a failed loot request must not undo a successful attack. The supplied claim_loot validates and consumes corpse loot; wire its independent entry point.
+The simulation now supports item drops. Configure ActorSetup::potential_drop at admission. The supplied lifecycle holds that item only while alive and moves it into corpse loot on death. Collection is a separate command: a failed loot request must not undo a successful attack. The supplied claim_loot validates and consumes corpse loot; wire its independent entry point.
 
 ### Task
 
-Edit src/world/control.rs. Implement World::collect_loot using external_actor(controller) and let the supplied From<AuthorityError> for LootError convert either authority rejection through ?. Pass the authorized collector and defeated target to the supplied claim_loot in src/world/loot.rs. Keep submit and attack independent of collection; do not add auto-loot or rollback.
+Edit src/world/control.rs. Implement World::collect_loot using authorize_external_controller(controller) and let the supplied From<AuthorityError> for LootError convert either authority rejection through ?. Pass the authorized collector and defeated target to the supplied claim_loot in src/world/loot.rs. Keep submit and attack independent of collection; do not add auto-loot or rollback.
 
 ### Concept context
 
@@ -42609,11 +42670,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -42644,7 +42705,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -42684,7 +42745,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -42698,7 +42759,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -42777,10 +42838,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -42824,7 +42885,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -42909,7 +42970,7 @@ impl World {
         slot.insert(Actor {
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -42925,7 +42986,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -42933,10 +42994,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -42949,7 +43010,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -42961,7 +43025,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -42972,14 +43036,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -43079,7 +43143,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -43179,20 +43247,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -43330,7 +43398,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -43521,7 +43589,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -43634,7 +43702,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -43862,11 +43930,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -43897,7 +43965,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -43909,7 +43977,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -43917,7 +43985,7 @@ impl World {
 
 ### Completion explanation
 
-ActorLife moves the configured drop into the dead state as part of the hit. Collection consumes that item only after its own authorization and validation. A rejected claim cannot undo a hit or consume the item.
+ActorLife moves the potential drop into the dead state as part of the hit. Collection consumes that item only after its own authorization and validation. A rejected claim cannot undo a hit or consume the item.
 
 ### Author notes
 
@@ -44024,7 +44092,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -44120,7 +44192,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -44134,7 +44206,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -44213,10 +44285,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -44260,7 +44332,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -44351,7 +44423,7 @@ impl World {
         slot.insert(Actor {
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -44368,7 +44440,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -44376,10 +44448,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -44392,7 +44464,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -44404,7 +44479,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -44415,14 +44490,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -44488,11 +44563,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -44523,7 +44598,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -44535,7 +44610,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -44588,20 +44663,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -44785,7 +44860,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -44960,7 +45035,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -45074,7 +45149,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -45343,7 +45418,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -45529,7 +45608,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -45543,7 +45622,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -45622,10 +45701,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -45669,7 +45748,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -45760,7 +45839,7 @@ impl World {
         slot.insert(Actor {
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -45777,7 +45856,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -45785,10 +45864,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -45801,7 +45880,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -45813,7 +45895,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -45824,14 +45906,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -45942,7 +46024,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -46040,11 +46126,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -46075,7 +46161,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -46087,7 +46173,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -46140,20 +46226,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -46292,7 +46378,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -46467,7 +46553,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -46581,7 +46667,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -46932,7 +47018,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -46946,7 +47032,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -47025,10 +47111,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -47072,7 +47158,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -47163,7 +47249,7 @@ impl World {
         slot.insert(Actor {
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -47180,7 +47266,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -47188,10 +47274,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -47204,7 +47290,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -47216,7 +47305,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -47227,14 +47316,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -47345,7 +47434,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -47443,11 +47536,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -47478,7 +47571,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -47490,7 +47583,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -47543,20 +47636,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -47695,7 +47788,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -47870,7 +47963,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -47984,7 +48077,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -48351,7 +48444,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -48365,7 +48458,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -48444,10 +48537,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -48491,7 +48584,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -48582,7 +48675,7 @@ impl World {
         slot.insert(Actor {
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -48599,7 +48692,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -48607,10 +48700,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -48623,7 +48716,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -48635,7 +48731,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -48646,14 +48742,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -48764,7 +48860,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -48862,11 +48962,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -48897,7 +48997,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -48909,7 +49009,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -48962,20 +49062,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -49113,7 +49213,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -49304,7 +49404,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -49418,7 +49518,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -49857,7 +49957,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -49871,7 +49971,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -49955,10 +50055,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -50002,7 +50102,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -50121,7 +50221,7 @@ impl World {
         slot.insert(Actor {
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -50138,7 +50238,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -50146,10 +50246,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -50162,7 +50262,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -50174,7 +50277,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -50185,14 +50288,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -50307,7 +50410,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -50388,11 +50495,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -50423,7 +50530,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -50435,7 +50542,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -50488,20 +50595,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -50592,7 +50699,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -50783,7 +50890,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -50897,7 +51004,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -51336,7 +51443,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -51418,7 +51529,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -51432,7 +51543,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -51633,10 +51744,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -51680,7 +51791,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -51799,7 +51910,7 @@ impl World {
         slot.insert(Actor {
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -51816,7 +51927,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -51824,10 +51935,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -51840,7 +51951,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -51852,7 +51966,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -51863,14 +51977,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -51948,7 +52062,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -51987,11 +52101,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -52022,7 +52136,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }
@@ -52034,7 +52148,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -52087,20 +52201,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -52191,7 +52305,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -52382,7 +52496,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -52496,7 +52610,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -52794,7 +52908,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -52884,7 +53002,7 @@ The host now configures policy targets independently of admission and asks the w
 
 ### Task
 
-Edit src/world/autonomous.rs. Use BTreeMap for Assignments and re-export its vacant-entry type as AssignmentEntry. Snapshot controller and target IDs from configured autonomous assignments in key order. In the loop take a fresh observation; on error append AutonomousReport::ObservationRejected and continue. When policy returns Some(intent), call the shared execute with observation.own.id and wrap its ActionReport in AutonomousReport::Action. No proposal means no report.
+Edit src/world/autonomous.rs. Use BTreeMap for Assignments and re-export its entry type as AssignmentEntry. Snapshot controller and target IDs from configured autonomous assignments in key order. In the loop take a fresh observation; on error append AutonomousReport::ObservationRejected and continue. When policy returns Some(intent), call the shared execute_intent with observation.own.id and wrap its ActionReport in AutonomousReport::Action. No proposal means no report.
 
 ### Concept context
 
@@ -52981,7 +53099,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -52995,7 +53113,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -53212,10 +53330,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -53259,7 +53377,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 ```
@@ -53354,7 +53472,7 @@ impl World {
         slot.insert(Actor {
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -53371,7 +53489,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -53379,10 +53497,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -53395,7 +53513,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -53407,7 +53528,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -53418,14 +53539,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
@@ -53547,7 +53668,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -53633,7 +53758,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -53664,11 +53789,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -53688,7 +53813,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -53741,20 +53866,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -53845,7 +53970,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -53984,7 +54109,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -54186,7 +54311,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -54485,7 +54610,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -54521,11 +54646,11 @@ Source: `lessons/authoritative-world/128-own-navigation-requests`
 
 ### Scenario
 
-A route request can outlive a turn. The supplied navigation module checks external authority and life and applies a finished route through the same Actor::relocate as a direct move. The supplied route creation and result application use different error types. Direct movement to the current position succeeds unchanged, but requesting a route there returns AlreadyThere. RouteRequest still borrows the actor position, though. Capture the position at submission so the worker need not retain access to World.
+A route request can outlive a turn. The supplied navigation module checks external authority and life and applies a finished route through the same Actor::relocate as a direct move. The supplied route creation and result application use different error types. Direct movement to the current position succeeds unchanged, but requesting a route there returns AlreadyThere. RouteRequest still borrows the actor position, though. Capture the position at request creation so the worker need not retain access to World.
 
 ### Task
 
-Edit only src/world/navigation.rs. Make RouteRequest lifetime-free and store Position by value. Update World::request_route and RouteRequest::origin and finish so the original facts survive world mutation and drop. Keep the supplied authority, liveness, destination and path checks; do not add shared access to World.
+Edit only src/world/navigation.rs. Make RouteRequest lifetime-free and store Position by value. Update World::create_route_request and RouteRequest::origin and finish so the original facts survive world mutation and drop. Keep the supplied authority, liveness, destination and is_valid_route checks; do not add shared access to World.
 
 ### Concept context
 
@@ -54607,12 +54732,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest<'_>, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get(&id)
@@ -54641,14 +54766,14 @@ impl World {
         if actor.position != result.origin {
             return Err(RouteApplyError::StaleOrigin);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         Ok(actor.relocate(result.actor, result.destination))
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -54683,7 +54808,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -54697,7 +54822,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -54911,10 +55036,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -55024,7 +55149,7 @@ impl World {
         slot.insert(Actor {
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -55041,7 +55166,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -55049,10 +55174,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -55065,7 +55190,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -55169,7 +55297,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -55317,7 +55449,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -55353,7 +55485,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -55390,7 +55522,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -55426,7 +55558,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -55435,7 +55567,7 @@ impl World {
         if !actor.life.is_alive() {
             return Err(ActionError::ActorDefeated);
         }
-        Ok(actor.relocate(id, position))
+        Ok(actor.relocate(id, destination))
     }
 
     pub fn submit(
@@ -55443,11 +55575,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -55509,20 +55641,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -55537,7 +55669,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -55624,7 +55756,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -55763,7 +55895,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -55965,7 +56097,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -56156,7 +56288,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -56180,7 +56312,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -56188,7 +56320,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -56201,7 +56333,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -56211,11 +56343,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -56248,7 +56380,7 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -56398,12 +56530,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get(&id)
@@ -56432,14 +56564,14 @@ impl World {
         if actor.position != result.origin {
             return Err(RouteApplyError::StaleOrigin);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         Ok(actor.relocate(result.actor, result.destination))
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -56453,13 +56585,15 @@ fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]
 
 ### Completion explanation
 
-The world borrow ends when request_route returns. Copying the relevant facts, rather than the whole actor, gives the worker its own input with no authority to change gameplay.
+The world borrow ends when create_route_request returns. Copying the relevant facts, rather than the whole actor, gives the worker its own input with no authority to change gameplay.
 
 ### Author notes
 
 **December 19, 2026 · Owned worker inputs**
 
 Positive compile coverage keeps the request while mutating and dropping World. The negative fixture protects construction of fake admission facts through public request fields.
+
+`create_route_request` captures facts but never calls a worker. `is_valid_route` checks the complete simplified route, including differing consecutive points, orthogonal legs, and arrival at the requested destination.
 
 ---
 
@@ -56478,11 +56612,11 @@ Source: `lessons/authoritative-world/129-narrow-navigation-port`
 
 ### Scenario
 
-InlineNavigator currently plans a route locally. Another driver needs to hand the same owned request to a deferred planner. The supplied world now stores its ordered assignments directly and keeps autonomous execution beside regular control; the behavior is unchanged. Decouple queue_route from its concrete worker.
+InlineNavigator currently plans a route locally. Another driver needs to hand the same owned request to a deferred planner. The supplied world now stores its ordered assignments directly and keeps autonomous execution beside regular control; the behavior is unchanged. Decouple dispatch_route from its concrete worker.
 
 ### Task
 
-Edit src/worker.rs. Extract the public NavigationWorker trait with submit(&mut self, RouteRequest) -> Result<(), RouteRequest>, and implement it for InlineNavigator with the supplied route calculation. Make queue_route accept &mut impl NavigationWorker. Define DispatchError with Route(RouteRequestError) for creation rejection and Busy(RouteRequest) for worker refusal. Do not add take_result to the trait.
+Edit src/worker.rs. Extract the public NavigationWorker trait with submit(&mut self, RouteRequest) -> Result<(), RouteRequest>, and implement it for InlineNavigator with the supplied route calculation. Make dispatch_route accept &mut impl NavigationWorker. Define DispatchError with RequestRejected(RouteRequestError) for creation rejection and WorkerRejected(RouteRequest) for worker refusal. Do not add take_result to the trait.
 
 ### Concept context
 
@@ -56524,13 +56658,13 @@ impl InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &World,
     worker: &mut InlineNavigator,
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), RouteRequestError> {
-    let request = world.request_route(controller, destination)?;
+    let request = world.create_route_request(controller, destination)?;
     worker.submit(request);
     Ok(())
 }
@@ -56559,7 +56693,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -56573,7 +56707,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -56790,10 +56924,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -56904,7 +57038,7 @@ impl World {
         slot.insert(Actor {
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -56921,7 +57055,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -56929,10 +57063,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -56945,7 +57079,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -57049,7 +57186,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -57144,7 +57285,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -57184,7 +57325,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -57220,7 +57361,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -57229,7 +57370,7 @@ impl World {
         if !actor.life.is_alive() {
             return Err(ActionError::ActorDefeated);
         }
-        Ok(actor.relocate(id, position))
+        Ok(actor.relocate(id, destination))
     }
 
     pub fn submit(
@@ -57237,11 +57378,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -57322,7 +57463,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -57378,20 +57519,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -57406,7 +57547,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -57492,12 +57633,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get(&id)
@@ -57526,14 +57667,14 @@ impl World {
         if actor.position != result.origin {
             return Err(RouteApplyError::StaleOrigin);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         Ok(actor.relocate(result.actor, result.destination))
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -57617,7 +57758,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -57756,7 +57897,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -57958,7 +58099,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -58149,7 +58290,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -58173,7 +58314,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -58181,7 +58322,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -58194,7 +58335,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -58204,11 +58345,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -58235,7 +58376,7 @@ impl NavigationWorker for RecordingNavigator {
 }
 
 #[test]
-fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
     world
@@ -58250,16 +58391,20 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
         .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
-        queue_route(&world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::UnknownController))
+        dispatch_route(&world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::UnknownController
+        ))
     );
     assert!(worker.request.is_none());
     assert_eq!(
-        queue_route(&world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::NotExternal))
+        dispatch_route(&world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::NotExternal
+        ))
     );
     assert!(worker.request.is_none());
-    queue_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
     assert_eq!(worker.request.unwrap().destination(), DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }
@@ -58283,7 +58428,7 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -58296,8 +58441,8 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
 
 ### Progressive hints
 
-1. Describe what queue_route requires of a worker, not the full API of a particular implementation.
-2. Move submit into the trait impl and return Ok(()) after storing the result. Map request_route errors to Route and worker submission errors to Busy, which retains the original input.
+1. Describe what dispatch_route requires of a worker, not the full API of a particular implementation.
+2. Move submit into the trait impl and return Ok(()) after storing the result. Map create_route_request errors to RequestRejected and worker submission errors to WorkerRejected, which retains the original input.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
@@ -58337,8 +58482,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -58370,16 +58515,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &World,
     worker: &mut impl NavigationWorker,
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 ```
 
@@ -58392,6 +58539,8 @@ The port is justified by a second way to perform the same submission. A static p
 **December 20, 2026 · Application-owned capability ports**
 
 Reuses lesson 74’s application-owned port concept, but this worker capability accepts a value and transfers no world authority. The recording implementation checks that invalid requests never cross the port.
+
+`dispatch_route` does not guarantee queuing: one worker can finish inline and another can retain the input. `WorkerRejected` returns the original request without claiming why the worker refused it.
 
 ---
 
@@ -58410,11 +58559,11 @@ Source: `lessons/authoritative-world/130-compose-navigation-dispatch`
 
 ### Scenario
 
-The host now supplies two planners: InlineNavigator computes immediately, and DeferredNavigator keeps one request for an external planner. Configuration selects between them after the program starts. The existing queue_route call needs to accept that selected worker without losing direct calls for concrete implementations. If the deferred mailbox is full, it returns the original request; worker selection must preserve that contract.
+The host now supplies two planners: InlineNavigator computes immediately, and DeferredNavigator keeps one request for an external planner. Configuration selects between them after the program starts. The existing dispatch_route call needs to accept that selected worker without losing direct calls for concrete implementations. If the deferred mailbox is full, it returns the original request; worker selection must preserve that contract.
 
 ### Task
 
-Edit src/worker.rs. Implement select_worker by returning the matching supplied mutable worker as &mut dyn NavigationWorker. Update queue_route’s generic bound to allow a dynamically sized implementation with ?Sized. Keep the navigators owned by the caller; do not box them or expand the trait.
+Edit src/worker.rs. Implement select_worker by returning the matching supplied mutable worker as &mut dyn NavigationWorker. Update dispatch_route’s generic bound to allow a dynamically sized implementation with ?Sized. Keep the navigators owned by the caller; do not box them or expand the trait.
 
 ### Concept context
 
@@ -58436,8 +58585,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -58469,16 +58618,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &World,
     worker: &mut impl NavigationWorker,
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -58541,7 +58692,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -58555,7 +58706,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -58772,10 +58923,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -58886,7 +59037,7 @@ impl World {
         slot.insert(Actor {
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -58903,7 +59054,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -58911,10 +59062,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -58927,7 +59078,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -59031,7 +59185,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -59126,7 +59284,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -59166,7 +59324,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -59202,7 +59360,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -59211,7 +59369,7 @@ impl World {
         if !actor.life.is_alive() {
             return Err(ActionError::ActorDefeated);
         }
-        Ok(actor.relocate(id, position))
+        Ok(actor.relocate(id, destination))
     }
 
     pub fn submit(
@@ -59219,11 +59377,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -59304,7 +59462,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -59360,20 +59518,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -59388,7 +59546,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -59474,12 +59632,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get(&id)
@@ -59508,14 +59666,14 @@ impl World {
         if actor.position != result.origin {
             return Err(RouteApplyError::StaleOrigin);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         Ok(actor.relocate(result.actor, result.destination))
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -59599,7 +59757,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -59738,7 +59896,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -59940,7 +60098,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -60131,7 +60289,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -60155,7 +60313,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -60163,7 +60321,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -60176,7 +60334,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -60186,11 +60344,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -60217,7 +60375,7 @@ impl NavigationWorker for RecordingNavigator {
 }
 
 #[test]
-fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
     world
@@ -60232,16 +60390,20 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
         .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
-        queue_route(&world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::UnknownController))
+        dispatch_route(&world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::UnknownController
+        ))
     );
     assert!(worker.request.is_none());
     assert_eq!(
-        queue_route(&world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::NotExternal))
+        dispatch_route(&world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::NotExternal
+        ))
     );
     assert!(worker.request.is_none());
-    queue_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
     assert_eq!(worker.request.unwrap().destination(), DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }
@@ -60253,12 +60415,12 @@ fn composition_selects_a_worker_at_runtime_without_boxing_the_workers() {
     let mut deferred = DeferredNavigator::default();
     let diagonal = Position { x: 3, y: 4 };
     let worker = select_worker(WorkerMode::Inline, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
     assert!(deferred.take_request().is_none());
     let local_route = inline.take_result().unwrap();
     assert_eq!(world.apply_route(local_route), Ok(applied(diagonal)));
     let worker = select_worker(WorkerMode::Deferred, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
     assert!(inline.take_result().is_none());
     let request = deferred.take_request().unwrap();
     assert_eq!(request.destination(), DESTINATION);
@@ -60284,7 +60446,7 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -60298,7 +60460,7 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
 ### Progressive hints
 
 1. Only the configuration boundary needs to forget which worker type was selected.
-2. Borrow both workers for the returned lifetime and let each match arm coerce to the trait object. ?Sized removes the implicit Sized requirement in queue_route.
+2. Borrow both workers for the returned lifetime and let each match arm coerce to the trait object. ?Sized removes the implicit Sized requirement in dispatch_route.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
@@ -60338,8 +60500,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -60371,16 +60533,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &World,
     worker: &mut (impl NavigationWorker + ?Sized),
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -60424,7 +60588,7 @@ pub fn select_worker<'a>(
 
 ### Completion explanation
 
-The driver uses a borrowed trait object where the worker type is not statically known. The same generic queue operation still works with direct concrete calls. There is no allocation or change to the port’s responsibilities.
+The driver uses a borrowed trait object where the worker type is not statically known. The same generic dispatch operation still works with direct concrete calls. There is no allocation or change to the port’s responsibilities.
 
 ### Author notes
 
@@ -60536,12 +60700,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get(&id)
@@ -60570,14 +60734,14 @@ impl World {
         if actor.position != result.origin {
             return Err(RouteApplyError::StaleOrigin);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         Ok(actor.relocate(result.actor, result.destination))
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -60612,7 +60776,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -60626,7 +60790,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -60843,10 +61007,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -60882,8 +61046,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -60915,16 +61079,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &World,
     worker: &mut (impl NavigationWorker + ?Sized),
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -61062,7 +61228,7 @@ impl World {
             controller: setup.controller,
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -61080,7 +61246,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -61088,10 +61254,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -61104,7 +61270,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -61171,7 +61340,7 @@ mod domain_regression {
             attack_power: 5,
             armor: 0,
             exposed: false,
-            drop: None,
+            potential_drop: None,
         }
     }
 
@@ -61326,7 +61495,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -61421,7 +61594,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -61461,7 +61634,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -61497,7 +61670,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -61506,7 +61679,7 @@ impl World {
         if !actor.life.is_alive() {
             return Err(ActionError::ActorDefeated);
         }
-        Ok(actor.relocate(id, position))
+        Ok(actor.relocate(id, destination))
     }
 
     pub fn submit(
@@ -61514,11 +61687,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -61599,7 +61772,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -61655,20 +61828,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -61683,7 +61856,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -61770,7 +61943,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -61909,7 +62082,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -62040,7 +62213,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         Err(ActionError::NotExternal)
     );
     assert_eq!(
-        world.request_route(PLAYER_CTL, FAR),
+        world.create_route_request(PLAYER_CTL, FAR),
         Err(RouteRequestError::NotExternal)
     );
     assert_eq!(
@@ -62167,7 +62340,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -62358,7 +62531,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -62382,7 +62555,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -62390,7 +62563,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -62403,7 +62576,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -62413,11 +62586,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -62444,7 +62617,7 @@ impl NavigationWorker for RecordingNavigator {
 }
 
 #[test]
-fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
     world
@@ -62459,16 +62632,20 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
         .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
-        queue_route(&world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::UnknownController))
+        dispatch_route(&world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::UnknownController
+        ))
     );
     assert!(worker.request.is_none());
     assert_eq!(
-        queue_route(&world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::NotExternal))
+        dispatch_route(&world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::NotExternal
+        ))
     );
     assert!(worker.request.is_none());
-    queue_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
     assert_eq!(worker.request.unwrap().destination(), DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }
@@ -62480,12 +62657,12 @@ fn composition_selects_a_worker_at_runtime_without_boxing_the_workers() {
     let mut deferred = DeferredNavigator::default();
     let diagonal = Position { x: 3, y: 4 };
     let worker = select_worker(WorkerMode::Inline, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
     assert!(deferred.take_request().is_none());
     let local_route = inline.take_result().unwrap();
     assert_eq!(world.apply_route(local_route), Ok(applied(diagonal)));
     let worker = select_worker(WorkerMode::Deferred, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
     assert!(inline.take_result().is_none());
     let request = deferred.take_request().unwrap();
     assert_eq!(request.destination(), DESTINATION);
@@ -62537,7 +62714,7 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -62655,12 +62832,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get(&id)
@@ -62693,14 +62870,14 @@ impl World {
         if actor.position != result.origin {
             return Err(RouteApplyError::StaleOrigin);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         Ok(actor.relocate(result.actor, result.destination))
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -62739,11 +62916,11 @@ Source: `lessons/authoritative-world/132-reject-stale-navigation`
 
 ### Scenario
 
-An actor can move away and back or request a different destination within one lifetime. The supplied Actor::relocate now updates a navigation revision only on actual movement and returns the same typed result for direct moves and routes. Use that revision to supersede older requests while keeping unchanged moves and combat from invalidating them.
+An actor can move away and back or request a different destination within one lifetime. The supplied Actor::relocate now updates a navigation revision only on actual movement and returns the same typed result for direct moves and routes. Creating a request captures work and advances its revision; it does not dispatch it. Use that revision to supersede older requests while keeping unchanged moves and combat from invalidating them.
 
 ### Task
 
-Edit only src/world/navigation.rs. Start with RouteRequestError, RouteApplyError, RouteRequest::finish and the two route structs: carry revision beside generation and keep origin for path geometry. In World::request_route, take &mut self and call the supplied Actor::bump_route_revision after the existing checks. In World::apply_route, check lifetime and liveness, then compare revisions instead of origins. Apply a valid path through Actor::relocate. In RouteApplyError replace StaleOrigin with StaleRevision. Add RevisionExhausted to each error type for its own checked revision update. Leave straight_legs and the supplied regression tests unchanged.
+Edit only src/world/navigation.rs. Start with RouteRequestError, RouteApplyError, RouteRequest::finish and the two route structs: carry revision beside generation and keep origin for path geometry. In World::create_route_request, take &mut self and call the supplied Actor::bump_route_revision after the existing checks. In World::apply_route, check lifetime and liveness, then compare revisions instead of origins. Apply a valid path through Actor::relocate. In RouteApplyError replace StaleOrigin with StaleRevision. Add RevisionExhausted to each error type for its own checked revision update. Leave is_valid_route and the supplied regression tests unchanged.
 
 ### Concept context
 
@@ -62829,12 +63006,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get(&id)
@@ -62867,14 +63044,14 @@ impl World {
         if actor.position != result.origin {
             return Err(RouteApplyError::StaleOrigin);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         Ok(actor.relocate(result.actor, result.destination))
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -62909,7 +63086,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -62923,7 +63100,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -63140,10 +63317,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -63179,8 +63356,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -63212,16 +63389,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &mut World,
     worker: &mut (impl NavigationWorker + ?Sized),
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -63361,7 +63540,7 @@ impl World {
             controller: setup.controller,
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -63379,7 +63558,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -63387,10 +63566,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -63403,7 +63582,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -63477,7 +63659,7 @@ mod domain_regression {
             attack_power: 5,
             armor: 0,
             exposed: false,
-            drop: None,
+            potential_drop: None,
         }
     }
 
@@ -63571,11 +63753,11 @@ mod domain_regression {
         let destination = Position { x: 1, y: 0 };
         world.actors.get_mut(&id).unwrap().route_revision = u64::MAX - 1;
         let result = world
-            .request_route(controller, destination)
+            .create_route_request(controller, destination)
             .unwrap()
             .finish(vec![destination]);
         assert_eq!(
-            world.request_route(controller, destination),
+            world.create_route_request(controller, destination),
             Err(RouteRequestError::RevisionExhausted)
         );
         assert_eq!(
@@ -63666,7 +63848,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -63761,7 +63947,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -63801,7 +63987,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -63838,7 +64024,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -63848,7 +64034,7 @@ impl World {
             return Err(ActionError::ActorDefeated);
         }
         actor
-            .relocate(id, position)
+            .relocate(id, destination)
             .ok_or(ActionError::RevisionExhausted)
     }
 
@@ -63857,11 +64043,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -63942,7 +64128,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -63998,20 +64184,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -64026,7 +64212,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -64113,7 +64299,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -64252,7 +64438,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -64383,7 +64569,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         Err(ActionError::NotExternal)
     );
     assert_eq!(
-        world.request_route(PLAYER_CTL, FAR),
+        world.create_route_request(PLAYER_CTL, FAR),
         Err(RouteRequestError::NotExternal)
     );
     assert_eq!(
@@ -64510,7 +64696,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -64701,7 +64887,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -64725,7 +64911,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -64733,7 +64919,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -64746,7 +64932,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -64756,11 +64942,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -64787,7 +64973,7 @@ impl NavigationWorker for RecordingNavigator {
 }
 
 #[test]
-fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
     world
@@ -64802,16 +64988,20 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
         .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
-        queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::UnknownController))
+        dispatch_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::UnknownController
+        ))
     );
     assert!(worker.request.is_none());
     assert_eq!(
-        queue_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::NotExternal))
+        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::NotExternal
+        ))
     );
     assert!(worker.request.is_none());
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
     assert_eq!(worker.request.unwrap().destination(), DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }
@@ -64823,12 +65013,12 @@ fn composition_selects_a_worker_at_runtime_without_boxing_the_workers() {
     let mut deferred = DeferredNavigator::default();
     let diagonal = Position { x: 3, y: 4 };
     let worker = select_worker(WorkerMode::Inline, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
     assert!(deferred.take_request().is_none());
     let local_route = inline.take_result().unwrap();
     assert_eq!(world.apply_route(local_route), Ok(applied(diagonal)));
     let worker = select_worker(WorkerMode::Deferred, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
     assert!(inline.take_result().is_none());
     let request = deferred.take_request().unwrap();
     assert_eq!(request.destination(), DESTINATION);
@@ -64919,7 +65109,7 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -64933,7 +65123,7 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
 ### Progressive hints
 
 1. Generation says which actor lifetime; revision says whether this particular route still describes the desired move.
-2. Carry revision beside generation, using bump_route_revision only after a valid new request. Use relocate so applying a result also invalidates older work.
+2. Carry revision beside generation. In create_route_request, bump it only after the existing checks pass. Use relocate so applying a result also invalidates older work.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
@@ -65042,12 +65232,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &mut self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -65084,7 +65274,7 @@ impl World {
         if actor.route_revision != result.revision {
             return Err(RouteApplyError::StaleRevision);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         actor
@@ -65093,7 +65283,7 @@ impl World {
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -65134,11 +65324,11 @@ Source: `lessons/authoritative-world/133-return-rejected-work`
 
 ### Scenario
 
-The host must retry a deferred route after a full mailbox without submitting a new navigation revision. The worker and dispatch types already promise to return the original owned RouteRequest on refusal; the full-mailbox branch is the part you will implement.
+The host must retry a deferred route after a full mailbox without creating a request with a new revision. The worker and dispatch types already promise to return the original owned RouteRequest on refusal; the full-mailbox branch is the part you will implement.
 
 ### Task
 
-Edit DeferredNavigator::submit in src/worker.rs. Complete the full-mailbox branch: return the supplied request in Err without replacing the pending one. Leave the successful transfer and queue_route’s DispatchError::Busy mapping unchanged. The caller can take the pending work and retry the returned request directly; calling World::request_route again would issue another revision.
+Edit DeferredNavigator::submit in src/worker.rs. Complete the full-mailbox branch: return the supplied request in Err without replacing the pending one. Leave the successful transfer and dispatch_route’s DispatchError::WorkerRejected mapping unchanged. The caller can take the pending work and retry the returned request directly; calling World::create_route_request again would issue another revision.
 
 ### Concept context
 
@@ -65160,8 +65350,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -65193,16 +65383,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &mut World,
     worker: &mut (impl NavigationWorker + ?Sized),
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -65267,7 +65459,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -65281,7 +65473,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -65498,10 +65690,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -65624,7 +65816,7 @@ impl World {
             controller: setup.controller,
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -65642,7 +65834,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -65650,10 +65842,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -65666,7 +65858,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -65740,7 +65935,7 @@ mod domain_regression {
             attack_power: 5,
             armor: 0,
             exposed: false,
-            drop: None,
+            potential_drop: None,
         }
     }
 
@@ -65834,11 +66029,11 @@ mod domain_regression {
         let destination = Position { x: 1, y: 0 };
         world.actors.get_mut(&id).unwrap().route_revision = u64::MAX - 1;
         let result = world
-            .request_route(controller, destination)
+            .create_route_request(controller, destination)
             .unwrap()
             .finish(vec![destination]);
         assert_eq!(
-            world.request_route(controller, destination),
+            world.create_route_request(controller, destination),
             Err(RouteRequestError::RevisionExhausted)
         );
         assert_eq!(
@@ -65929,7 +66124,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -66024,7 +66223,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -66064,7 +66263,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -66101,7 +66300,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -66111,7 +66310,7 @@ impl World {
             return Err(ActionError::ActorDefeated);
         }
         actor
-            .relocate(id, position)
+            .relocate(id, destination)
             .ok_or(ActionError::RevisionExhausted)
     }
 
@@ -66120,11 +66319,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -66205,7 +66404,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -66261,20 +66460,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -66289,7 +66488,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -66384,12 +66583,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &mut self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -66426,7 +66625,7 @@ impl World {
         if actor.route_revision != result.revision {
             return Err(RouteApplyError::StaleRevision);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         actor
@@ -66435,7 +66634,7 @@ impl World {
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -66519,7 +66718,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -66658,7 +66857,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -66789,7 +66988,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         Err(ActionError::NotExternal)
     );
     assert_eq!(
-        world.request_route(PLAYER_CTL, FAR),
+        world.create_route_request(PLAYER_CTL, FAR),
         Err(RouteRequestError::NotExternal)
     );
     assert_eq!(
@@ -66916,7 +67115,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -67107,7 +67306,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -67131,7 +67330,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -67139,7 +67338,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -67152,7 +67351,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -67162,11 +67361,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -67193,7 +67392,7 @@ impl NavigationWorker for RecordingNavigator {
 }
 
 #[test]
-fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
     world
@@ -67208,16 +67407,20 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
         .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
-        queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::UnknownController))
+        dispatch_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::UnknownController
+        ))
     );
     assert!(worker.request.is_none());
     assert_eq!(
-        queue_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::NotExternal))
+        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::NotExternal
+        ))
     );
     assert!(worker.request.is_none());
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
     assert_eq!(worker.request.unwrap().destination(), DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }
@@ -67229,12 +67432,12 @@ fn composition_selects_a_worker_at_runtime_without_boxing_the_workers() {
     let mut deferred = DeferredNavigator::default();
     let diagonal = Position { x: 3, y: 4 };
     let worker = select_worker(WorkerMode::Inline, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
     assert!(deferred.take_request().is_none());
     let local_route = inline.take_result().unwrap();
     assert_eq!(world.apply_route(local_route), Ok(applied(diagonal)));
     let worker = select_worker(WorkerMode::Deferred, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
     assert!(inline.take_result().is_none());
     let request = deferred.take_request().unwrap();
     assert_eq!(request.destination(), DESTINATION);
@@ -67325,7 +67528,7 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -67336,12 +67539,12 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
 }
 
 #[test]
-fn a_full_queue_gives_back_an_unchanged_request_for_retry() {
+fn a_full_mailbox_returns_the_original_request_for_retry() {
     let mut world = scenario();
     let mut worker = DeferredNavigator::default();
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    let Err(DispatchError::Busy(request)) =
-        queue_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    let Err(DispatchError::WorkerRejected(request)) =
+        dispatch_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
     else {
         panic!("a full mailbox must return the request");
     };
@@ -67401,8 +67604,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -67434,16 +67637,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &mut World,
     worker: &mut (impl NavigationWorker + ?Sized),
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -67590,7 +67795,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -67730,7 +67939,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -67744,7 +67953,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -67957,10 +68166,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -67996,8 +68205,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -68029,16 +68238,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &mut World,
     worker: &mut (impl NavigationWorker + ?Sized),
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -68178,7 +68389,7 @@ impl World {
             controller: setup.controller,
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -68196,7 +68407,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -68204,10 +68415,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -68220,7 +68431,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -68294,7 +68508,7 @@ mod domain_regression {
             attack_power: 5,
             armor: 0,
             exposed: false,
-            drop: None,
+            potential_drop: None,
         }
     }
 
@@ -68388,11 +68602,11 @@ mod domain_regression {
         let destination = Position { x: 1, y: 0 };
         world.actors.get_mut(&id).unwrap().route_revision = u64::MAX - 1;
         let result = world
-            .request_route(controller, destination)
+            .create_route_request(controller, destination)
             .unwrap()
             .finish(vec![destination]);
         assert_eq!(
-            world.request_route(controller, destination),
+            world.create_route_request(controller, destination),
             Err(RouteRequestError::RevisionExhausted)
         );
         assert_eq!(
@@ -68441,7 +68655,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -68481,7 +68695,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -68518,7 +68732,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -68528,7 +68742,7 @@ impl World {
             return Err(ActionError::ActorDefeated);
         }
         actor
-            .relocate(id, position)
+            .relocate(id, destination)
             .ok_or(ActionError::RevisionExhausted)
     }
 
@@ -68537,11 +68751,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -68622,7 +68836,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -68678,20 +68892,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -68706,7 +68920,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -68801,12 +69015,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &mut self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -68843,7 +69057,7 @@ impl World {
         if actor.route_revision != result.revision {
             return Err(RouteApplyError::StaleRevision);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         actor
@@ -68852,7 +69066,7 @@ impl World {
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -68936,7 +69150,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -69075,7 +69289,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -69206,7 +69420,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         Err(ActionError::NotExternal)
     );
     assert_eq!(
-        world.request_route(PLAYER_CTL, FAR),
+        world.create_route_request(PLAYER_CTL, FAR),
         Err(RouteRequestError::NotExternal)
     );
     assert_eq!(
@@ -69333,7 +69547,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -69575,7 +69789,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -69599,7 +69813,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -69607,7 +69821,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -69620,7 +69834,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -69630,11 +69844,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -69661,7 +69875,7 @@ impl NavigationWorker for RecordingNavigator {
 }
 
 #[test]
-fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
     world
@@ -69676,16 +69890,20 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
         .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
-        queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::UnknownController))
+        dispatch_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::UnknownController
+        ))
     );
     assert!(worker.request.is_none());
     assert_eq!(
-        queue_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::NotExternal))
+        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::NotExternal
+        ))
     );
     assert!(worker.request.is_none());
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
     assert_eq!(worker.request.unwrap().destination(), DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }
@@ -69697,12 +69915,12 @@ fn composition_selects_a_worker_at_runtime_without_boxing_the_workers() {
     let mut deferred = DeferredNavigator::default();
     let diagonal = Position { x: 3, y: 4 };
     let worker = select_worker(WorkerMode::Inline, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
     assert!(deferred.take_request().is_none());
     let local_route = inline.take_result().unwrap();
     assert_eq!(world.apply_route(local_route), Ok(applied(diagonal)));
     let worker = select_worker(WorkerMode::Deferred, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
     assert!(inline.take_result().is_none());
     let request = deferred.take_request().unwrap();
     assert_eq!(request.destination(), DESTINATION);
@@ -69793,7 +70011,7 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -69804,12 +70022,12 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
 }
 
 #[test]
-fn a_full_queue_gives_back_an_unchanged_request_for_retry() {
+fn a_full_mailbox_returns_the_original_request_for_retry() {
     let mut world = scenario();
     let mut worker = DeferredNavigator::default();
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    let Err(DispatchError::Busy(request)) =
-        queue_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    let Err(DispatchError::WorkerRejected(request)) =
+        dispatch_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
     else {
         panic!("a full mailbox must return the request");
     };
@@ -69931,7 +70149,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -70030,7 +70252,7 @@ An autonomous controller can already read its own life and an opponent’s liven
 
 ### Task
 
-Edit src/observation.rs. Add inventory_items: usize to OwnActor and derive it from the assigned actor’s inventory length in observe. Use the same borrowed actor already fetched by actor_view; do not add a second lookup or expose an item list. Keep the detached ObservedLife and target Liveness unchanged.
+Edit src/observation.rs. Add inventory_items: usize to OwnActor and derive it from the assigned actor’s inventory length in observe. Use the same borrowed actor already fetched by World::actor; do not add a second lookup or expose an item list. Keep the detached ObservedLife and target Liveness unchanged.
 
 ### Concept context
 
@@ -70098,10 +70320,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -70149,7 +70371,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -70163,7 +70385,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -70379,8 +70601,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -70412,16 +70634,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &mut World,
     worker: &mut (impl NavigationWorker + ?Sized),
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -70561,7 +70785,7 @@ impl World {
             controller: setup.controller,
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -70579,7 +70803,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -70587,10 +70811,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -70603,7 +70827,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -70677,7 +70904,7 @@ mod domain_regression {
             attack_power: 5,
             armor: 0,
             exposed: false,
-            drop: None,
+            potential_drop: None,
         }
     }
 
@@ -70771,11 +70998,11 @@ mod domain_regression {
         let destination = Position { x: 1, y: 0 };
         world.actors.get_mut(&id).unwrap().route_revision = u64::MAX - 1;
         let result = world
-            .request_route(controller, destination)
+            .create_route_request(controller, destination)
             .unwrap()
             .finish(vec![destination]);
         assert_eq!(
-            world.request_route(controller, destination),
+            world.create_route_request(controller, destination),
             Err(RouteRequestError::RevisionExhausted)
         );
         assert_eq!(
@@ -70870,7 +71097,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -70965,7 +71196,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -71005,7 +71236,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -71042,7 +71273,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -71052,7 +71283,7 @@ impl World {
             return Err(ActionError::ActorDefeated);
         }
         actor
-            .relocate(id, position)
+            .relocate(id, destination)
             .ok_or(ActionError::RevisionExhausted)
     }
 
@@ -71061,11 +71292,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -71146,7 +71377,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -71202,20 +71433,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -71230,7 +71461,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -71325,12 +71556,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &mut self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -71367,7 +71598,7 @@ impl World {
         if actor.route_revision != result.revision {
             return Err(RouteApplyError::StaleRevision);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         actor
@@ -71376,7 +71607,7 @@ impl World {
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -71460,7 +71691,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -71563,7 +71794,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -71688,7 +71919,7 @@ fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::IronOre),
+                potential_drop: Some(Item::IronOre),
                 ..actor(TARGET_CTL, 17, 13, NEAR)
             },
         )
@@ -71724,7 +71955,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         Err(ActionError::NotExternal)
     );
     assert_eq!(
-        world.request_route(PLAYER_CTL, FAR),
+        world.create_route_request(PLAYER_CTL, FAR),
         Err(RouteRequestError::NotExternal)
     );
     assert_eq!(
@@ -71851,7 +72082,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -72093,7 +72324,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -72117,7 +72348,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -72125,7 +72356,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -72138,7 +72369,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -72148,11 +72379,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -72179,7 +72410,7 @@ impl NavigationWorker for RecordingNavigator {
 }
 
 #[test]
-fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
     world
@@ -72194,16 +72425,20 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
         .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
-        queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::UnknownController))
+        dispatch_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::UnknownController
+        ))
     );
     assert!(worker.request.is_none());
     assert_eq!(
-        queue_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::NotExternal))
+        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::NotExternal
+        ))
     );
     assert!(worker.request.is_none());
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
     assert_eq!(worker.request.unwrap().destination(), DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }
@@ -72215,12 +72450,12 @@ fn composition_selects_a_worker_at_runtime_without_boxing_the_workers() {
     let mut deferred = DeferredNavigator::default();
     let diagonal = Position { x: 3, y: 4 };
     let worker = select_worker(WorkerMode::Inline, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
     assert!(deferred.take_request().is_none());
     let local_route = inline.take_result().unwrap();
     assert_eq!(world.apply_route(local_route), Ok(applied(diagonal)));
     let worker = select_worker(WorkerMode::Deferred, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
     assert!(inline.take_result().is_none());
     let request = deferred.take_request().unwrap();
     assert_eq!(request.destination(), DESTINATION);
@@ -72311,7 +72546,7 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -72322,12 +72557,12 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
 }
 
 #[test]
-fn a_full_queue_gives_back_an_unchanged_request_for_retry() {
+fn a_full_mailbox_returns_the_original_request_for_retry() {
     let mut world = scenario();
     let mut worker = DeferredNavigator::default();
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    let Err(DispatchError::Busy(request)) =
-        queue_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    let Err(DispatchError::WorkerRejected(request)) =
+        dispatch_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
     else {
         panic!("a full mailbox must return the request");
     };
@@ -72488,10 +72723,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -72687,7 +72922,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -72792,7 +73031,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -72806,7 +73045,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -73020,10 +73259,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -73060,8 +73299,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -73093,16 +73332,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &mut World,
     worker: &mut (impl NavigationWorker + ?Sized),
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -73242,7 +73483,7 @@ impl World {
             controller: setup.controller,
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -73260,7 +73501,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -73268,10 +73509,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -73284,7 +73525,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -73358,7 +73602,7 @@ mod domain_regression {
             attack_power: 5,
             armor: 0,
             exposed: false,
-            drop: None,
+            potential_drop: None,
         }
     }
 
@@ -73452,11 +73696,11 @@ mod domain_regression {
         let destination = Position { x: 1, y: 0 };
         world.actors.get_mut(&id).unwrap().route_revision = u64::MAX - 1;
         let result = world
-            .request_route(controller, destination)
+            .create_route_request(controller, destination)
             .unwrap()
             .finish(vec![destination]);
         assert_eq!(
-            world.request_route(controller, destination),
+            world.create_route_request(controller, destination),
             Err(RouteRequestError::RevisionExhausted)
         );
         assert_eq!(
@@ -73505,7 +73749,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -73545,7 +73789,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -73582,7 +73826,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -73592,7 +73836,7 @@ impl World {
             return Err(ActionError::ActorDefeated);
         }
         actor
-            .relocate(id, position)
+            .relocate(id, destination)
             .ok_or(ActionError::RevisionExhausted)
     }
 
@@ -73601,11 +73845,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -73686,7 +73930,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -73742,20 +73986,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -73770,7 +74014,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -73865,12 +74109,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &mut self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -73907,7 +74151,7 @@ impl World {
         if actor.route_revision != result.revision {
             return Err(RouteApplyError::StaleRevision);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         actor
@@ -73916,7 +74160,7 @@ impl World {
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -74000,7 +74244,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -74103,7 +74347,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -74228,7 +74472,7 @@ fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::IronOre),
+                potential_drop: Some(Item::IronOre),
                 ..actor(TARGET_CTL, 17, 13, NEAR)
             },
         )
@@ -74264,7 +74508,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         Err(ActionError::NotExternal)
     );
     assert_eq!(
-        world.request_route(PLAYER_CTL, FAR),
+        world.create_route_request(PLAYER_CTL, FAR),
         Err(RouteRequestError::NotExternal)
     );
     assert_eq!(
@@ -74391,7 +74635,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -74606,7 +74850,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -74630,7 +74874,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -74638,7 +74882,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -74651,7 +74895,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -74661,11 +74905,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -74692,7 +74936,7 @@ impl NavigationWorker for RecordingNavigator {
 }
 
 #[test]
-fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
     world
@@ -74707,16 +74951,20 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
         .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
-        queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::UnknownController))
+        dispatch_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::UnknownController
+        ))
     );
     assert!(worker.request.is_none());
     assert_eq!(
-        queue_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::NotExternal))
+        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::NotExternal
+        ))
     );
     assert!(worker.request.is_none());
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
     assert_eq!(worker.request.unwrap().destination(), DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }
@@ -74728,12 +74976,12 @@ fn composition_selects_a_worker_at_runtime_without_boxing_the_workers() {
     let mut deferred = DeferredNavigator::default();
     let diagonal = Position { x: 3, y: 4 };
     let worker = select_worker(WorkerMode::Inline, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
     assert!(deferred.take_request().is_none());
     let local_route = inline.take_result().unwrap();
     assert_eq!(world.apply_route(local_route), Ok(applied(diagonal)));
     let worker = select_worker(WorkerMode::Deferred, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
     assert!(inline.take_result().is_none());
     let request = deferred.take_request().unwrap();
     assert_eq!(request.destination(), DESTINATION);
@@ -74824,7 +75072,7 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -74835,12 +75083,12 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
 }
 
 #[test]
-fn a_full_queue_gives_back_an_unchanged_request_for_retry() {
+fn a_full_mailbox_returns_the_original_request_for_retry() {
     let mut world = scenario();
     let mut worker = DeferredNavigator::default();
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    let Err(DispatchError::Busy(request)) =
-        queue_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    let Err(DispatchError::WorkerRejected(request)) =
+        dispatch_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
     else {
         panic!("a full mailbox must return the request");
     };
@@ -75086,7 +75334,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -75197,7 +75449,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -75211,7 +75463,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -75425,10 +75677,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -75515,8 +75767,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -75548,16 +75800,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &mut World,
     worker: &mut (impl NavigationWorker + ?Sized),
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -75697,7 +75951,7 @@ impl World {
             controller: setup.controller,
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -75715,7 +75969,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -75723,10 +75977,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -75739,7 +75993,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -75813,7 +76070,7 @@ mod domain_regression {
             attack_power: 5,
             armor: 0,
             exposed: false,
-            drop: None,
+            potential_drop: None,
         }
     }
 
@@ -75907,11 +76164,11 @@ mod domain_regression {
         let destination = Position { x: 1, y: 0 };
         world.actors.get_mut(&id).unwrap().route_revision = u64::MAX - 1;
         let result = world
-            .request_route(controller, destination)
+            .create_route_request(controller, destination)
             .unwrap()
             .finish(vec![destination]);
         assert_eq!(
-            world.request_route(controller, destination),
+            world.create_route_request(controller, destination),
             Err(RouteRequestError::RevisionExhausted)
         );
         assert_eq!(
@@ -75960,7 +76217,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -76000,7 +76257,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -76037,7 +76294,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -76047,7 +76304,7 @@ impl World {
             return Err(ActionError::ActorDefeated);
         }
         actor
-            .relocate(id, position)
+            .relocate(id, destination)
             .ok_or(ActionError::RevisionExhausted)
     }
 
@@ -76056,11 +76313,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -76141,7 +76398,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -76197,20 +76454,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -76225,7 +76482,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -76320,12 +76577,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &mut self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -76362,7 +76619,7 @@ impl World {
         if actor.route_revision != result.revision {
             return Err(RouteApplyError::StaleRevision);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         actor
@@ -76371,7 +76628,7 @@ impl World {
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -76455,7 +76712,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -76558,7 +76815,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -76683,7 +76940,7 @@ fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::IronOre),
+                potential_drop: Some(Item::IronOre),
                 ..actor(TARGET_CTL, 17, 13, NEAR)
             },
         )
@@ -76719,7 +76976,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         Err(ActionError::NotExternal)
     );
     assert_eq!(
-        world.request_route(PLAYER_CTL, FAR),
+        world.create_route_request(PLAYER_CTL, FAR),
         Err(RouteRequestError::NotExternal)
     );
     assert_eq!(
@@ -76846,7 +77103,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -77085,7 +77342,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -77109,7 +77366,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -77117,7 +77374,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -77130,7 +77387,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -77140,11 +77397,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -77171,7 +77428,7 @@ impl NavigationWorker for RecordingNavigator {
 }
 
 #[test]
-fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
     world
@@ -77186,16 +77443,20 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
         .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
-        queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::UnknownController))
+        dispatch_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::UnknownController
+        ))
     );
     assert!(worker.request.is_none());
     assert_eq!(
-        queue_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::NotExternal))
+        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::NotExternal
+        ))
     );
     assert!(worker.request.is_none());
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
     assert_eq!(worker.request.unwrap().destination(), DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }
@@ -77207,12 +77468,12 @@ fn composition_selects_a_worker_at_runtime_without_boxing_the_workers() {
     let mut deferred = DeferredNavigator::default();
     let diagonal = Position { x: 3, y: 4 };
     let worker = select_worker(WorkerMode::Inline, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
     assert!(deferred.take_request().is_none());
     let local_route = inline.take_result().unwrap();
     assert_eq!(world.apply_route(local_route), Ok(applied(diagonal)));
     let worker = select_worker(WorkerMode::Deferred, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
     assert!(inline.take_result().is_none());
     let request = deferred.take_request().unwrap();
     assert_eq!(request.destination(), DESTINATION);
@@ -77303,7 +77564,7 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -77314,12 +77575,12 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
 }
 
 #[test]
-fn a_full_queue_gives_back_an_unchanged_request_for_retry() {
+fn a_full_mailbox_returns_the_original_request_for_retry() {
     let mut world = scenario();
     let mut worker = DeferredNavigator::default();
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    let Err(DispatchError::Busy(request)) =
-        queue_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    let Err(DispatchError::WorkerRejected(request)) =
+        dispatch_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
     else {
         panic!("a full mailbox must return the request");
     };
@@ -77473,7 +77734,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -77636,7 +77901,7 @@ fn a_second_attack_waits_for_the_first_attacks_cooldown() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -77676,7 +77941,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -77716,7 +77981,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -77730,7 +77995,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -77944,10 +78209,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -78034,8 +78299,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -78067,16 +78332,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &mut World,
     worker: &mut (impl NavigationWorker + ?Sized),
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -78216,7 +78483,7 @@ impl World {
             controller: setup.controller,
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -78234,7 +78501,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -78242,10 +78509,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -78258,7 +78525,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -78332,7 +78602,7 @@ mod domain_regression {
             attack_power: 5,
             armor: 0,
             exposed: false,
-            drop: None,
+            potential_drop: None,
         }
     }
 
@@ -78426,11 +78696,11 @@ mod domain_regression {
         let destination = Position { x: 1, y: 0 };
         world.actors.get_mut(&id).unwrap().route_revision = u64::MAX - 1;
         let result = world
-            .request_route(controller, destination)
+            .create_route_request(controller, destination)
             .unwrap()
             .finish(vec![destination]);
         assert_eq!(
-            world.request_route(controller, destination),
+            world.create_route_request(controller, destination),
             Err(RouteRequestError::RevisionExhausted)
         );
         assert_eq!(
@@ -78525,7 +78795,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -78638,7 +78912,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -78675,7 +78949,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -78685,7 +78959,7 @@ impl World {
             return Err(ActionError::ActorDefeated);
         }
         actor
-            .relocate(id, position)
+            .relocate(id, destination)
             .ok_or(ActionError::RevisionExhausted)
     }
 
@@ -78694,11 +78968,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -78779,7 +79053,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -78835,20 +79109,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -78863,7 +79137,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -78958,12 +79232,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &mut self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -79000,7 +79274,7 @@ impl World {
         if actor.route_revision != result.revision {
             return Err(RouteApplyError::StaleRevision);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         actor
@@ -79009,7 +79283,7 @@ impl World {
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -79093,7 +79367,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -79196,7 +79470,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -79321,7 +79595,7 @@ fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::IronOre),
+                potential_drop: Some(Item::IronOre),
                 ..actor(TARGET_CTL, 17, 13, NEAR)
             },
         )
@@ -79357,7 +79631,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         Err(ActionError::NotExternal)
     );
     assert_eq!(
-        world.request_route(PLAYER_CTL, FAR),
+        world.create_route_request(PLAYER_CTL, FAR),
         Err(RouteRequestError::NotExternal)
     );
     assert_eq!(
@@ -79483,7 +79757,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -79701,7 +79975,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -79725,7 +79999,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -79733,7 +80007,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -79746,7 +80020,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -79756,11 +80030,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -79787,7 +80061,7 @@ impl NavigationWorker for RecordingNavigator {
 }
 
 #[test]
-fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
     world
@@ -79802,16 +80076,20 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
         .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
-        queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::UnknownController))
+        dispatch_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::UnknownController
+        ))
     );
     assert!(worker.request.is_none());
     assert_eq!(
-        queue_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::NotExternal))
+        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::NotExternal
+        ))
     );
     assert!(worker.request.is_none());
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
     assert_eq!(worker.request.unwrap().destination(), DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }
@@ -79823,12 +80101,12 @@ fn composition_selects_a_worker_at_runtime_without_boxing_the_workers() {
     let mut deferred = DeferredNavigator::default();
     let diagonal = Position { x: 3, y: 4 };
     let worker = select_worker(WorkerMode::Inline, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
     assert!(deferred.take_request().is_none());
     let local_route = inline.take_result().unwrap();
     assert_eq!(world.apply_route(local_route), Ok(applied(diagonal)));
     let worker = select_worker(WorkerMode::Deferred, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
     assert!(inline.take_result().is_none());
     let request = deferred.take_request().unwrap();
     assert_eq!(request.destination(), DESTINATION);
@@ -79919,7 +80197,7 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -79930,12 +80208,12 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
 }
 
 #[test]
-fn a_full_queue_gives_back_an_unchanged_request_for_retry() {
+fn a_full_mailbox_returns_the_original_request_for_retry() {
     let mut world = scenario();
     let mut worker = DeferredNavigator::default();
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    let Err(DispatchError::Busy(request)) =
-        queue_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    let Err(DispatchError::WorkerRejected(request)) =
+        dispatch_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
     else {
         panic!("a full mailbox must return the request");
     };
@@ -80037,7 +80315,7 @@ fn a_second_attack_waits_for_the_first_attacks_cooldown() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -80077,7 +80355,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -80209,7 +80487,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -80223,7 +80501,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -80437,10 +80715,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -80477,8 +80755,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -80510,16 +80788,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &mut World,
     worker: &mut (impl NavigationWorker + ?Sized),
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -80659,7 +80939,7 @@ impl World {
             controller: setup.controller,
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -80677,7 +80957,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -80685,10 +80965,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -80701,7 +80981,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -80775,7 +81058,7 @@ mod domain_regression {
             attack_power: 5,
             armor: 0,
             exposed: false,
-            drop: None,
+            potential_drop: None,
         }
     }
 
@@ -80869,11 +81152,11 @@ mod domain_regression {
         let destination = Position { x: 1, y: 0 };
         world.actors.get_mut(&id).unwrap().route_revision = u64::MAX - 1;
         let result = world
-            .request_route(controller, destination)
+            .create_route_request(controller, destination)
             .unwrap()
             .finish(vec![destination]);
         assert_eq!(
-            world.request_route(controller, destination),
+            world.create_route_request(controller, destination),
             Err(RouteRequestError::RevisionExhausted)
         );
         assert_eq!(
@@ -80968,7 +81251,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -81089,7 +81376,7 @@ fn a_second_attack_waits_for_the_first_attacks_cooldown() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -81129,7 +81416,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -81169,7 +81456,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -81206,7 +81493,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -81216,7 +81503,7 @@ impl World {
             return Err(ActionError::ActorDefeated);
         }
         actor
-            .relocate(id, position)
+            .relocate(id, destination)
             .ok_or(ActionError::RevisionExhausted)
     }
 
@@ -81225,11 +81512,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -81310,7 +81597,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -81366,20 +81653,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -81394,7 +81681,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -81489,12 +81776,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &mut self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -81531,7 +81818,7 @@ impl World {
         if actor.route_revision != result.revision {
             return Err(RouteApplyError::StaleRevision);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         actor
@@ -81540,7 +81827,7 @@ impl World {
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -81624,7 +81911,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -81727,7 +82014,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -81852,7 +82139,7 @@ fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::IronOre),
+                potential_drop: Some(Item::IronOre),
                 ..actor(TARGET_CTL, 17, 13, NEAR)
             },
         )
@@ -81888,7 +82175,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         Err(ActionError::NotExternal)
     );
     assert_eq!(
-        world.request_route(PLAYER_CTL, FAR),
+        world.create_route_request(PLAYER_CTL, FAR),
         Err(RouteRequestError::NotExternal)
     );
     assert_eq!(
@@ -82014,7 +82301,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -82235,7 +82522,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -82259,7 +82546,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -82267,7 +82554,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -82280,7 +82567,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -82290,11 +82577,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -82321,7 +82608,7 @@ impl NavigationWorker for RecordingNavigator {
 }
 
 #[test]
-fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
     world
@@ -82336,16 +82623,20 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
         .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
-        queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::UnknownController))
+        dispatch_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::UnknownController
+        ))
     );
     assert!(worker.request.is_none());
     assert_eq!(
-        queue_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::NotExternal))
+        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::NotExternal
+        ))
     );
     assert!(worker.request.is_none());
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
     assert_eq!(worker.request.unwrap().destination(), DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }
@@ -82357,12 +82648,12 @@ fn composition_selects_a_worker_at_runtime_without_boxing_the_workers() {
     let mut deferred = DeferredNavigator::default();
     let diagonal = Position { x: 3, y: 4 };
     let worker = select_worker(WorkerMode::Inline, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
     assert!(deferred.take_request().is_none());
     let local_route = inline.take_result().unwrap();
     assert_eq!(world.apply_route(local_route), Ok(applied(diagonal)));
     let worker = select_worker(WorkerMode::Deferred, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
     assert!(inline.take_result().is_none());
     let request = deferred.take_request().unwrap();
     assert_eq!(request.destination(), DESTINATION);
@@ -82453,7 +82744,7 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -82464,12 +82755,12 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
 }
 
 #[test]
-fn a_full_queue_gives_back_an_unchanged_request_for_retry() {
+fn a_full_mailbox_returns_the_original_request_for_retry() {
     let mut world = scenario();
     let mut worker = DeferredNavigator::default();
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    let Err(DispatchError::Busy(request)) =
-        queue_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    let Err(DispatchError::WorkerRejected(request)) =
+        dispatch_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
     else {
         panic!("a full mailbox must return the request");
     };
@@ -82605,11 +82896,11 @@ Source: `lessons/authoritative-world/140-compose-simulation-turn`
 
 ### Scenario
 
-The host needs one turn boundary for elapsed time, ready route results, externally authorized inputs, and ordered autonomous decisions. The supplied TurnInput::execute already routes input through its appropriate authority boundary. Assemble the phases and keep their structured reports rather than projecting them into client updates.
+The host needs one turn boundary for elapsed time, ready route results, externally authorized inputs, and ordered autonomous decisions. The supplied TurnInput::submit_to already routes input through its appropriate authority boundary. Assemble the phases and keep their structured reports rather than projecting them into client updates.
 
 ### Task
 
-Edit run_turn in src/turn.rs. Call World::advance first and stop on ClockOverflow. Then apply every route result in input order, execute every explicit input through TurnInput::execute, and finally call World::run_autonomous once. Return all three report groups, preserving individual route, input, and autonomous observation errors. Do not infer what happened from the world’s later state.
+Edit run_turn in src/turn.rs. Call World::advance first and stop on ClockOverflow. Then apply every route result in input order, submit every explicit input through TurnInput::submit_to, and finally call World::run_autonomous once. Return all three report groups, preserving individual route, input, and autonomous observation errors. Do not infer what happened from the world’s later state.
 
 ### Concept context
 
@@ -82661,7 +82952,7 @@ pub struct TurnReport {
 }
 
 impl TurnInput {
-    fn execute(self, world: &mut World) -> InputReport {
+    fn submit_to(self, world: &mut World) -> InputReport {
         match self {
             Self::Intent { controller, intent } => InputReport::Action(ActionReport {
                 controller,
@@ -82711,7 +83002,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }
@@ -82725,7 +83016,7 @@ pub struct ActorSetup {
     pub attack_power: u16,
     pub armor: u16,
     pub exposed: bool,
-    pub drop: Option<Item>,
+    pub potential_drop: Option<Item>,
 }
 
 mod observation;
@@ -82942,10 +83233,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
@@ -83012,8 +83303,8 @@ use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteRequestError),
-    Busy(RouteRequest),
+    RequestRejected(RouteRequestError),
+    WorkerRejected(RouteRequest),
 }
 
 #[derive(Default)]
@@ -83045,16 +83336,18 @@ impl NavigationWorker for InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &mut World,
     worker: &mut (impl NavigationWorker + ?Sized),
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), DispatchError> {
     let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+        .create_route_request(controller, destination)
+        .map_err(DispatchError::RequestRejected)?;
+    worker
+        .submit(request)
+        .map_err(DispatchError::WorkerRejected)
 }
 
 #[derive(Default)]
@@ -83194,7 +83487,7 @@ impl World {
             controller: setup.controller,
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -83212,7 +83505,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -83220,10 +83513,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -83236,7 +83529,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -83310,7 +83606,7 @@ mod domain_regression {
             attack_power: 5,
             armor: 0,
             exposed: false,
-            drop: None,
+            potential_drop: None,
         }
     }
 
@@ -83404,11 +83700,11 @@ mod domain_regression {
         let destination = Position { x: 1, y: 0 };
         world.actors.get_mut(&id).unwrap().route_revision = u64::MAX - 1;
         let result = world
-            .request_route(controller, destination)
+            .create_route_request(controller, destination)
             .unwrap()
             .finish(vec![destination]);
         assert_eq!(
-            world.request_route(controller, destination),
+            world.create_route_request(controller, destination),
             Err(RouteRequestError::RevisionExhausted)
         );
         assert_eq!(
@@ -83503,7 +83799,11 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
         return Err(ActionError::ActorDefeated);
     }
     let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)
@@ -83624,7 +83924,7 @@ fn a_second_attack_waits_for_the_first_attacks_cooldown() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -83664,7 +83964,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();
@@ -83704,7 +84004,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -83741,7 +84041,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -83751,7 +84051,7 @@ impl World {
             return Err(ActionError::ActorDefeated);
         }
         actor
-            .relocate(id, position)
+            .relocate(id, destination)
             .ok_or(ActionError::RevisionExhausted)
     }
 
@@ -83760,11 +84060,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -83845,7 +84145,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }
@@ -83901,20 +84201,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -83929,7 +84229,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -84024,12 +84324,12 @@ pub struct RouteResult {
 }
 
 impl World {
-    pub fn request_route(
+    pub fn create_route_request(
         &mut self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -84066,7 +84366,7 @@ impl World {
         if actor.route_revision != result.revision {
             return Err(RouteApplyError::StaleRevision);
         }
-        if !straight_legs(result.origin, result.destination, &result.waypoints) {
+        if !is_valid_route(result.origin, result.destination, &result.waypoints) {
             return Err(RouteApplyError::InvalidPath);
         }
         actor
@@ -84075,7 +84375,7 @@ impl World {
     }
 }
 
-fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
+fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position]) -> bool {
     let mut previous = origin;
     for &point in waypoints {
         if previous == point || (previous.x != point.x && previous.y != point.y) {
@@ -84161,7 +84461,7 @@ fn setup(
         attack_power,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -84301,7 +84601,7 @@ fn blocked_attacks_spend_the_roll_and_cooldown() {
 #[test]
 fn loot_commit_is_independent_from_defeat_and_transfers_an_item_once() {
     let mut world = pair(ActorSetup {
-        drop: Some(Item::Hide),
+        potential_drop: Some(Item::Hide),
         ..setup(TARGET_CTL, NEAR, 31, 13)
     });
     assert_eq!(
@@ -84446,7 +84746,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -84470,7 +84770,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -84478,7 +84778,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -84491,7 +84791,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -84501,11 +84801,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -84532,7 +84832,7 @@ impl NavigationWorker for RecordingNavigator {
 }
 
 #[test]
-fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
     world
@@ -84547,16 +84847,20 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
         .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
-        queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::UnknownController))
+        dispatch_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::UnknownController
+        ))
     );
     assert!(worker.request.is_none());
     assert_eq!(
-        queue_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteRequestError::NotExternal))
+        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::RequestRejected(
+            RouteRequestError::NotExternal
+        ))
     );
     assert!(worker.request.is_none());
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
     assert_eq!(worker.request.unwrap().destination(), DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }
@@ -84568,12 +84872,12 @@ fn composition_selects_a_worker_at_runtime_without_boxing_the_workers() {
     let mut deferred = DeferredNavigator::default();
     let diagonal = Position { x: 3, y: 4 };
     let worker = select_worker(WorkerMode::Inline, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
     assert!(deferred.take_request().is_none());
     let local_route = inline.take_result().unwrap();
     assert_eq!(world.apply_route(local_route), Ok(applied(diagonal)));
     let worker = select_worker(WorkerMode::Deferred, &mut inline, &mut deferred);
-    queue_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
+    dispatch_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
     assert!(inline.take_result().is_none());
     let request = deferred.take_request().unwrap();
     assert_eq!(request.destination(), DESTINATION);
@@ -84664,7 +84968,7 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(
@@ -84675,12 +84979,12 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
 }
 
 #[test]
-fn a_full_queue_gives_back_an_unchanged_request_for_retry() {
+fn a_full_mailbox_returns_the_original_request_for_retry() {
     let mut world = scenario();
     let mut worker = DeferredNavigator::default();
-    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    let Err(DispatchError::Busy(request)) =
-        queue_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
+    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    let Err(DispatchError::WorkerRejected(request)) =
+        dispatch_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
     else {
         panic!("a full mailbox must return the request");
     };
@@ -84744,7 +85048,7 @@ fn fixture() -> World {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: (id == TARGET).then_some(Item::Hide),
+                    potential_drop: (id == TARGET).then_some(Item::Hide),
                 },
             )
             .unwrap();
@@ -84766,11 +85070,11 @@ fn turn_applies_routes_then_explicit_inputs_then_autonomous_policy() {
         .unwrap();
     world.set_autonomous_target(BOT_CTL, Some(PLAYER)).unwrap();
     let old = world
-        .request_route(PLAYER_CTL, ORIGIN)
+        .create_route_request(PLAYER_CTL, ORIGIN)
         .unwrap()
         .finish(vec![ORIGIN]);
     let next = world
-        .request_route(PLAYER_CTL, NEAR)
+        .create_route_request(PLAYER_CTL, NEAR)
         .unwrap()
         .finish(vec![NEAR]);
     let result = run_turn(
@@ -84845,7 +85149,7 @@ fn turn_applies_routes_then_explicit_inputs_then_autonomous_policy() {
     assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
 
     let next = world
-        .request_route(PLAYER_CTL, NEAR)
+        .create_route_request(PLAYER_CTL, NEAR)
         .unwrap()
         .finish(vec![NEAR]);
     let turn = run_turn(&mut world, Duration::ZERO, [next], []).unwrap();
@@ -84863,7 +85167,7 @@ fn overflow_stops_the_turn_before_routes_or_inputs_change_the_world() {
     let mut world = fixture();
     world.advance(Duration::MAX).unwrap();
     let route = world
-        .request_route(PLAYER_CTL, NEAR)
+        .create_route_request(PLAYER_CTL, NEAR)
         .unwrap()
         .finish(vec![NEAR]);
     let result = run_turn(
@@ -84902,7 +85206,7 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
                         attack_power: 20,
                         armor: 0,
                         exposed: false,
-                        drop: None,
+                        potential_drop: None,
                     },
                 )
                 .unwrap();
@@ -84970,7 +85274,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         Err(ActionError::NotExternal)
     );
     assert_eq!(
-        world.request_route(PLAYER_CTL, FAR),
+        world.create_route_request(PLAYER_CTL, FAR),
         Err(RouteRequestError::NotExternal)
     );
     assert_eq!(
@@ -85024,7 +85328,7 @@ fn actor(
         attack_power,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -85158,7 +85462,7 @@ pub struct TurnReport {
 }
 
 impl TurnInput {
-    fn execute(self, world: &mut World) -> InputReport {
+    fn submit_to(self, world: &mut World) -> InputReport {
         match self {
             Self::Intent { controller, intent } => InputReport::Action(ActionReport {
                 controller,
@@ -85188,7 +85492,7 @@ pub fn run_turn(
         .collect();
     let inputs = inputs
         .into_iter()
-        .map(|input| input.execute(world))
+        .map(|input| input.submit_to(world))
         .collect();
     let autonomous = world.run_autonomous();
     Ok(TurnReport {

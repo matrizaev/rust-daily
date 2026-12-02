@@ -54,7 +54,7 @@ fn check_attack(
         .life
         .living_target()
         .ok_or(ActionError::TargetDefeated)?;
-    if attacker.position.distance(defender.position) > 1 {
+    if attacker.position.manhattan_distance(defender.position) > 1 {
         return Err(ActionError::OutOfRange);
     }
     Ok(target_life)

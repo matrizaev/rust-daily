@@ -10,21 +10,25 @@ pub enum AutonomousControllerError {
 }
 
 impl World {
-    pub fn player_attack(
+    pub fn submit_attack(
         &mut self,
         controller: ControllerId,
         target: ActorId,
     ) -> Result<(), ActionError> {
-        let source = self.external_actor(controller)?;
+        let source = self.authorize_external_controller(controller)?;
         self.attack(source, target)
     }
 
     pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(&mut self, _source: ActorId, _intent: Intent) -> Result<(), ActionError> {
+    pub(super) fn execute_intent(
+        &mut self,
+        _source: ActorId,
+        _intent: Intent,
+    ) -> Result<(), ActionError> {
         todo!("run the already-authorized intent")
     }
 
@@ -46,7 +50,7 @@ impl World {
             .observe(controller, target)
             .map_err(AutonomousControllerError::Observation)?;
         decide_attack(&observation)
-            .map(|intent| self.execute(source, intent))
+            .map(|intent| self.execute_intent(source, intent))
             .transpose()
             .map_err(AutonomousControllerError::Execution)
     }

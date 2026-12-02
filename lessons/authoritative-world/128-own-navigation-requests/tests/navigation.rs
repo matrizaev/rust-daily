@@ -15,7 +15,7 @@ fn setup() -> ActorSetup {
         attack_power: 20,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -39,7 +39,7 @@ fn applied(to: Position) -> MovementOutcome {
 
 fn route_to(world: &mut World, destination: Position) -> RouteResult {
     world
-        .request_route(CONTROLLER, destination)
+        .create_route_request(CONTROLLER, destination)
         .unwrap()
         .finish(vec![destination])
 }
@@ -47,7 +47,7 @@ fn route_to(world: &mut World, destination: Position) -> RouteResult {
 #[test]
 fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
     let mut world = scenario();
-    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    let request = world.create_route_request(CONTROLLER, DESTINATION).unwrap();
     move_to(&mut world, ALTERNATIVE).unwrap();
     drop(world);
     assert_eq!(request.actor(), ACTOR);
@@ -60,7 +60,7 @@ fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
 fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
-        world.request_route(ControllerId(99), DESTINATION),
+        world.create_route_request(ControllerId(99), DESTINATION),
         Err(RouteRequestError::UnknownController)
     );
     assert_eq!(
@@ -70,11 +70,11 @@ fn only_world_can_apply_a_well_formed_current_route() {
         }))
     );
     assert_eq!(
-        world.request_route(CONTROLLER, ORIGIN),
+        world.create_route_request(CONTROLLER, ORIGIN),
         Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
-        .request_route(CONTROLLER, DESTINATION)
+        .create_route_request(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
     assert_eq!(
@@ -107,7 +107,7 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
         .unwrap();
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
-        world.request_route(CONTROLLER, DESTINATION),
+        world.create_route_request(CONTROLLER, DESTINATION),
         Err(RouteRequestError::ActorDefeated)
     );
     assert_eq!(

@@ -22,7 +22,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(

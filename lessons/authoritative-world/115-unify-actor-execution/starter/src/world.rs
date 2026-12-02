@@ -79,7 +79,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -87,10 +87,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -103,7 +103,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -112,12 +115,12 @@ impl World {
             ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
         }
     }
-    pub fn move_actor(
+    pub fn submit_move(
         &mut self,
         controller: ControllerId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
-        let id = self.external_actor(controller)?;
+        let id = self.authorize_external_controller(controller)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -127,14 +130,14 @@ impl World {
         }
 
         let from = actor.position;
-        if position == from {
+        if destination == from {
             return Ok(MovementOutcome::Unchanged { actor: id });
         }
-        actor.position = position;
+        actor.position = destination;
         Ok(MovementOutcome::Moved {
             actor: id,
             from,
-            to: position,
+            to: destination,
         })
     }
 }
