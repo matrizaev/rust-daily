@@ -28,7 +28,7 @@ coverage output, and `*.tsbuildinfo`.
 - `make format`, `make lint`, `make test`: format, lint, and test the backend.
 - `make smoke-runner`: exercise the running backend through HTTP and Podman.
 - `cd frontend && npm install`: install pinned frontend dependencies.
-- `cd frontend && npm run dev`: start the Vite development server.
+- `make dev-frontend`: start only the Vite development server.
 - `cd frontend && npm run build`: type-check and build the frontend.
 - `cd frontend && npm run test`: run frontend Vitest tests.
 - `cd frontend && npm run preview`: serve the built frontend locally.
