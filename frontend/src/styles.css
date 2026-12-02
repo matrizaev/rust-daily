@@ -312,6 +312,34 @@ a:hover {
   box-shadow: var(--shadow);
 }
 
+.advent-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  margin: 20px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--rust);
+  border-radius: 8px;
+  background: var(--surface-strong);
+}
+
+.advent-banner-copy {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+
+.advent-banner h2 {
+  margin-bottom: 4px;
+  color: var(--rust-strong);
+  font-size: 1.2rem;
+}
+
+.advent-banner p {
+  margin-bottom: 0;
+}
+
 .info-shell {
   display: grid;
   align-content: start;

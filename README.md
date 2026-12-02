@@ -70,12 +70,15 @@ This builds the runner image, starts the Actix backend at
 `http://127.0.0.1:8080`, and starts the Vite app at
 `http://localhost:5173`.
 
-For frontend-only development:
+For frontend-only development, run from the repository root:
 
 ```bash
-cd frontend
-npm run dev
+npm --prefix frontend install
+make dev-frontend
 ```
+
+This starts Vite without starting the backend or building the Podman runner.
+Cargo-backed lesson validation still needs a separately running backend.
 
 ## Validate Changes
 

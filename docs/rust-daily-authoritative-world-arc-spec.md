@@ -3,7 +3,9 @@
 - **Arc:** `authoritative-world` · architecture · standard library only
 - **Placement:** 110–140, immediately after `intent-to-durable-outcome`
 - **Schedule:** December 1–31, 2026 (arc day equals calendar day; not a release lock)
-- **Entry:** Day 1 requires no prior Rust Daily lessons or concept progress. Learners can open it directly from the curriculum.
+- **Entry:** Day 1 requires no prior Rust Daily lessons or concept progress.
+  Learners can open it from the curriculum at any time or from the home banner
+  during December 2026.
 - **Audience:** experienced Rust developers; 5–10 minutes per lesson
 - **Source:** [`lessons/authoritative-world/`](../lessons/authoritative-world/)
 - **Brief:** [December Advent Arc](december-advent-arc.md)

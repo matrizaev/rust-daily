@@ -1,5 +1,6 @@
 import { CheckCircle2, ChevronDown, Circle, PlayCircle } from "lucide-react";
 import { useMemo, useState } from "react";
+import { DECEMBER_ADVENT_DAY_ONE_ID } from "../config/decemberAdvent";
 import type { LessonIndexEntry } from "../types/lesson";
 import type { ProgressStore } from "../types/progress";
 
@@ -11,8 +12,6 @@ type CurriculumPathProps = {
 };
 
 type PathItemState = "completed" | "current" | "available" | "upcoming";
-
-const ADVENT_DAY_ONE_ID = "one-authoritative-owner-110";
 
 type ArcLessonGroup = {
   arcId: string;
@@ -75,7 +74,7 @@ const itemState = (
     return "current";
   }
 
-  return lessonId === ADVENT_DAY_ONE_ID ? "available" : "upcoming";
+  return lessonId === DECEMBER_ADVENT_DAY_ONE_ID ? "available" : "upcoming";
 };
 
 const StateIcon = ({ state }: { state: PathItemState }) => {
@@ -230,7 +229,8 @@ function CurriculumPath({
                     completedIds,
                   );
                   const isCompleted = state === "completed";
-                  const canOpen = isCompleted || lesson.id === ADVENT_DAY_ONE_ID;
+                  const canOpen =
+                    isCompleted || lesson.id === DECEMBER_ADVENT_DAY_ONE_ID;
 
                   return (
                     <li

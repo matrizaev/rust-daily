@@ -7,6 +7,10 @@ import {
   Settings,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import {
+  DECEMBER_ADVENT_DAY_ONE_ID,
+  isDecemberAdventSeason,
+} from "../config/decemberAdvent";
 import type { ProgressSummary as ProgressSummaryData } from "../progress/progressSelectors";
 import type { Concept, LessonIndexEntry } from "../types/lesson";
 import type { ProgressStore } from "../types/progress";
@@ -53,6 +57,19 @@ const BrandRow = () => (
     </span>
     <span className="brand-name">Rust Daily</span>
   </div>
+);
+
+const AdventBanner = ({ onStart }: { onStart: () => void }) => (
+  <aside className="advent-banner" aria-labelledby="advent-banner-title">
+    <div className="advent-banner-copy">
+      <h2 id="advent-banner-title">December Advent Time!</h2>
+      <p>The Authoritative World · 31 daily Rust lessons</p>
+    </div>
+    <button className="secondary-button" type="button" onClick={onStart}>
+      Start Day 1
+      <ArrowRight size={18} aria-hidden="true" />
+    </button>
+  </aside>
 );
 
 type LessonFactsProps = Pick<DailyHomeProps, "concept" | "lesson">;
@@ -127,11 +144,19 @@ function DailyHome(props: DailyHomeProps) {
     progress,
     summary,
   } = props;
+  const showAdventBanner =
+    isDecemberAdventSeason() &&
+    lessons.some((entry) => entry.id === DECEMBER_ADVENT_DAY_ONE_ID);
 
   return (
     <main className="app-shell daily-shell">
       <section className="daily-overview" aria-labelledby="daily-title">
         <BrandRow />
+        {showAdventBanner && (
+          <AdventBanner
+            onStart={() => onOpenLesson(DECEMBER_ADVENT_DAY_ONE_ID)}
+          />
+        )}
         <ProgressSummary summary={summary} />
         <DailyHeading lesson={lesson} />
         <LessonFacts concept={concept} lesson={lesson} />
