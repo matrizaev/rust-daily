@@ -34882,11 +34882,11 @@ Source: `lessons/authoritative-world/111-controller-authority`
 
 ### Scenario
 
-The first attack command must act for its controller, not for a source chosen by the caller. Combat also introduces death: the supplied ActorLife distinguishes Alive(NonZeroU16) from Dead, where there is no living health. ActorSetup adds a controller ID and attack power. Wire those into admission and call the supplied attack, which already checks participants and applies the lifecycle transition.
+On Day 1 the world could admit an actor and report its health. Today a player can ask to attack. If controller 10 is assigned to actor 1 and requests an attack on actor 2, actor 1 must do the attacking. The caller picks only the target; otherwise it could name someone else's actor as the attacker. An attack can also defeat an actor, so the world now needs to distinguish living health from death.
 
 ### Task
 
-Edit src/world.rs. Change admit to take ActorSetup: store life as ActorLife::Alive(setup.health), plus attack_power and a private controller-to-actor assignment. Reject duplicate IDs in either index before inserting. Add life_of(id: ActorId) -> Option<ActorLife> and implement the existing health query by projecting that value. Resolve the source in player_attack via a non-public actor_for lookup (UnknownController on a miss), then call the supplied attack(source, target). The attack is in world/attack.rs and expects the life and attack_power fields.
+Edit only src/world.rs. First, change admit(id, initial_health) to admit(id, setup: ActorSetup), using the ActorSetup supplied in src/lib.rs. Store life as ActorLife::Alive(setup.health) and keep setup.attack_power on the actor. Add a private HashMap<ControllerId, ActorId> to World. Before inserting into either map, check that both the actor ID and the controller ID are unused. If either is taken, return false and leave both maps unchanged. Only after both checks pass, insert the actor and record setup.controller → id. Next, add life_of(id) -> Option<ActorLife>; keep health(id) returning None for an unknown actor, positive health if alive, or zero if dead. Finally, add player_attack(controller: ControllerId, target: ActorId) -> Result<(), ActionError>. Look up the attacker with a non-public actor_for helper; an unassigned controller returns ActionError::UnknownController. Pass the resolved actor and the target to the supplied attack(source, target). That method already handles damage and death; it won't compile until Actor has the life and attack_power fields.
 
 ### Concept context
 
@@ -35125,8 +35125,8 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
 
 ### Progressive hints
 
-1. The assignment determines who acts; the intent only remembers whom they attack. Admission initializes every actor as Alive, not as a number that may eventually mean Dead.
-2. Check both IDs before writing the assignment. Map life_of with ActorLife::projected_health for the compatibility query. In player_attack, pass the result of actor_for(controller)? to attack.
+1. Keep the Day 1 actor map, and add a second map keyed by ControllerId. A request already gives you the controller, so a lookup should take you straight to the assigned ActorId.
+2. If admission fails because the actor ID is taken, the controller must still be unassigned. For health(id), map life_of(id) with the supplied ActorLife::projected_health. In player_attack, use actor_for(controller)? before calling attack.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
@@ -35285,7 +35285,7 @@ One assignment authorizes the source, and the supplied mechanics reject invalid 
 
 **December 2, 2026 · Controller assignment authority**
 
-This is the first time the domain needs Dead. The learner migrates Day 1 storage while wiring controller authority; world/life.rs supplies the enum and transition. The starter attack expects fields added by the exercise. Tests distinguish living positive health, exact lethal and overkill death, and rejection without mutation.
+Lead with a concrete controller-to-actor assignment and explain why the caller chooses only the target. The task follows the order learners can work in: admission and storage, health queries, then command routing. This is the first time the domain needs Dead; world/life.rs supplies the enum and transition. The starter attack expects fields added by the exercise. Tests distinguish living positive health, exact lethal and overkill death, and rejection without mutation.
 
 ---
 
