@@ -1,9 +1,10 @@
-use super::World;
-use crate::{ActorId, ControllerId, Position};
+use super::{ActionError, World};
+use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteError {
     UnknownController,
+    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -51,12 +52,6 @@ pub struct RouteResult {
     waypoints: Vec<Position>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RouteApplied {
-    pub actor: ActorId,
-    pub destination: Position,
-}
-
 impl World {
     pub fn request_route(
         &self,
@@ -64,10 +59,13 @@ impl World {
         destination: Position,
     ) -> Result<RouteRequest, RouteError> {
         let id = self
-            .actor_for(controller)
-            .map_err(|_| RouteError::UnknownController)?;
+            .external_actor(controller)
+            .map_err(|error| match error {
+                ActionError::NotExternal => RouteError::NotExternal,
+                _ => RouteError::UnknownController,
+            })?;
         let actor = self.actors.get(&id).ok_or(RouteError::UnknownActor)?;
-        if actor.health == 0 {
+        if !actor.life.is_alive() {
             return Err(RouteError::ActorDefeated);
         }
         if actor.position == destination {
@@ -81,12 +79,12 @@ impl World {
         })
     }
 
-    pub fn apply_route(&mut self, result: RouteResult) -> Result<RouteApplied, RouteError> {
+    pub fn apply_route(&mut self, result: RouteResult) -> Result<MovementOutcome, RouteError> {
         let actor = self
             .actors
             .get_mut(&result.actor)
             .ok_or(RouteError::UnknownActor)?;
-        if actor.health == 0 {
+        if !actor.life.is_alive() {
             return Err(RouteError::ActorDefeated);
         }
         if actor.generation != result.generation {
@@ -98,11 +96,7 @@ impl World {
         if !straight_legs(result.origin, result.destination, &result.waypoints) {
             return Err(RouteError::InvalidPath);
         }
-        actor.position = result.destination;
-        Ok(RouteApplied {
-            actor: result.actor,
-            destination: result.destination,
-        })
+        Ok(actor.relocate(result.actor, result.destination))
     }
 }
 

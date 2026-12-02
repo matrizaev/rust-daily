@@ -1,5 +1,9 @@
-use super::{ActionError, ActionOutcome, World};
-use crate::{ActorId, ControllerId, decide_attack};
+use std::collections::HashMap;
+
+use super::{ActionError, ActionOutcome, ControllerAssignment, World};
+use crate::{ActorId, ControlMode, ControllerId};
+
+pub(super) type Assignments = HashMap<ControllerId, ControllerAssignment>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionReport {
@@ -11,31 +15,25 @@ impl World {
     pub fn set_autonomous_target(
         &mut self,
         controller: ControllerId,
-        target: ActorId,
+        target: Option<ActorId>,
     ) -> Result<(), ActionError> {
-        self.actor_for(controller)?;
-        self.autonomous.insert(controller, target);
+        let assignment = self
+            .controllers
+            .get_mut(&controller)
+            .ok_or(ActionError::UnknownController)?;
+        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
+            return Err(ActionError::NotAutonomous);
+        };
+        if let Some(id) = target
+            && !self.actors.contains_key(&id)
+        {
+            return Err(ActionError::UnknownActor);
+        }
+        *configured = target;
         Ok(())
     }
 
     pub fn run_autonomous(&mut self) -> Vec<ActionReport> {
-        let candidates: Vec<_> = self
-            .autonomous
-            .iter()
-            .map(|(&controller, &target)| (controller, target))
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let Ok(observation) = self.observe(controller, target) else {
-                continue;
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(ActionReport {
-                    controller,
-                    outcome: self.submit(controller, intent),
-                });
-            }
-        }
-        reports
+        todo!("run one ordered pass over the autonomous targets")
     }
 }

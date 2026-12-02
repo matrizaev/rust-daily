@@ -10,8 +10,8 @@
   "conceptId": "deterministic-actor-order",
   "difficulty": "medium",
   "estimatedMinutes": 7,
-  "scenario": "Autonomous controllers can select the same target. If execution follows the assignment map’s iteration order, a different controller can land the final hit and consume a different roll. That makes equivalent worlds diverge for reasons unrelated to gameplay.",
-  "instructions": "Edit src/world/autonomous.rs. Change World::run_autonomous to execute in ascending ControllerId order. Keep fresh observation and submit within the loop: if an earlier controller defeats a target, a later policy must see that before proposing an action. Skip candidates without an observation or intent; keep attempted action reports in execution order.",
+  "scenario": "The host now configures policy targets independently of admission and asks the world for a whole autonomous pass. Some controllers are external and some bots are idle. Controllers may attack the same target, so both ordering and a fresh observation for each decision matter.",
+  "instructions": "Edit src/world/autonomous.rs. Use BTreeMap for the supplied Assignments alias. In run_autonomous, copy controller, source and target IDs only from Autonomous { target: Some(..) } assignments in key order. Inside the execution loop call observe, decide_attack and the shared execute, not the external submit. Skip absent observations and proposals; report attempted actions in their execution order.",
   "files": [
     {
       "path": "src/world/autonomous.rs",
@@ -82,31 +82,53 @@
   "hints": [
     {
       "level": 1,
-      "body": "Order the work before observing and committing. Sorting the finished reports would only hide divergent mechanics."
+      "body": "The assignment is the only source of control mode and target state. Skip both external and idle assignments."
     },
     {
       "level": 2,
-      "body": "Copy the existing (controller, target) entries out of the map, then sort_unstable_by_key on ControllerId. Controller IDs are unique."
+      "body": "BTreeMap yields controller order. End the assignment borrow with an ID snapshot; take each observation just before calling policy."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use super::{ActionError, ActionOutcome, World};\nuse crate::{ActorId, ControllerId, decide_attack};\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct ActionReport {\n    pub controller: ControllerId,\n    pub outcome: Result<ActionOutcome, ActionError>,\n}\n\nimpl World {\n    pub fn set_autonomous_target(\n        &mut self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<(), ActionError> {\n        self.actor_for(controller)?;\n        self.autonomous.insert(controller, target);\n        Ok(())\n    }\n\n    pub fn run_autonomous(&mut self) -> Vec<ActionReport> {\n        let mut candidates: Vec<_> = self\n            .autonomous\n            .iter()\n            .map(|(&controller, &target)| (controller, target))\n            .collect();\n        candidates.sort_unstable_by_key(|&(controller, _)| controller);\n        let mut reports = Vec::new();\n        for (controller, target) in candidates {\n            let Ok(observation) = self.observe(controller, target) else {\n                continue;\n            };\n            if let Some(intent) = decide_attack(&observation) {\n                reports.push(ActionReport {\n                    controller,\n                    outcome: self.submit(controller, intent),\n                });\n            }\n        }\n        reports\n    }\n}\n"
+      "solutionCode": "use std::collections::BTreeMap;\n\nuse super::{ActionError, ActionOutcome, ControllerAssignment, World};\nuse crate::{ActorId, ControlMode, ControllerId, decide_attack};\n\npub(super) type Assignments = BTreeMap<ControllerId, ControllerAssignment>;\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct ActionReport {\n    pub controller: ControllerId,\n    pub outcome: Result<ActionOutcome, ActionError>,\n}\n\nimpl World {\n    pub fn set_autonomous_target(\n        &mut self,\n        controller: ControllerId,\n        target: Option<ActorId>,\n    ) -> Result<(), ActionError> {\n        let assignment = self\n            .controllers\n            .get_mut(&controller)\n            .ok_or(ActionError::UnknownController)?;\n        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {\n            return Err(ActionError::NotAutonomous);\n        };\n        if let Some(id) = target\n            && !self.actors.contains_key(&id)\n        {\n            return Err(ActionError::UnknownActor);\n        }\n        *configured = target;\n        Ok(())\n    }\n\n    pub fn run_autonomous(&mut self) -> Vec<ActionReport> {\n        let candidates: Vec<_> = self\n            .controllers\n            .iter()\n            .filter_map(|(&controller, assignment)| match assignment.mode {\n                ControlMode::Autonomous {\n                    target: Some(target),\n                } => Some((controller, assignment.actor, target)),\n                _ => None,\n            })\n            .collect();\n        let mut reports = Vec::new();\n        for (controller, source, target) in candidates {\n            let Ok(observation) = self.observe(controller, target) else {\n                continue;\n            };\n            if let Some(intent) = decide_attack(&observation) {\n                reports.push(ActionReport {\n                    controller,\n                    outcome: self.execute(source, intent),\n                });\n            }\n        }\n        reports\n    }\n}\n"
     }
   ],
-  "completionExplanation": "The explicit order is a gameplay rule, not a promise about HashMap. Sorting a small batch preserves the simple lookup representation. Taking observations one at a time means each controller sees preceding commits.",
+  "completionExplanation": "One ordered authority table is enough. Copying the relevant IDs frees the world for each action, while fresh observations and the shared executor preserve the effect of preceding commits.",
   "validation": {
-    "mode": "backend-cargo-test",
-    "timeoutMs": 10000,
-    "dependencySet": "std",
-    "testFiles": [
+    "mode": "all",
+    "validations": [
       {
-        "path": "tests/world.rs",
-        "sourcePath": "tests/world.rs"
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "BTreeMap"
+            ],
+            "forbiddenSnippets": [
+              "sort_by",
+              "sort_unstable",
+              "sort("
+            ]
+          }
+        ]
       },
       {
-        "path": "tests/combat.rs",
-        "sourcePath": "tests/combat.rs"
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/world.rs",
+            "sourcePath": "tests/world.rs"
+          },
+          {
+            "path": "tests/combat.rs",
+            "sourcePath": "tests/combat.rs"
+          }
+        ]
       }
     ]
   },

@@ -54,6 +54,11 @@
       "sourcePath": "starter/src/world/loot.rs"
     },
     {
+      "path": "src/world/life.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/life.rs"
+    },
+    {
       "path": "tests/world.rs",
       "role": "test",
       "sourcePath": "tests/world.rs"

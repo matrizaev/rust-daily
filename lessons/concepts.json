@@ -2477,8 +2477,8 @@
   },
   {
     "id": "staged-gameplay-randomness",
-    "name": "Staged gameplay randomness",
-    "description": "Stage randomness with a gameplay plan and install it only when the operation commits.",
+    "name": "Preserve random state on rejection",
+    "description": "Finish independent fallible preparation before drawing; stage the stream only when later fallible work depends on a sample.",
     "prerequisites": [
       "injected-gameplay-randomness",
       "prepare-before-mutation"

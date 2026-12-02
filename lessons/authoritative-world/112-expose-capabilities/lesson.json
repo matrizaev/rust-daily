@@ -10,8 +10,8 @@
   "conceptId": "world-mutation-capabilities",
   "difficulty": "easy",
   "estimatedMinutes": 7,
-  "scenario": "The host can now admit actors and accept attacks. Its next input is a movement request. The controller needs to move its assigned actor, but handing it a writable actor would bypass both the assignment check and the rule that defeated actors cannot move.",
-  "instructions": "Edit src/world.rs. Store the supplied Position on each actor at admission and add World::position(id: ActorId) -> Option<Position> to read it. Add World::move_actor(controller: ControllerId, position: Position) -> Result<(), ActionError>. Resolve the assignment through actor_for, add ActorDefeated for a zero-health actor, and only update the position after checking those conditions. Keep the actor and registry private; do not add a mutable actor accessor.",
+  "scenario": "The host now sends relocation requests. An actor must be alive to move, just as it must be alive to attack. A destination equal to its current position is a successful no-op, not a move. The supplied MovementOutcome lets the caller tell those apart without getting writable actor state.",
+  "instructions": "Edit src/world.rs. Store the supplied Position on admission and expose position(id) -> Option<Position>. Implement World::move_actor(controller, position) -> Result<MovementOutcome, ActionError>. Resolve the controller through actor_for and reject a dead actor before any write. Return Unchanged { actor } when the position matches; otherwise save the old position, apply the relocation, and return Moved { actor, from, to }.",
   "files": [
     {
       "path": "src/world.rs",
@@ -24,6 +24,16 @@
       "sourcePath": "starter/src/lib.rs"
     },
     {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/world/life.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/life.rs"
+    },
+    {
       "path": "tests/public.rs",
       "role": "test",
       "sourcePath": "tests/public.rs"
@@ -32,19 +42,19 @@
   "hints": [
     {
       "level": 1,
-      "body": "The caller needs to perform one operation, not gain a writable handle to the actor."
+      "body": "The caller needs to request movement, not borrow an actor mutably. Capture what happened while the world still has the previous position."
     },
     {
       "level": 2,
-      "body": "Resolve the controller first. Then look up the actor mutably, check health, and write only the position."
+      "body": "Resolve the assignment and check life. Compare the old position to the request before writing. Copy both endpoints into Moved."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use std::collections::{HashMap, hash_map::Entry};\n\nuse crate::{ActorSetup, ControllerId, Position};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct ActorId(pub u32);\n\nstruct Actor {\n    health: u16,\n    attack_power: u16,\n    position: Position,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ActionError {\n    UnknownActor,\n    UnknownController,\n    ActorDefeated,\n}\n\n#[derive(Default)]\npub struct World {\n    actors: HashMap<ActorId, Actor>,\n    controllers: HashMap<ControllerId, ActorId>,\n}\n\nimpl World {\n    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> bool {\n        if self.controllers.contains_key(&setup.controller) {\n            return false;\n        }\n        let Entry::Vacant(slot) = self.actors.entry(id) else {\n            return false;\n        };\n        slot.insert(Actor {\n            health: setup.health.get(),\n            attack_power: setup.attack_power,\n            position: setup.position,\n        });\n        self.controllers.insert(setup.controller, id);\n        true\n    }\n\n    pub fn health(&self, id: ActorId) -> Option<u16> {\n        self.actors.get(&id).map(|actor| actor.health)\n    }\n\n    pub fn player_attack(\n        &mut self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<(), ActionError> {\n        let source = self.actor_for(controller)?;\n        let damage = self\n            .actors\n            .get(&source)\n            .ok_or(ActionError::UnknownActor)?\n            .attack_power;\n        let target = self\n            .actors\n            .get_mut(&target)\n            .ok_or(ActionError::UnknownActor)?;\n        target.health = target.health.saturating_sub(damage);\n        Ok(())\n    }\n\n    pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {\n        self.controllers\n            .get(&controller)\n            .copied()\n            .ok_or(ActionError::UnknownController)\n    }\n\n    pub fn position(&self, id: ActorId) -> Option<Position> {\n        self.actors.get(&id).map(|actor| actor.position)\n    }\n\n    pub fn move_actor(\n        &mut self,\n        controller: ControllerId,\n        position: Position,\n    ) -> Result<(), ActionError> {\n        let id = self.actor_for(controller)?;\n        let actor = self.actors.get_mut(&id).ok_or(ActionError::UnknownActor)?;\n        if actor.health == 0 {\n            return Err(ActionError::ActorDefeated);\n        }\n        actor.position = position;\n        Ok(())\n    }\n}\n"
+      "solutionCode": "use std::collections::{HashMap, hash_map::Entry};\n\nuse crate::{ActorSetup, ControllerId, Position};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct ActorId(pub u32);\n\npub(super) struct Actor {\n    pub(super) life: ActorLife,\n    attack_power: u16,\n    pub(super) position: Position,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ActionError {\n    UnknownActor,\n    UnknownController,\n    ActorDefeated,\n    TargetDefeated,\n    SelfTarget,\n}\n\n#[derive(Default)]\npub struct World {\n    actors: HashMap<ActorId, Actor>,\n    controllers: HashMap<ControllerId, ActorId>,\n}\n\nimpl World {\n    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> bool {\n        if self.controllers.contains_key(&setup.controller) {\n            return false;\n        }\n        let Entry::Vacant(slot) = self.actors.entry(id) else {\n            return false;\n        };\n        slot.insert(Actor {\n            life: ActorLife::Alive(setup.health),\n            attack_power: setup.attack_power,\n            position: setup.position,\n        });\n        self.controllers.insert(setup.controller, id);\n        true\n    }\n\n    pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {\n        self.actor_view(id).map(|actor| actor.life)\n    }\n\n    pub fn health(&self, id: ActorId) -> Option<u16> {\n        self.life_of(id).map(ActorLife::projected_health)\n    }\n\n    pub fn player_attack(\n        &mut self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<(), ActionError> {\n        let source = self.actor_for(controller)?;\n        self.attack(source, target)\n    }\n\n    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {\n        self.actors.get(&id)\n    }\n\n    pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {\n        self.controllers\n            .get(&controller)\n            .copied()\n            .ok_or(ActionError::UnknownController)\n    }\n\n    pub fn position(&self, id: ActorId) -> Option<Position> {\n        self.actor_view(id).map(|actor| actor.position)\n    }\n\n    pub fn move_actor(\n        &mut self,\n        controller: ControllerId,\n        position: Position,\n    ) -> Result<MovementOutcome, ActionError> {\n        let id = self.actor_for(controller)?;\n        let actor = self.actors.get_mut(&id).ok_or(ActionError::UnknownActor)?;\n        if !actor.life.is_alive() {\n            return Err(ActionError::ActorDefeated);\n        }\n\n        let from = actor.position;\n        if position == from {\n            return Ok(MovementOutcome::Unchanged { actor: id });\n        }\n        actor.position = position;\n        Ok(MovementOutcome::Moved {\n            actor: id,\n            from,\n            to: position,\n        })\n    }\n}\n\nmod attack;\n\nmod life;\npub use life::ActorLife;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum MovementOutcome {\n    Unchanged {\n        actor: ActorId,\n    },\n    Moved {\n        actor: ActorId,\n        from: Position,\n        to: Position,\n    },\n}\n"
     }
   ],
-  "completionExplanation": "The movement operation expresses exactly what the caller can request. World retains the write, so it can apply the same authority and liveness rules to every move without trusting the caller to repeat the checks.",
+  "completionExplanation": "The world keeps both validation and mutation at one boundary. A successful no-op produces no movement facts, and an actual move records both endpoints before a later action can change them.",
   "validation": {
     "mode": "all",
     "validations": [

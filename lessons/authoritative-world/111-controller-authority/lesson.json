@@ -10,8 +10,8 @@
   "conceptId": "controller-assignment-authority",
   "difficulty": "medium",
   "estimatedMinutes": 9,
-  "scenario": "The world can admit actors and report health. To accept its first attack command, it needs to know which actor the requesting controller controls. The host can establish that assignment when it admits an actor; an attack request should contain only the target, not a source chosen by the caller.",
-  "instructions": "Edit src/world.rs. Change admit to accept the supplied ActorSetup in place of initial_health. Store attack_power on the actor and a private ControllerId-to-ActorId assignment on World. Reject either a duplicate actor ID or a duplicate controller ID without changing either table. Add a non-public actor_for helper that looks up the assignment or returns UnknownController. Implement World::player_attack(controller: ControllerId, target: ActorId) -> Result<(), ActionError>: resolve the source through actor_for first, return UnknownActor for a missing target, and subtract the assigned actor’s attack power from target health, clamped at zero.",
+  "scenario": "The first attack command must act for its controller, not for a source chosen by the caller. Combat also introduces death: the supplied ActorLife distinguishes Alive(NonZeroU16) from Dead, where there is no living health. ActorSetup adds a controller ID and attack power. Wire those into admission and call the supplied attack, which already checks participants and applies the lifecycle transition.",
+  "instructions": "Edit src/world.rs. Change admit to take ActorSetup: store life as ActorLife::Alive(setup.health), plus attack_power and a private controller-to-actor assignment. Reject duplicate IDs in either index before inserting. Add life_of(id: ActorId) -> Option<ActorLife> and implement the existing health query by projecting that value. Resolve the source in player_attack via a non-public actor_for lookup (UnknownController on a miss), then call the supplied attack(source, target). The attack is in world/attack.rs and expects the life and attack_power fields.",
   "files": [
     {
       "path": "src/world.rs",
@@ -24,6 +24,16 @@
       "sourcePath": "starter/src/lib.rs"
     },
     {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/world/life.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/life.rs"
+    },
+    {
       "path": "tests/public.rs",
       "role": "test",
       "sourcePath": "tests/public.rs"
@@ -32,19 +42,19 @@
   "hints": [
     {
       "level": 1,
-      "body": "Admission establishes authority; the attack uses it. A controller ID is not a second spelling of an actor ID."
+      "body": "The assignment determines who acts; the intent only remembers whom they attack. Admission initializes every actor as Alive, not as a number that may eventually mean Dead."
     },
     {
       "level": 2,
-      "body": "Record the assignment only after both IDs pass admission checks. Copy the assigned actor’s attack power before borrowing the target mutably; saturating_sub keeps damage from crossing zero."
+      "body": "Check both IDs before writing the assignment. Map life_of with ActorLife::projected_health for the compatibility query. In player_attack, pass the result of actor_for(controller)? to attack."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use std::collections::{HashMap, hash_map::Entry};\n\nuse crate::{ActorSetup, ControllerId};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct ActorId(pub u32);\n\nstruct Actor {\n    health: u16,\n    attack_power: u16,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ActionError {\n    UnknownActor,\n    UnknownController,\n}\n\n#[derive(Default)]\npub struct World {\n    actors: HashMap<ActorId, Actor>,\n    controllers: HashMap<ControllerId, ActorId>,\n}\n\nimpl World {\n    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> bool {\n        if self.controllers.contains_key(&setup.controller) {\n            return false;\n        }\n        let Entry::Vacant(slot) = self.actors.entry(id) else {\n            return false;\n        };\n        slot.insert(Actor {\n            health: setup.health.get(),\n            attack_power: setup.attack_power,\n        });\n        self.controllers.insert(setup.controller, id);\n        true\n    }\n\n    pub fn health(&self, id: ActorId) -> Option<u16> {\n        self.actors.get(&id).map(|actor| actor.health)\n    }\n\n    pub fn player_attack(\n        &mut self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<(), ActionError> {\n        let source = self.actor_for(controller)?;\n        let damage = self\n            .actors\n            .get(&source)\n            .ok_or(ActionError::UnknownActor)?\n            .attack_power;\n        let target = self\n            .actors\n            .get_mut(&target)\n            .ok_or(ActionError::UnknownActor)?;\n        target.health = target.health.saturating_sub(damage);\n        Ok(())\n    }\n\n    pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {\n        self.controllers\n            .get(&controller)\n            .copied()\n            .ok_or(ActionError::UnknownController)\n    }\n}\n"
+      "solutionCode": "use std::collections::{HashMap, hash_map::Entry};\n\nuse crate::{ActorSetup, ControllerId};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct ActorId(pub u32);\n\nstruct Actor {\n    life: ActorLife,\n    attack_power: u16,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ActionError {\n    UnknownActor,\n    UnknownController,\n    ActorDefeated,\n    TargetDefeated,\n    SelfTarget,\n}\n\n#[derive(Default)]\npub struct World {\n    actors: HashMap<ActorId, Actor>,\n    controllers: HashMap<ControllerId, ActorId>,\n}\n\nimpl World {\n    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> bool {\n        if self.controllers.contains_key(&setup.controller) {\n            return false;\n        }\n        let Entry::Vacant(slot) = self.actors.entry(id) else {\n            return false;\n        };\n        slot.insert(Actor {\n            life: ActorLife::Alive(setup.health),\n            attack_power: setup.attack_power,\n        });\n        self.controllers.insert(setup.controller, id);\n        true\n    }\n\n    pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {\n        self.actors.get(&id).map(|actor| actor.life)\n    }\n\n    pub fn health(&self, id: ActorId) -> Option<u16> {\n        self.life_of(id).map(ActorLife::projected_health)\n    }\n\n    pub fn player_attack(\n        &mut self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<(), ActionError> {\n        let source = self.actor_for(controller)?;\n        self.attack(source, target)\n    }\n\n    pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {\n        self.controllers\n            .get(&controller)\n            .copied()\n            .ok_or(ActionError::UnknownController)\n    }\n}\n\nmod attack;\n\nmod life;\npub use life::ActorLife;\n"
     }
   ],
-  "completionExplanation": "ActorId names a participant. The controller’s assignment establishes which actor supplies the attack power. Putting that lookup in the world keeps the request from choosing its own source, while the world still owns the health transition.",
+  "completionExplanation": "One assignment authorizes the source, and the supplied mechanics reject invalid participants before any change. Life is stored once: either Alive with positive health or Dead with none. A client can still read zero via health(), but no gameplay rule checks that number.",
   "validation": {
     "mode": "all",
     "validations": [
@@ -70,6 +80,13 @@
               "mismatched types"
             ],
             "sourcePath": "compile_fail/actor_is_not_controller.rs"
+          },
+          {
+            "name": "alive-requires-positive-health",
+            "expectedDiagnostics": [
+              "mismatched types"
+            ],
+            "sourcePath": "compile_fail/alive_requires_positive_health.rs"
           }
         ]
       }

@@ -10,12 +10,17 @@
   "conceptId": "semantic-consequence-ownership",
   "difficulty": "medium",
   "estimatedMinutes": 6,
-  "scenario": "Before combat emitted explicit defeat events, the client adapter inferred defeat whenever damage left zero health. Both paths now report the same death to the client. The projection should map world events, not decide whether another gameplay consequence occurred.",
-  "instructions": "Edit src/publication.rs. Update ClientProjection::render so DamageApplied produces only a Health update, even when remaining health is zero. Defeated produces the one Defeated update. Keep event order and do not deduplicate through a set, scan, or remembered delivery state.",
+  "scenario": "Defeat now needs its own semantic event: the client may retire an actor, and another consumer may record a defeat. Neither should infer it from zero display health. The supplied projection understands the new Defeated fact, but only combat’s semantic mapping should derive it.",
+  "instructions": "Edit AttackOutcome::defeat_consequence in src/world/attack.rs. From Applied with PostHitState::Defeated, produce one CombatConsequence(CombatFact::Defeated { actor }) for the attack’s target. Return None for a surviving hit or a block. Leave the client projection unchanged and do not query World.",
   "files": [
     {
-      "path": "src/publication.rs",
+      "path": "src/world/attack.rs",
       "role": "editable",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/publication.rs",
+      "role": "readonly",
       "sourcePath": "starter/src/publication.rs"
     },
     {
@@ -42,11 +47,6 @@
       "path": "src/world.rs",
       "role": "readonly",
       "sourcePath": "starter/src/world.rs"
-    },
-    {
-      "path": "src/world/attack.rs",
-      "role": "readonly",
-      "sourcePath": "starter/src/world/attack.rs"
     },
     {
       "path": "src/world/combat_regression.rs",
@@ -92,19 +92,19 @@
   "hints": [
     {
       "level": 1,
-      "body": "The attack is the authority on defeat. A health update is not a second source of that lifecycle event."
+      "body": "The result is historical. Only a committed applied attack can carry evidence of defeat."
     },
     {
       "level": 2,
-      "body": "Remove the zero-health branch from DamageApplied, leaving the explicit match arm for Defeated."
+      "body": "Use the applied result’s target_state and target fields. The other outcomes do not produce a separate defeat fact."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use crate::{ActorId, CombatEvent};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ClientUpdate {\n    Health { actor: ActorId, remaining: u16 },\n    Defeated { actor: ActorId },\n}\n\npub trait CombatProjection {\n    fn render(&self, event: &CombatEvent, output: &mut Vec<ClientUpdate>);\n}\n\npub struct ClientProjection;\n\nimpl CombatProjection for ClientProjection {\n    fn render(&self, event: &CombatEvent, output: &mut Vec<ClientUpdate>) {\n        match *event {\n            CombatEvent::Defeated { actor } => output.push(ClientUpdate::Defeated { actor }),\n            CombatEvent::DamageApplied {\n                target,\n                remaining_health,\n                ..\n            } => {\n                output.push(ClientUpdate::Health {\n                    actor: target,\n                    remaining: remaining_health,\n                });\n            }\n        }\n    }\n}\n\nfn project_with<P: CombatProjection>(events: &[CombatEvent], projection: P) -> Vec<ClientUpdate> {\n    let mut output = Vec::with_capacity(events.len());\n    for event in events {\n        projection.render(event, &mut output);\n    }\n    output\n}\n\npub fn project_combat(events: &[CombatEvent]) -> Vec<ClientUpdate> {\n    project_with(events, ClientProjection)\n}\n"
+      "solutionCode": "use std::num::NonZeroU16;\n\nuse super::{ActionError, World};\nuse crate::combat::RollStream;\nuse crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};\n\nstruct AttackFacts {\n    source_alive: bool,\n    target_health: Option<NonZeroU16>,\n    source_position: Position,\n    target_position: Position,\n}\n\nimpl World {\n    pub(super) fn attack(\n        &mut self,\n        source: ActorId,\n        target: ActorId,\n    ) -> Result<AttackOutcome, ActionError> {\n        if source == target {\n            return Err(ActionError::SelfTarget);\n        }\n        let now = self.now();\n        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);\n        let attacker = attacker.ok_or(ActionError::UnknownActor)?;\n        let defender = defender.ok_or(ActionError::UnknownActor)?;\n        let target_health = check_attack(AttackFacts {\n            source_alive: attacker.life.is_alive(),\n            target_health: defender.life.living_health(),\n            source_position: attacker.position,\n            target_position: defender.position,\n        })?;\n        if !attacker.cooldown.is_ready(now) {\n            return Err(ActionError::CoolingDown);\n        }\n        let power = attacker.attack_power;\n        let facts = DamageFacts {\n            power,\n            armor: defender.armor,\n            exposed: defender.exposed,\n        };\n        let cooldown = super::Cooldown::after_attack(now).ok_or(ActionError::ClockOverflow)?;\n        let damage = damage_amount(facts, self.rolls.next()).min(target_health.get());\n        attacker.cooldown = cooldown;\n        let Some(damage) = NonZeroU16::new(damage) else {\n            return Ok(AttackOutcome::Blocked);\n        };\n        let life_after = defender.life.damaged(damage.get());\n        defender.life = life_after;\n        Ok(AttackOutcome::Applied(AppliedAttack {\n            source,\n            target,\n            damage,\n            target_state: life_after.post_hit_state(),\n        }))\n    }\n}\n\nfn check_attack(facts: AttackFacts) -> Result<NonZeroU16, ActionError> {\n    if !facts.source_alive {\n        return Err(ActionError::ActorDefeated);\n    }\n    let target_health = facts.target_health.ok_or(ActionError::TargetDefeated)?;\n    if facts.source_position.distance(facts.target_position) > 1 {\n        return Err(ActionError::OutOfRange);\n    }\n    Ok(target_health)\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum AttackOutcome {\n    Blocked,\n    Applied(AppliedAttack),\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct AppliedAttack {\n    source: ActorId,\n    target: ActorId,\n    damage: NonZeroU16,\n    target_state: PostHitState,\n}\n\nimpl AppliedAttack {\n    pub fn source(&self) -> ActorId {\n        self.source\n    }\n    pub fn target(&self) -> ActorId {\n        self.target\n    }\n    pub fn damage(&self) -> NonZeroU16 {\n        self.damage\n    }\n    pub fn target_state(&self) -> PostHitState {\n        self.target_state\n    }\n}\n\nimpl World {\n    pub fn with_roll_seed(seed: u64) -> Self {\n        Self {\n            rolls: RollStream(seed),\n            ..Self::default()\n        }\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct CombatConsequence(CombatFact);\n\nimpl CombatConsequence {\n    pub fn fact(self) -> CombatFact {\n        self.0\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum CombatFact {\n    DamageApplied { attack: AppliedAttack },\n    Defeated { actor: ActorId },\n}\n\nimpl AttackOutcome {\n    pub fn damage_consequence(self) -> Option<CombatConsequence> {\n        match self {\n            Self::Blocked => None,\n            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),\n        }\n    }\n}\n\nimpl AttackOutcome {\n    pub fn defeat_consequence(self) -> Option<CombatConsequence> {\n        match self {\n            Self::Applied(attack) if attack.target_state == PostHitState::Defeated => {\n                Some(CombatConsequence(CombatFact::Defeated {\n                    actor: attack.target,\n                }))\n            }\n            _ => None,\n        }\n    }\n}\n"
     }
   ],
-  "completionExplanation": "The fix is to stop creating the duplicate, not to recognize it downstream. The adapter can process individual facts without knowing previous output or owning gameplay rules.",
+  "completionExplanation": "Defeat has a single owner: the mapping from committed combat. Consumers can inspect or display a fact but cannot create an authoritative consequence by wrapping a fabricated fact.",
   "validation": {
     "mode": "backend-cargo-test",
     "timeoutMs": 10000,

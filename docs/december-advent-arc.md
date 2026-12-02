@@ -171,7 +171,7 @@ The completed project must be a small, functional, headless Rust library.
 | Component | Responsibility |
 |---|---|
 | World | Own active actors and authoritative gameplay state. |
-| Actor | Represent identity, health, position, and combat capabilities. |
+| Actor | Represent identity, lifecycle, position, and combat capabilities. |
 | Controller | Decide which actions its assigned actor should perform. |
 | Combat | Determine attack eligibility, calculate damage, and apply consequences. |
 | Loot | Allow actors to collect available items from defeated enemies. |
@@ -203,25 +203,29 @@ The runtime must:
 2. Establish whether the requested operation is legal.
 3. Check relevant combat requirements, such as range and cooldown.
 4. Calculate damage from the relevant domain facts.
-5. Apply the authoritative health transition.
+5. Apply the authoritative lifecycle transition.
 6. Produce an immutable semantic outcome.
 
-Assuming no damage modifiers, a representative outcome could be:
+Assuming no modifiers, the attack returns an `AppliedAttack` capturing the
+source, target, positive actual damage of 20, and `Survived` with 30 health.
+The outcome is constructed by the authoritative operation. Its semantic
+mapping, not the client, decides what to publish:
 
 ```rust
-CombatEvent::DamageApplied {
-    source: character_1,
+let ActionOutcome::Attack(hit) = world.submit(controller, Intent::Attack {
     target: creature_3,
-    damage: 20,
-    remaining_health: 30,
-}
+})? else { unreachable!("the input was an attack") };
+let consequences: Vec<_> = hit.consequences().collect();
+let updates = project_combat(&consequences);
 ```
 
-Consumers must be able to process the outcome without independently calculating damage or reconstructing the historical result from mutable current state.
+A lethal attack produces a damage consequence followed by one defeat. A
+client may display `Defeated` as zero health alongside the damage, but cannot
+turn a display value into a new authoritative consequence.
 
 ### Target public API
 
-The eventual runtime may expose operations approximately like:
+The runtime exposes separate command, observation, and route boundaries:
 
 ```rust
 impl World {
@@ -233,21 +237,20 @@ impl World {
 
     pub fn observe(
         &self,
-        actor: ActorId,
-    ) -> Result<Observation, ObservationError>;
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<Observation, ActionError>;
 
-    pub fn step(
+    pub fn apply_route(
         &mut self,
-        elapsed: Duration,
-    ) -> Vec<WorldEvent>;
+        result: RouteResult,
+    ) -> Result<MovementOutcome, RouteError>;
 }
 ```
 
-These signatures are illustrative, not prescribed.
-
-Design the actual API around the smallest coherent ownership model and the specific functional requirements.
-
-Do not force a single operation or error type to represent unrelated behavior.
+The driver uses `run_turn` to coordinate these phases and receive a `TurnReport`.
+Each report retains its operation-specific outcome or rejection. Projection is
+separate from the simulation turn.
 
 ## 6. Target Architecture
 
@@ -430,22 +433,20 @@ Do not silently remove or replace primary learning objectives.
 
 #### Engineering scenario
 
-The initial runtime supports directly controlled characters.
-
-Introducing autonomous creatures exposes weaknesses in the existing ownership model. Different controllers can access actor state, mutation authority is unclear, and separate character and creature implementations risk diverging.
-
-The runtime must establish authoritative ownership, controller assignments, read-only observations, and shared gameplay execution.
+Start from an empty runtime. Establish authoritative ownership, bind player
+requests to controller assignments, and expose narrow movement and observation
+APIs. Autonomous creatures then propose intents and share the same execution path.
 
 #### Lessons
 
 | Date | Order | Title | Primary task |
 |---|---:|---|---|
-| Dec 1 | 110 | One authoritative owner | Refactor scattered actor mutation into a narrow world API. |
+| Dec 1 | 110 | One authoritative owner | Build a world-owned actor registry with narrow admission and health APIs. |
 | Dec 2 | 111 | Commands without self-appointed authority | Bind controller requests to assigned actors rather than trusting independently supplied source actor IDs. |
-| Dec 3 | 112 | Expose capabilities, not internals | Replace unrestricted mutable actor access with meaningful operations that preserve invariants. |
+| Dec 3 | 112 | Expose capabilities, not internals | Introduce controller-bound movement without exposing mutable actor access. |
 | Dec 4 | 113 | Read-only observations | Introduce a focused observation containing only facts required by a controller. |
-| Dec 5 | 114 | Separate policy from mechanics | Refactor autonomous behavior to return an intent instead of directly applying damage. |
-| Dec 6 | 115 | Unify actor execution | Replace duplicated player and creature attack implementations with a common authoritative operation. |
+| Dec 5 | 114 | Separate policy from mechanics | Implement a policy that returns an intent instead of applying damage. |
+| Dec 6 | 115 | Unify actor execution | Route both input sources through a common authoritative operation. |
 
 #### Rustshire references
 
@@ -526,8 +527,8 @@ The simulation must become deterministic without introducing unnecessary time or
 | Dec 14 | 123 | Model deadlines rather than counters | Implement cooldown expiry using a deadline rather than repeatedly decrementing a mutable counter. |
 | Dec 15 | 124 | Monotonic versus wall-clock time | Prevent backwards wall-clock adjustments from reversing gameplay time. |
 | Dec 16 | 125 | Randomness is a dependency | Make combat calculations reproducible by supplying controlled random samples. |
-| Dec 17 | 126 | Stage random state | Ensure a rejected operation leaves authoritative random state unchanged. |
-| Dec 18 | 127 | Deterministic processing order | Ensure equivalent worlds produce the same ordered outcomes regardless of actor insertion order. |
+| Dec 17 | 126 | Validate before spending randomness | Finish independent fallible preparation before drawing so rejection does not consume a roll. |
+| Dec 18 | 127 | Deterministic processing order | Traverse an ordered controller roster and observe afresh before each action, regardless of insertion order. |
 
 #### Rustshire references
 
@@ -797,27 +798,14 @@ The following examples establish the intended engineering scenario style and imp
 
 #### Scenario
 
-An autonomous creature controller currently receives a mutable target and applies damage directly:
-
-```rust
-impl CreatureController {
-    pub fn update(&mut self, target: &mut Actor) {
-        if target.health() > 0 {
-            target.take_damage(10);
-        }
-    }
-}
-```
-
-This allows behavioral policy to bypass the simulation's combat eligibility and damage rules.
-
-Human-controlled actors use the authoritative combat operation, while autonomous creatures modify health directly. The two execution paths can therefore produce inconsistent results.
-
-The controller should decide whether to attack, while the simulation remains responsible for executing the requested attack.
+An autonomous creature controller needs to decide whether to propose an attack
+from a detached observation. It checks whether both participants are living
+from their observed lifecycle facts. The controller does not receive a mutable
+actor; the simulation remains responsible for eligibility and execution.
 
 #### Task
 
-Refactor the controller so that it:
+Implement the policy so that it:
 
 - Receives an immutable observation.
 - Returns an attack intent when its policy selects an attack.
@@ -889,14 +877,15 @@ The first outcome must retain the facts belonging to the first committed operati
 
 #### Task
 
-Refactor combat outcome production so that the resulting health is captured as part of the semantic outcome.
+Map an already captured `PostHitState` to the health displayed for that hit.
+The adapter must not look up the current actor or infer a defeat notification.
 
 The output consumer must no longer require access to mutable world state to reconstruct the historical result.
 
 #### Required behavior
 
-- The first attack's outcome reports 70 remaining health.
-- The second attack's outcome reports 50 remaining health.
+- The first outcome captures a living actor with 70 health.
+- The second outcome captures a living actor with 50 health.
 - Later state changes do not alter previously produced outcomes.
 
 These examples are illustrative. Adapt exact APIs to the cumulative project's actual design.

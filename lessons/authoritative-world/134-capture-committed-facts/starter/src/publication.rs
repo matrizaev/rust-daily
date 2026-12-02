@@ -1,34 +1,27 @@
-use crate::{ActorId, CombatEvent};
+use crate::{ActorId, CombatConsequence};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClientUpdate {
     Health { actor: ActorId, remaining: u16 },
+    Defeated { actor: ActorId },
 }
 
 pub trait CombatProjection {
-    fn render(&self, event: &CombatEvent, output: &mut Vec<ClientUpdate>);
+    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>);
 }
 
 pub struct ClientProjection;
 
 impl CombatProjection for ClientProjection {
-    fn render(&self, event: &CombatEvent, output: &mut Vec<ClientUpdate>) {
-        match *event {
-            CombatEvent::DamageApplied {
-                target,
-                remaining_health,
-                ..
-            } => {
-                output.push(ClientUpdate::Health {
-                    actor: target,
-                    remaining: remaining_health,
-                });
-            }
-        }
+    fn render(&self, _event: &CombatConsequence, _output: &mut Vec<ClientUpdate>) {
+        todo!("project the historical state, not the current actor")
     }
 }
 
-fn project_with<P: CombatProjection>(events: &[CombatEvent], projection: P) -> Vec<ClientUpdate> {
+fn project_with<P: CombatProjection>(
+    events: &[CombatConsequence],
+    projection: P,
+) -> Vec<ClientUpdate> {
     let mut output = Vec::with_capacity(events.len());
     for event in events {
         projection.render(event, &mut output);
@@ -36,6 +29,6 @@ fn project_with<P: CombatProjection>(events: &[CombatEvent], projection: P) -> V
     output
 }
 
-pub fn project_combat(events: &[CombatEvent]) -> Vec<ClientUpdate> {
+pub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {
     project_with(events, ClientProjection)
 }

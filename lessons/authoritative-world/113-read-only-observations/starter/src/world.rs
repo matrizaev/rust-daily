@@ -5,10 +5,10 @@ use crate::{ActorSetup, ControllerId, Position};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ActorId(pub u32);
 
-struct Actor {
-    health: u16,
+pub(super) struct Actor {
+    pub(super) life: ActorLife,
     attack_power: u16,
-    position: Position,
+    pub(super) position: Position,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +16,8 @@ pub enum ActionError {
     UnknownActor,
     UnknownController,
     ActorDefeated,
+    TargetDefeated,
+    SelfTarget,
 }
 
 #[derive(Default)]
@@ -33,7 +35,7 @@ impl World {
             return false;
         };
         slot.insert(Actor {
-            health: setup.health.get(),
+            life: ActorLife::Alive(setup.health),
             attack_power: setup.attack_power,
             position: setup.position,
         });
@@ -41,8 +43,12 @@ impl World {
         true
     }
 
+    pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
+        self.actor_view(id).map(|actor| actor.life)
+    }
+
     pub fn health(&self, id: ActorId) -> Option<u16> {
-        self.actors.get(&id).map(|actor| actor.health)
+        self.life_of(id).map(ActorLife::projected_health)
     }
 
     pub fn player_attack(
@@ -51,17 +57,11 @@ impl World {
         target: ActorId,
     ) -> Result<(), ActionError> {
         let source = self.actor_for(controller)?;
-        let damage = self
-            .actors
-            .get(&source)
-            .ok_or(ActionError::UnknownActor)?
-            .attack_power;
-        let target = self
-            .actors
-            .get_mut(&target)
-            .ok_or(ActionError::UnknownActor)?;
-        target.health = target.health.saturating_sub(damage);
-        Ok(())
+        self.attack(source, target)
+    }
+
+    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+        self.actors.get(&id)
     }
 
     pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {
@@ -72,20 +72,46 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actors.get(&id).map(|actor| actor.position)
+        self.actor_view(id).map(|actor| actor.position)
     }
 
     pub fn move_actor(
         &mut self,
         controller: ControllerId,
         position: Position,
-    ) -> Result<(), ActionError> {
+    ) -> Result<MovementOutcome, ActionError> {
         let id = self.actor_for(controller)?;
         let actor = self.actors.get_mut(&id).ok_or(ActionError::UnknownActor)?;
-        if actor.health == 0 {
+        if !actor.life.is_alive() {
             return Err(ActionError::ActorDefeated);
         }
+
+        let from = actor.position;
+        if position == from {
+            return Ok(MovementOutcome::Unchanged { actor: id });
+        }
         actor.position = position;
-        Ok(())
+        Ok(MovementOutcome::Moved {
+            actor: id,
+            from,
+            to: position,
+        })
     }
+}
+
+mod attack;
+
+mod life;
+pub use life::ActorLife;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MovementOutcome {
+    Unchanged {
+        actor: ActorId,
+    },
+    Moved {
+        actor: ActorId,
+        from: Position,
+        to: Position,
+    },
 }

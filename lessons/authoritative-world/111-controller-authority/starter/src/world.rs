@@ -5,7 +5,7 @@ use std::num::NonZeroU16;
 pub struct ActorId(pub u32);
 
 struct Actor {
-    health: u16,
+    health: NonZeroU16,
 }
 
 #[derive(Default)]
@@ -19,13 +19,13 @@ impl World {
             return false;
         };
         slot.insert(Actor {
-            health: initial_health.get(),
+            health: initial_health,
         });
         true
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
-        self.actors.get(&id).map(|actor| actor.health)
+        self.actors.get(&id).map(|actor| actor.health.get())
     }
 }
 
@@ -33,4 +33,12 @@ impl World {
 pub enum ActionError {
     UnknownActor,
     UnknownController,
+    ActorDefeated,
+    TargetDefeated,
+    SelfTarget,
 }
+
+mod attack;
+
+mod life;
+pub use life::ActorLife;

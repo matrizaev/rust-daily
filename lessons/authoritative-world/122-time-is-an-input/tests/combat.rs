@@ -16,6 +16,7 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
+        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -72,7 +73,6 @@ fn attack_eligibility_uses_current_living_participants_and_range() {
 #[test]
 fn rejection_block_and_capped_damage_are_distinct() {
     let mut world = World::default();
-    world.set_time(Duration::ZERO);
     assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
     assert!(world.admit(
         TARGET,
@@ -91,39 +91,23 @@ fn rejection_block_and_capped_damage_are_distinct() {
         Err(ActionError::SelfTarget)
     );
     assert!(world.admit(ActorId(3), actor(ControllerId(30), 12, 25, ORIGIN)));
-    assert_eq!(
-        attack(&mut world, ControllerId(30), TARGET),
-        Ok(ActionOutcome::Attack(AttackOutcome::Applied(
-            CombatEvent::DamageApplied {
-                source: ActorId(3),
-                target: TARGET,
-                damage: 5
-            }
-        )))
-    );
-    world.set_time(ATTACK_COOLDOWN * 1);
-    assert_eq!(
-        attack(&mut world, ControllerId(30), TARGET),
-        Ok(ActionOutcome::Attack(AttackOutcome::Applied(
-            CombatEvent::DamageApplied {
-                source: ActorId(3),
-                target: TARGET,
-                damage: 5
-            }
-        )))
-    );
-    world.set_time(ATTACK_COOLDOWN * 2);
-    assert_eq!(
-        attack(&mut world, ControllerId(30), TARGET),
-        Ok(ActionOutcome::Attack(AttackOutcome::Applied(
-            CombatEvent::DamageApplied {
-                source: ActorId(3),
-                target: TARGET,
-                damage: 2
-            }
-        )))
-    );
-    assert_eq!(world.health(TARGET), Some(0));
+    for (amount, target_state) in [
+        (5, PostHitState::Survived(7.try_into().unwrap())),
+        (5, PostHitState::Survived(2.try_into().unwrap())),
+        (2, PostHitState::Defeated),
+    ] {
+        let ActionOutcome::Attack(AttackOutcome::Applied(hit)) =
+            attack(&mut world, ControllerId(30), TARGET).unwrap()
+        else {
+            panic!("expected an applied attack");
+        };
+        assert_eq!(hit.source(), ActorId(3));
+        assert_eq!(hit.target(), TARGET);
+        assert_eq!(hit.damage().get(), amount);
+        assert_eq!(hit.target_state(), target_state);
+        world.set_time(world.now() + ATTACK_COOLDOWN);
+    }
+    assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead { loot: None }));
 }
 
 #[test]
@@ -156,18 +140,23 @@ fn exposure_adds_half_only_after_armor_and_cannot_wrap() {
 #[test]
 fn ordinary_submit_returns_applied_facts_without_a_listener() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN)));
     assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
-    let outcome = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
+    let ActionOutcome::Attack(outcome) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+        panic!("expected an attack");
+    };
+    let CombatFact::DamageApplied { attack: hit } = outcome
+        .damage_consequence()
+        .expect("expected a damage fact")
+        .fact();
+    assert_eq!(hit.source(), PLAYER);
+    assert_eq!(hit.target(), TARGET);
+    assert_eq!(hit.damage().get(), 30);
     assert_eq!(
-        outcome,
-        ActionOutcome::Attack(AttackOutcome::Applied(CombatEvent::DamageApplied {
-            source: PLAYER,
-            target: TARGET,
-            damage: 20
-        }))
+        hit.target_state(),
+        PostHitState::Survived(50.try_into().unwrap())
     );
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(AttackOutcome::Blocked.damage_consequence(), None);
 }
 
 #[test]

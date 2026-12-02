@@ -1,16 +1,37 @@
-use crate::{ActionError, ActorId, ControllerId, Position, World};
+use std::num::NonZeroU16;
+
+use crate::{ActionError, ActorId, ActorLife, ControllerId, Position, World};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ObservedActor {
+pub enum ObservedLife {
+    Alive(NonZeroU16),
+    Dead,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Liveness {
+    Alive,
+    Dead,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnActor {
     pub id: ActorId,
     pub position: Position,
-    pub health: u16,
+    pub life: ObservedLife,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VisibleActor {
+    pub id: ActorId,
+    pub position: Position,
+    pub liveness: Liveness,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Observation {
-    pub own: ObservedActor,
-    pub target: ObservedActor,
+    pub own: OwnActor,
+    pub target: VisibleActor,
 }
 
 impl World {
@@ -20,34 +41,26 @@ impl World {
         target: ActorId,
     ) -> Result<Observation, ActionError> {
         let source = self.actor_for(controller)?;
+        let own = self.actor_view(source).ok_or(ActionError::UnknownActor)?;
+        let seen = self.actor_view(target).ok_or(ActionError::UnknownActor)?;
         Ok(Observation {
-            own: self.observed(source)?,
-            target: self.observed(target)?,
+            own: OwnActor {
+                id: source,
+                position: own.position,
+                life: match own.life {
+                    ActorLife::Alive { health, .. } => ObservedLife::Alive(health),
+                    ActorLife::Dead { .. } => ObservedLife::Dead,
+                },
+            },
+            target: VisibleActor {
+                id: target,
+                position: seen.position,
+                liveness: if seen.life.is_alive() {
+                    Liveness::Alive
+                } else {
+                    Liveness::Dead
+                },
+            },
         })
     }
-
-    fn observed(&self, id: ActorId) -> Result<ObservedActor, ActionError> {
-        let health = self.health(id).ok_or(ActionError::UnknownActor)?;
-        let position = self.position(id).ok_or(ActionError::UnknownActor)?;
-        Ok(ObservedActor {
-            id,
-            position,
-            health,
-        })
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OwnActor {
-    pub id: ActorId,
-    pub position: Position,
-    pub health: u16,
-    pub inventory_items: usize,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct VisibleActor {
-    pub id: ActorId,
-    pub position: Position,
-    pub alive: bool,
 }

@@ -10,7 +10,7 @@
   "conceptId": "navigation-dispatch-choice",
   "difficulty": "advanced",
   "estimatedMinutes": 9,
-  "scenario": "The driver can now select an inline or a deferred planner from configuration. It needs one worker reference to pass to queue_route, but the two concrete navigator types differ. Direct callers should still be able to use the same generic function.",
+  "scenario": "The host now supplies two planners: InlineNavigator computes immediately, and DeferredNavigator keeps one request for an external planner. Configuration selects between them after the program starts. The existing queue_route call needs to accept that selected worker without losing direct calls for concrete implementations.",
   "instructions": "Edit src/worker.rs. Implement select_worker by returning the matching supplied mutable worker as &mut dyn NavigationWorker. Update queue_route’s generic bound to allow a dynamically sized implementation with ?Sized. Keep the navigators owned by the caller; do not box them or expand the trait.",
   "files": [
     {

@@ -10,12 +10,17 @@
   "conceptId": "historical-combat-facts",
   "difficulty": "medium",
   "estimatedMinutes": 7,
-  "scenario": "The client adapter now needs the health resulting from each attack. Looking up current health at output time makes two queued attacks report the same final value. The supplied projection no longer takes World; the attack must capture the missing committed fact.",
-  "instructions": "Edit src/world/attack.rs. Add remaining_health: u16 to CombatEvent::DamageApplied and populate it in World::attack from the defender’s actual post-hit health. Keep the amount equal to health lost. Do not make projection read World or change the event returned by a blocked attempt.",
+  "scenario": "The client adapter needs historical health after each hit. If it reads the actor during delayed publication, several hits appear to report the same current health. The damage consequence already holds a committed AppliedAttack; implement the display mapping without borrowing World.",
+  "instructions": "Edit ClientProjection::render in src/publication.rs. Read the supplied CombatConsequence with fact(). For DamageApplied, use the committed target and target_state. Produce one Health update with the positive value from Survived or zero for Defeated. Do not generate a defeat notification here; that is a different semantic consequence introduced later.",
   "files": [
     {
-      "path": "src/world/attack.rs",
+      "path": "src/publication.rs",
       "role": "editable",
+      "sourcePath": "starter/src/publication.rs"
+    },
+    {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
       "sourcePath": "starter/src/world/attack.rs"
     },
     {
@@ -32,11 +37,6 @@
       "path": "src/observation.rs",
       "role": "readonly",
       "sourcePath": "starter/src/observation.rs"
-    },
-    {
-      "path": "src/publication.rs",
-      "role": "readonly",
-      "sourcePath": "starter/src/publication.rs"
     },
     {
       "path": "src/worker.rs",
@@ -92,19 +92,19 @@
   "hints": [
     {
       "level": 1,
-      "body": "The only place that knows the result of this specific operation is the attack commit."
+      "body": "The damage data already describes the past operation. Read it from the consequence rather than making a new actor lookup."
     },
     {
       "level": 2,
-      "body": "The defender borrow already contains the new health immediately after subtraction. Copy it into the event."
+      "body": "Match PostHitState in the projection. Zero is only a display value for Defeated; it is not how the operation records death."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use super::{ActionError, World};\nuse crate::combat::RollStream;\nuse crate::{ActorId, DamageFacts, Position, damage_amount};\n\nstruct AttackFacts {\n    source_alive: bool,\n    target_alive: bool,\n    source_position: Position,\n    target_position: Position,\n}\n\nimpl World {\n    pub(super) fn attack(\n        &mut self,\n        source: ActorId,\n        target: ActorId,\n    ) -> Result<AttackOutcome, ActionError> {\n        if source == target {\n            return Err(ActionError::SelfTarget);\n        }\n        let now = self.now();\n        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);\n        let attacker = attacker.ok_or(ActionError::UnknownActor)?;\n        let defender = defender.ok_or(ActionError::UnknownActor)?;\n        check_attack(AttackFacts {\n            source_alive: attacker.health != 0,\n            target_alive: defender.health != 0,\n            source_position: attacker.position,\n            target_position: defender.position,\n        })?;\n        if !attacker.cooldown.is_ready(now) {\n            return Err(ActionError::CoolingDown);\n        }\n        let power = attacker.attack_power;\n        let facts = DamageFacts {\n            power,\n            armor: defender.armor,\n            exposed: defender.exposed,\n        };\n        let mut staged_rolls = self.rolls;\n        let damage = damage_amount(facts, staged_rolls.next()).min(defender.health);\n        let cooldown = super::Cooldown::after_attack(now).ok_or(ActionError::ClockOverflow)?;\n        attacker.cooldown = cooldown;\n        self.rolls = staged_rolls;\n        if damage == 0 {\n            return Ok(AttackOutcome::Blocked);\n        }\n        defender.health -= damage;\n        Ok(AttackOutcome::Applied(CombatEvent::DamageApplied {\n            source,\n            target,\n            damage,\n            remaining_health: defender.health,\n        }))\n    }\n}\n\nfn check_attack(facts: AttackFacts) -> Result<(), ActionError> {\n    if !facts.source_alive {\n        return Err(ActionError::ActorDefeated);\n    }\n    if !facts.target_alive {\n        return Err(ActionError::TargetDefeated);\n    }\n    if facts.source_position.distance(facts.target_position) > 1 {\n        return Err(ActionError::OutOfRange);\n    }\n    Ok(())\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub enum AttackOutcome {\n    Blocked,\n    Applied(CombatEvent),\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum CombatEvent {\n    DamageApplied {\n        source: ActorId,\n        target: ActorId,\n        damage: u16,\n        remaining_health: u16,\n    },\n}\n\nimpl World {\n    pub fn with_roll_seed(seed: u64) -> Self {\n        Self {\n            rolls: RollStream(seed),\n            ..Self::default()\n        }\n    }\n}\n"
+      "solutionCode": "use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ClientUpdate {\n    Health { actor: ActorId, remaining: u16 },\n    Defeated { actor: ActorId },\n}\n\npub trait CombatProjection {\n    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>);\n}\n\npub struct ClientProjection;\n\nimpl CombatProjection for ClientProjection {\n    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>) {\n        output.push(match event.fact() {\n            CombatFact::DamageApplied { attack } => ClientUpdate::Health {\n                actor: attack.target(),\n                remaining: match attack.target_state() {\n                    PostHitState::Survived(health) => health.get(),\n                    PostHitState::Defeated => 0,\n                },\n            },\n        });\n    }\n}\n\nfn project_with<P: CombatProjection>(\n    events: &[CombatConsequence],\n    projection: P,\n) -> Vec<ClientUpdate> {\n    let mut output = Vec::with_capacity(events.len());\n    for event in events {\n        projection.render(event, &mut output);\n    }\n    output\n}\n\npub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {\n    project_with(events, ClientProjection)\n}\n"
     }
   ],
-  "completionExplanation": "The event remains correct after later attacks, and the projection can run independently of world ownership. This is not a second health store; it records a completed transition.",
+  "completionExplanation": "The client derives numeric display from the committed snapshot. Retaining the consequence across another attack keeps each displayed value tied to the right operation.",
   "validation": {
     "mode": "backend-cargo-test",
     "timeoutMs": 10000,

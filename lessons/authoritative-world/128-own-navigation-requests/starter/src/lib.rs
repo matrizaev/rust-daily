@@ -24,6 +24,7 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
+    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -43,3 +44,9 @@ pub enum Item {
 
 mod combat;
 pub use combat::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ControlMode {
+    External,
+    Autonomous { target: Option<ActorId> },
+}

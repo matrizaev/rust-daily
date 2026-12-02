@@ -2,4 +2,4 @@
 
 **December 12, 2026 · Semantic consequence values**
 
-The supplied cooldown is a new input to combat in this snapshot; its clock is next. The listener ran only for positive damage. Lesson 134 adds committed remaining health when a delayed client projection needs it.
+The two-second cooldown is supplied unchanged for this exercise. It is independent of publication. Defeat consequences are added in the later output chapter, without changing attack outcomes.

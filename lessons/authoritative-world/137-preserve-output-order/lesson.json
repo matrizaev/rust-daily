@@ -10,8 +10,8 @@
   "conceptId": "ordered-semantic-consequences",
   "difficulty": "easy",
   "estimatedMinutes": 5,
-  "scenario": "The client retires a displayed actor as soon as it receives Defeated. The attack currently places that event before DamageApplied, so the last health update can refer to an actor the client just retired. Gameplay should establish the order once rather than making each consumer repair it.",
-  "instructions": "Edit src/world/attack.rs. In World::attack, emit DamageApplied first and append Defeated only if the target reaches zero. Keep the actual health loss and remaining health already used by projection. Do not sort in the adapter, add events for blocked or rejected attacks, or change when health commits.",
+  "scenario": "The client must see the final damage update before it retires a defeated actor. Damage and defeat already have one semantic producer each; combine them into one ordered mapping rather than relying on callers to request them in the right order.",
+  "instructions": "Edit AttackOutcome::consequences in src/world/attack.rs. Return an iterator over the existing damage_consequence followed by defeat_consequence. A block yields neither, a surviving hit yields just damage, and a lethal hit adds exactly one defeat last. Make the component helpers private; do not sort, allocate an event list in the outcome, or change world state.",
   "files": [
     {
       "path": "src/world/attack.rs",
@@ -92,35 +92,54 @@
   "hints": [
     {
       "level": 1,
-      "body": "Consumers receive events in the order attack puts into the outcome."
+      "body": "The order belongs to one mapping used by every consumer. It is not a property to recover from the client display."
     },
     {
       "level": 2,
-      "body": "Construct the health-change event unconditionally on applied damage, then append the dependent defeat event for lethal damage."
+      "body": "Each helper returns Option<CombatConsequence>. Convert the damage option into an iterator and chain the defeat option after it."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use super::{ActionError, World};\nuse crate::combat::RollStream;\nuse crate::{ActorId, DamageFacts, Position, damage_amount};\n\nstruct AttackFacts {\n    source_alive: bool,\n    target_alive: bool,\n    source_position: Position,\n    target_position: Position,\n}\n\nimpl World {\n    pub(super) fn attack(\n        &mut self,\n        source: ActorId,\n        target: ActorId,\n    ) -> Result<AttackOutcome, ActionError> {\n        if source == target {\n            return Err(ActionError::SelfTarget);\n        }\n        let now = self.now();\n        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);\n        let attacker = attacker.ok_or(ActionError::UnknownActor)?;\n        let defender = defender.ok_or(ActionError::UnknownActor)?;\n        check_attack(AttackFacts {\n            source_alive: attacker.health != 0,\n            target_alive: defender.health != 0,\n            source_position: attacker.position,\n            target_position: defender.position,\n        })?;\n        if !attacker.cooldown.is_ready(now) {\n            return Err(ActionError::CoolingDown);\n        }\n        let power = attacker.attack_power;\n        let facts = DamageFacts {\n            power,\n            armor: defender.armor,\n            exposed: defender.exposed,\n        };\n        let mut staged_rolls = self.rolls;\n        let damage = damage_amount(facts, staged_rolls.next()).min(defender.health);\n        let cooldown = super::Cooldown::after_attack(now).ok_or(ActionError::ClockOverflow)?;\n        attacker.cooldown = cooldown;\n        self.rolls = staged_rolls;\n        if damage == 0 {\n            return Ok(AttackOutcome::Blocked);\n        }\n        defender.health -= damage;\n        let mut events = Vec::with_capacity(if defender.health == 0 { 2 } else { 1 });\n        events.push(CombatEvent::DamageApplied {\n            source,\n            target,\n            damage,\n            remaining_health: defender.health,\n        });\n        if defender.health == 0 {\n            events.push(CombatEvent::Defeated { actor: target });\n        }\n        Ok(AttackOutcome::Applied(events))\n    }\n}\n\nfn check_attack(facts: AttackFacts) -> Result<(), ActionError> {\n    if !facts.source_alive {\n        return Err(ActionError::ActorDefeated);\n    }\n    if !facts.target_alive {\n        return Err(ActionError::TargetDefeated);\n    }\n    if facts.source_position.distance(facts.target_position) > 1 {\n        return Err(ActionError::OutOfRange);\n    }\n    Ok(())\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub enum AttackOutcome {\n    Blocked,\n    Applied(Vec<CombatEvent>),\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum CombatEvent {\n    Defeated {\n        actor: ActorId,\n    },\n    DamageApplied {\n        source: ActorId,\n        target: ActorId,\n        damage: u16,\n        remaining_health: u16,\n    },\n}\n\nimpl World {\n    pub fn with_roll_seed(seed: u64) -> Self {\n        Self {\n            rolls: RollStream(seed),\n            ..Self::default()\n        }\n    }\n}\n"
+      "solutionCode": "use std::num::NonZeroU16;\n\nuse super::{ActionError, World};\nuse crate::combat::RollStream;\nuse crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};\n\nstruct AttackFacts {\n    source_alive: bool,\n    target_health: Option<NonZeroU16>,\n    source_position: Position,\n    target_position: Position,\n}\n\nimpl World {\n    pub(super) fn attack(\n        &mut self,\n        source: ActorId,\n        target: ActorId,\n    ) -> Result<AttackOutcome, ActionError> {\n        if source == target {\n            return Err(ActionError::SelfTarget);\n        }\n        let now = self.now();\n        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);\n        let attacker = attacker.ok_or(ActionError::UnknownActor)?;\n        let defender = defender.ok_or(ActionError::UnknownActor)?;\n        let target_health = check_attack(AttackFacts {\n            source_alive: attacker.life.is_alive(),\n            target_health: defender.life.living_health(),\n            source_position: attacker.position,\n            target_position: defender.position,\n        })?;\n        if !attacker.cooldown.is_ready(now) {\n            return Err(ActionError::CoolingDown);\n        }\n        let power = attacker.attack_power;\n        let facts = DamageFacts {\n            power,\n            armor: defender.armor,\n            exposed: defender.exposed,\n        };\n        let cooldown = super::Cooldown::after_attack(now).ok_or(ActionError::ClockOverflow)?;\n        let damage = damage_amount(facts, self.rolls.next()).min(target_health.get());\n        attacker.cooldown = cooldown;\n        let Some(damage) = NonZeroU16::new(damage) else {\n            return Ok(AttackOutcome::Blocked);\n        };\n        let life_after = defender.life.damaged(damage.get());\n        defender.life = life_after;\n        Ok(AttackOutcome::Applied(AppliedAttack {\n            source,\n            target,\n            damage,\n            target_state: life_after.post_hit_state(),\n        }))\n    }\n}\n\nfn check_attack(facts: AttackFacts) -> Result<NonZeroU16, ActionError> {\n    if !facts.source_alive {\n        return Err(ActionError::ActorDefeated);\n    }\n    let target_health = facts.target_health.ok_or(ActionError::TargetDefeated)?;\n    if facts.source_position.distance(facts.target_position) > 1 {\n        return Err(ActionError::OutOfRange);\n    }\n    Ok(target_health)\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum AttackOutcome {\n    Blocked,\n    Applied(AppliedAttack),\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct AppliedAttack {\n    source: ActorId,\n    target: ActorId,\n    damage: NonZeroU16,\n    target_state: PostHitState,\n}\n\nimpl AppliedAttack {\n    pub fn source(&self) -> ActorId {\n        self.source\n    }\n    pub fn target(&self) -> ActorId {\n        self.target\n    }\n    pub fn damage(&self) -> NonZeroU16 {\n        self.damage\n    }\n    pub fn target_state(&self) -> PostHitState {\n        self.target_state\n    }\n}\n\nimpl World {\n    pub fn with_roll_seed(seed: u64) -> Self {\n        Self {\n            rolls: RollStream(seed),\n            ..Self::default()\n        }\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct CombatConsequence(CombatFact);\n\nimpl CombatConsequence {\n    pub fn fact(self) -> CombatFact {\n        self.0\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum CombatFact {\n    DamageApplied { attack: AppliedAttack },\n    Defeated { actor: ActorId },\n}\n\nimpl AttackOutcome {\n    fn damage_consequence(self) -> Option<CombatConsequence> {\n        match self {\n            Self::Blocked => None,\n            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),\n        }\n    }\n}\n\nimpl AttackOutcome {\n    fn defeat_consequence(self) -> Option<CombatConsequence> {\n        match self {\n            Self::Applied(attack) if attack.target_state == PostHitState::Defeated => {\n                Some(CombatConsequence(CombatFact::Defeated {\n                    actor: attack.target,\n                }))\n            }\n            _ => None,\n        }\n    }\n}\n\nimpl AttackOutcome {\n    pub fn consequences(self) -> impl Iterator<Item = CombatConsequence> {\n        self.damage_consequence()\n            .into_iter()\n            .chain(self.defeat_consequence())\n    }\n}\n"
     }
   ],
-  "completionExplanation": "Every consumer sees the same dependency order because the operation which knows both facts establishes it. This is a local output contract, not a rule that all subscribers must sort all events by kind.",
+  "completionExplanation": "The operation is committed before either fact is derived. One cardinality-limited mapping preserves damage-before-defeat without a mutable event buffer or an independent client inference.",
   "validation": {
-    "mode": "backend-cargo-test",
-    "timeoutMs": 10000,
-    "dependencySet": "std",
-    "testFiles": [
+    "mode": "all",
+    "validations": [
       {
-        "path": "tests/world.rs",
-        "sourcePath": "tests/world.rs"
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/world.rs",
+            "sourcePath": "tests/world.rs"
+          },
+          {
+            "path": "tests/combat.rs",
+            "sourcePath": "tests/combat.rs"
+          },
+          {
+            "path": "tests/navigation.rs",
+            "sourcePath": "tests/navigation.rs"
+          }
+        ]
       },
       {
-        "path": "tests/combat.rs",
-        "sourcePath": "tests/combat.rs"
-      },
-      {
-        "path": "tests/navigation.rs",
-        "sourcePath": "tests/navigation.rs"
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "consequence-cannot-be-fabricated",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/consequence_cannot_be_fabricated.rs"
+          }
+        ]
       }
     ]
   },

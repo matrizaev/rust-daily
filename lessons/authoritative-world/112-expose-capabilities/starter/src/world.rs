@@ -6,7 +6,7 @@ use crate::{ActorSetup, ControllerId};
 pub struct ActorId(pub u32);
 
 struct Actor {
-    health: u16,
+    life: ActorLife,
     attack_power: u16,
 }
 
@@ -14,6 +14,9 @@ struct Actor {
 pub enum ActionError {
     UnknownActor,
     UnknownController,
+    ActorDefeated,
+    TargetDefeated,
+    SelfTarget,
 }
 
 #[derive(Default)]
@@ -31,15 +34,19 @@ impl World {
             return false;
         };
         slot.insert(Actor {
-            health: setup.health.get(),
+            life: ActorLife::Alive(setup.health),
             attack_power: setup.attack_power,
         });
         self.controllers.insert(setup.controller, id);
         true
     }
 
+    pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
+        self.actors.get(&id).map(|actor| actor.life)
+    }
+
     pub fn health(&self, id: ActorId) -> Option<u16> {
-        self.actors.get(&id).map(|actor| actor.health)
+        self.life_of(id).map(ActorLife::projected_health)
     }
 
     pub fn player_attack(
@@ -48,17 +55,7 @@ impl World {
         target: ActorId,
     ) -> Result<(), ActionError> {
         let source = self.actor_for(controller)?;
-        let damage = self
-            .actors
-            .get(&source)
-            .ok_or(ActionError::UnknownActor)?
-            .attack_power;
-        let target = self
-            .actors
-            .get_mut(&target)
-            .ok_or(ActionError::UnknownActor)?;
-        target.health = target.health.saturating_sub(damage);
-        Ok(())
+        self.attack(source, target)
     }
 
     pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {
@@ -67,4 +64,21 @@ impl World {
             .copied()
             .ok_or(ActionError::UnknownController)
     }
+}
+
+mod attack;
+
+mod life;
+pub use life::ActorLife;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MovementOutcome {
+    Unchanged {
+        actor: ActorId,
+    },
+    Moved {
+        actor: ActorId,
+        from: Position,
+        to: Position,
+    },
 }

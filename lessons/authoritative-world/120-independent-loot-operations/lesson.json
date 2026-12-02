@@ -10,8 +10,8 @@
   "conceptId": "independent-gameplay-operations",
   "difficulty": "medium",
   "estimatedMinutes": 7,
-  "scenario": "The attack_and_collect helper reports a loot failure as failure of the combined call, even when the attack already committed. Players can move between defeating and looting a target. Expose collection as a separate action so a failed claim never hides a successful attack.",
-  "instructions": "Edit src/world/control.rs. Remove attack_and_collect and its combined error. Expose World::collect_loot(controller, defeated) -> Result<LootCollected, LootError>. Resolve the collector from the controller, mapping unassigned callers to LootError::UnknownController, then call claim_loot. Leave submit responsible for attack and move only. Do not add rollback or auto-loot.",
+  "scenario": "The simulation now supports item drops. The supplied lifecycle holds a potential drop only while alive and moves it into corpse loot on death. Collection is a different player command: a failed loot request must not undo a successful attack. The supplied claim_loot validates and consumes corpse loot; wire its independent entry point.",
+  "instructions": "Edit src/world/control.rs. Implement World::collect_loot using external_actor(controller) and map its error with LootError::from_authority. Pass the authorized collector and defeated target to the supplied claim_loot in src/world/loot.rs. Keep submit and attack independent of collection; do not add auto-loot or rollback.",
   "files": [
     {
       "path": "src/world/control.rs",
@@ -49,6 +49,11 @@
       "sourcePath": "starter/src/world/loot.rs"
     },
     {
+      "path": "src/world/life.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/life.rs"
+    },
+    {
       "path": "tests/world.rs",
       "role": "test",
       "sourcePath": "tests/world.rs"
@@ -62,19 +67,19 @@
   "hints": [
     {
       "level": 1,
-      "body": "The two actions can happen at different times; their results do not share a commit boundary."
+      "body": "Death makes an item available. A separate request claims it. Those do not share a return value or a commit point."
     },
     {
       "level": 2,
-      "body": "actor_for identifies the collector and claim_loot already owns the range, life, and one-time item transfer checks."
+      "body": "Resolve the external assignment first, then delegate to claim_loot. The supplied Dead variant owns the optional item and the claim takes it once."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use super::{ActionError, ActionOutcome, LootCollected, LootError, World};\nuse crate::{ActorId, ControllerId, Intent};\n\nimpl World {\n    pub fn submit(\n        &mut self,\n        controller: ControllerId,\n        intent: Intent,\n    ) -> Result<ActionOutcome, ActionError> {\n        let source = self.actor_for(controller)?;\n        match intent {\n            Intent::Attack { target } => self.attack(source, target).map(ActionOutcome::Attack),\n            Intent::Move { destination } => {\n                self.move_actor(source, destination)?;\n                Ok(ActionOutcome::Moved {\n                    actor: source,\n                    destination,\n                })\n            }\n        }\n    }\n}\n\nimpl World {\n    pub fn collect_loot(\n        &mut self,\n        controller: ControllerId,\n        defeated: ActorId,\n    ) -> Result<LootCollected, LootError> {\n        let collector = self\n            .actor_for(controller)\n            .map_err(|_| LootError::UnknownController)?;\n        self.claim_loot(collector, defeated)\n    }\n}\n"
+      "solutionCode": "use super::{ActionError, ActionOutcome, LootCollected, LootError, World};\nuse crate::{ActorId, ControlMode, ControllerId, Intent, decide_attack};\n\nimpl World {\n    pub fn submit(\n        &mut self,\n        controller: ControllerId,\n        intent: Intent,\n    ) -> Result<ActionOutcome, ActionError> {\n        let source = self.external_actor(controller)?;\n        self.execute(source, intent)\n    }\n\n    pub(super) fn execute(\n        &mut self,\n        source: ActorId,\n        intent: Intent,\n    ) -> Result<ActionOutcome, ActionError> {\n        match intent {\n            Intent::Attack { target } => self.attack(source, target).map(ActionOutcome::Attack),\n            Intent::Move { destination } => self\n                .move_actor(source, destination)\n                .map(ActionOutcome::Movement),\n        }\n    }\n\n    pub fn run_autonomous_controller(\n        &mut self,\n        controller: ControllerId,\n    ) -> Result<Option<ActionOutcome>, ActionError> {\n        let assignment = self.assignment(controller)?;\n        let ControlMode::Autonomous { target } = assignment.mode else {\n            return Err(ActionError::NotAutonomous);\n        };\n        let source = assignment.actor;\n        let Some(target) = target else {\n            return Ok(None);\n        };\n        let observation = self.observe(controller, target)?;\n        decide_attack(&observation)\n            .map(|intent| self.execute(source, intent))\n            .transpose()\n    }\n}\n\nimpl World {\n    pub fn collect_loot(\n        &mut self,\n        controller: ControllerId,\n        defeated: ActorId,\n    ) -> Result<LootCollected, LootError> {\n        let collector = self\n            .external_actor(controller)\n            .map_err(LootError::from_authority)?;\n        self.claim_loot(collector, defeated)\n    }\n}\n"
     }
   ],
-  "completionExplanation": "Combat has completed before a separate claim is attempted. The item transfer still changes the corpse and inventory together; neither a failed claim nor its reporting can reverse the attack.",
+  "completionExplanation": "ActorLife moves the configured drop into the dead state as part of the hit. Collection consumes that item only after its own authorization and validation. A rejected claim cannot undo a hit or consume the item.",
   "validation": {
     "mode": "backend-cargo-test",
     "timeoutMs": 10000,

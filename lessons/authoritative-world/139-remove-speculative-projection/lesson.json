@@ -10,8 +10,8 @@
   "conceptId": "concrete-over-speculative",
   "difficulty": "medium",
   "estimatedMinutes": 7,
-  "scenario": "The client adapter was built around a generic Render strategy for possible future clients. Only ClientProjection was implemented, and the strategy trait and loop simply forward the same two cases. Keep the supported projection behavior and remove the unused extension point.",
-  "instructions": "Edit src/publication.rs. Remove CombatProjection, ClientProjection, and project_with. Keep the signature of project_combat and project input events directly into ClientUpdate values. Emit exactly one update per event, in input order, including an empty result for empty input. Do not add another trait, callback, or intermediate collection.",
+  "scenario": "The supplied client projection trait has only one implementation. Its extra abstraction forwards two cases from CombatFact and does not protect authority. Keep the existing value mapping over committed consequences and remove the unused extension point.",
+  "instructions": "Edit src/publication.rs. Remove CombatProjection, ClientProjection, and project_with. Keep project_combat’s signature. Map each consequence’s fact() to exactly one ClientUpdate in input order, using historical PostHitState for health. Do not infer defeat from zero and do not add new callbacks or intermediate collections.",
   "files": [
     {
       "path": "src/publication.rs",
@@ -92,7 +92,7 @@
   "hints": [
     {
       "level": 1,
-      "body": "There is no second object supplying behavior here; the variation is already expressed by CombatEvent."
+      "body": "There is no second object supplying behavior here; CombatFact already describes the cases the client needs to render."
     },
     {
       "level": 2,
@@ -101,7 +101,7 @@
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use crate::{ActorId, CombatEvent};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ClientUpdate {\n    Health { actor: ActorId, remaining: u16 },\n    Defeated { actor: ActorId },\n}\n\npub fn project_combat(events: &[CombatEvent]) -> Vec<ClientUpdate> {\n    events\n        .iter()\n        .map(|event| match *event {\n            CombatEvent::DamageApplied {\n                target,\n                remaining_health,\n                ..\n            } => ClientUpdate::Health {\n                actor: target,\n                remaining: remaining_health,\n            },\n            CombatEvent::Defeated { actor } => ClientUpdate::Defeated { actor },\n        })\n        .collect()\n}\n"
+      "solutionCode": "use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ClientUpdate {\n    Health { actor: ActorId, remaining: u16 },\n    Defeated { actor: ActorId },\n}\n\npub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {\n    events\n        .iter()\n        .map(|event| match event.fact() {\n            CombatFact::DamageApplied { attack } => ClientUpdate::Health {\n                actor: attack.target(),\n                remaining: match attack.target_state() {\n                    PostHitState::Survived(health) => health.get(),\n                    PostHitState::Defeated => 0,\n                },\n            },\n            CombatFact::Defeated { actor } => ClientUpdate::Defeated { actor },\n        })\n        .collect()\n}\n"
     }
   ],
   "completionExplanation": "This projection is just a transformation. Removing a trait removes API and indirection without changing what callers get. Contrast the worker port, where two useful implementations actually coexist.",

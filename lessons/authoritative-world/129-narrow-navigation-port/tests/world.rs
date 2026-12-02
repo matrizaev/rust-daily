@@ -15,6 +15,7 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
+        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -73,24 +74,59 @@ fn only_the_assigned_living_actor_can_move() {
         relocate(&mut world, ControllerId(99), FAR),
         Err(ActionError::UnknownController)
     );
+    assert_eq!(
+        relocate(&mut world, PLAYER_CTL, ORIGIN),
+        Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
+            actor: PLAYER
+        }))
+    );
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
     assert_eq!(
         relocate(&mut world, TARGET_CTL, FAR),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(world.position(TARGET), Some(NEAR));
-    assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
-    assert_eq!(world.position(PLAYER), Some(FAR));
+    let first = relocate(&mut world, PLAYER_CTL, FAR);
+    relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
+    assert_eq!(
+        first,
+        Ok(ActionOutcome::Movement(MovementOutcome::Moved {
+            actor: PLAYER,
+            from: ORIGIN,
+            to: FAR
+        }))
+    );
+    assert_eq!(world.position(PLAYER), Some(ORIGIN));
 }
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
     let mut world = World::default();
     assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+    assert!(world.admit(
+        TARGET,
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            ..actor(TARGET_CTL, 80, 13, NEAR)
+        }
+    ));
     let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert!(world.submit(TARGET_CTL, proposal).is_ok());
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(
+        world.submit(TARGET_CTL, proposal),
+        Err(ActionError::NotExternal)
+    );
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert!(world.run_autonomous().is_empty());
+    world
+        .set_autonomous_target(TARGET_CTL, Some(PLAYER))
+        .unwrap();
+    assert_eq!(world.run_autonomous().len(), 1);
+    assert!(
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .is_ok()
+    );
     assert_eq!(world.health(PLAYER), Some(87));
     assert_eq!(world.health(TARGET), Some(60));
 }
@@ -111,6 +147,12 @@ fn loot_is_an_independent_authorized_transfer() {
         Err(LootError::TargetAlive)
     );
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Dead {
+            loot: Some(Item::Hide)
+        })
+    );
     assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
     assert_eq!(
         world.collect_loot(ControllerId(99), TARGET),
@@ -144,31 +186,66 @@ fn loot_is_an_independent_authorized_transfer() {
 
 #[test]
 fn autonomous_actions_are_ordered_and_use_fresh_observations() {
-    fn simulate(order: [u32; 4]) -> (Vec<ActionReport>, Option<u16>) {
+    const TARGET_ID: ActorId = ActorId(9);
+
+    fn scenario(admission: [u32; 4], bots: bool) -> World {
         let mut world = World::default();
-        for id in order {
-            let health = if id == 9 { 35 } else { 100 };
-            assert!(world.admit(ActorId(id), actor(ControllerId(id), health, 20, ORIGIN)));
+        for id in admission {
+            // Controller order deliberately differs from actor order.
+            let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
+            assert!(world.admit(
+                ActorId(id),
+                ActorSetup {
+                    mode: if bots && id != 9 {
+                        ControlMode::Autonomous { target: None }
+                    } else {
+                        ControlMode::External
+                    },
+                    ..actor(ControllerId(controller), health, 20, ORIGIN)
+                }
+            ));
         }
-        for id in order.into_iter().filter(|&id| id != 9) {
+        world
+    }
+
+    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<ActionReport>, Option<u16>) {
+        let mut world = scenario(admission, true);
+        assert!(world.run_autonomous().is_empty());
+        assert_eq!(
+            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
+            Err(ActionError::NotExternal)
+        );
+        for id in roster {
             world
-                .set_autonomous_target(ControllerId(id), ActorId(9))
+                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
                 .unwrap();
         }
         let reports = world.run_autonomous();
-        (reports, world.health(ActorId(9)))
+        (reports, world.health(TARGET_ID))
     }
-    let (reports, remaining) = simulate([9, 3, 2, 1]);
-    assert_eq!(
-        reports
-            .iter()
-            .map(|report| report.controller)
-            .collect::<Vec<_>>(),
-        [ControllerId(1), ControllerId(2)]
-    );
-    assert!(reports.iter().all(|report| report.outcome.is_ok()));
-    assert_eq!(remaining, Some(0));
-    for order in [[1, 2, 3, 9], [3, 2, 1, 9], [2, 1, 9, 3], [9, 1, 3, 2]] {
-        assert_eq!(simulate(order), (reports.clone(), remaining));
+
+    let mut manual = scenario([1, 2, 3, 9], false);
+    let intended = Intent::Attack { target: TARGET_ID };
+    let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
+        .into_iter()
+        .map(|controller| {
+            let outcome = manual.submit(controller, intended);
+            assert!(outcome.is_ok());
+            ActionReport {
+                controller,
+                outcome,
+            }
+        })
+        .collect();
+    assert_eq!(manual.health(TARGET_ID), Some(0));
+
+    for (admission, roster) in [
+        ([1, 2, 3, 9], [3, 1, 2]),
+        ([9, 3, 2, 1], [2, 3, 1]),
+        ([3, 9, 1, 2], [1, 2, 3]),
+        ([2, 1, 9, 3], [3, 2, 1]),
+    ] {
+        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
+        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
     }
 }

@@ -10,7 +10,7 @@
   "conceptId": "register-repository-port",
   "difficulty": "medium",
   "estimatedMinutes": 7,
-  "scenario": "The application’s navigation dispatch is tied to InlineNavigator. The headless runtime also needs to submit work to an external planner instead of calculating a route locally. Both backends need the same input handoff, but dispatch does not need to see their queues or plan a route.",
+  "scenario": "InlineNavigator currently plans a route locally. Another driver needs to hand the same owned request to a deferred planner. The supplied world now stores its ordered assignments directly and keeps autonomous execution beside regular control; the behavior is unchanged. Decouple queue_route from its concrete worker.",
   "instructions": "Edit src/worker.rs. Define public NavigationWorker with just submit(&mut self, RouteRequest) -> Result<(), WorkerBusy>. Implement it for InlineNavigator with the existing body and make queue_route accept &mut impl NavigationWorker. Keep take_result on the concrete navigator; preserve Route and Busy error mapping.",
   "files": [
     {

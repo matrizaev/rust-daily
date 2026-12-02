@@ -15,6 +15,7 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
+        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -68,7 +69,13 @@ fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
     world.advance(ATTACK_COOLDOWN).unwrap();
     assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
     assert_eq!(world.health(other), Some(60));
-    assert_eq!(world.health(TARGET), Some(100));
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Alive {
+            health: 100.try_into().unwrap(),
+            potential_drop: None
+        })
+    );
 }
 
 #[test]
@@ -76,18 +83,21 @@ fn delayed_projection_does_not_read_present_health() {
     let mut world = World::default();
     assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN)));
     assert!(world.admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR)));
-    assert!(world.admit(ActorId(3), actor(ControllerId(30), 100, 20, ORIGIN)));
-    let first = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
-    let second = attack(&mut world, ControllerId(30), TARGET).unwrap();
-    assert_eq!(world.health(TARGET), Some(50));
-    let ActionOutcome::Attack(AttackOutcome::Applied(first)) = first else {
-        panic!("expected damage");
+    let hit = Intent::Attack { target: TARGET };
+    let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
+        panic!("expected combat");
     };
-    let ActionOutcome::Attack(AttackOutcome::Applied(second)) = second else {
-        panic!("expected damage");
+    world.advance(ATTACK_COOLDOWN).unwrap();
+    let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
+        panic!("expected combat");
     };
+    assert_eq!(world.health(TARGET), Some(40));
+    let events: Vec<_> = [first, second]
+        .into_iter()
+        .flat_map(AttackOutcome::consequences)
+        .collect();
     assert_eq!(
-        project_combat(&[first, second].concat()),
+        project_combat(&events),
         [
             ClientUpdate::Health {
                 actor: TARGET,
@@ -95,7 +105,7 @@ fn delayed_projection_does_not_read_present_health() {
             },
             ClientUpdate::Health {
                 actor: TARGET,
-                remaining: 50
+                remaining: 40
             },
         ]
     );
@@ -103,51 +113,49 @@ fn delayed_projection_does_not_read_present_health() {
 
 #[test]
 fn projection_only_renders_defeat_from_its_authoritative_event() {
-    let impact = CombatEvent::DamageApplied {
-        source: PLAYER,
-        target: TARGET,
-        damage: 30,
-        remaining_health: 0,
+    let mut world = World::default();
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN)));
+    assert!(world.admit(TARGET, actor(TARGET_CTL, 31, 20, NEAR)));
+    let ActionOutcome::Attack(survived) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+        panic!("expected combat");
     };
-    let dead = CombatEvent::Defeated { actor: TARGET };
-    let expected_health = ClientUpdate::Health {
-        actor: TARGET,
-        remaining: 0,
+    world.advance(ATTACK_COOLDOWN).unwrap();
+    let ActionOutcome::Attack(lethal) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+        panic!("expected combat");
     };
-    let expected_dead = ClientUpdate::Defeated { actor: TARGET };
-    assert!(project_combat(&[]).is_empty());
-    assert_eq!(project_combat(&[impact]), [expected_health]);
+    assert_eq!(world.health(TARGET), Some(0));
+    let death = lethal.consequences().nth(1).expect("missing defeat");
+    assert!(matches!(
+        death.fact(),
+        CombatFact::Defeated { actor: TARGET }
+    ));
     assert_eq!(
-        project_combat(&[impact, dead]),
-        [expected_health, expected_dead]
+        project_combat(&[death]),
+        [ClientUpdate::Defeated { actor: TARGET }]
     );
-    assert_eq!(
-        project_combat(&[dead, impact]),
-        [expected_dead, expected_health]
-    );
+    assert_eq!(survived.consequences().count(), 1);
+    assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
 }
 
 #[test]
 fn a_lethal_attack_publishes_final_health_before_defeat() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN)));
     assert!(world.admit(TARGET, actor(TARGET_CTL, 13, 13, NEAR)));
-    let hit = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
-    let ActionOutcome::Attack(AttackOutcome::Applied(events)) = hit else {
-        panic!("expected damage");
+    let ActionOutcome::Attack(hit) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+        panic!("expected combat");
     };
-    assert_eq!(
-        events,
-        [
-            CombatEvent::DamageApplied {
-                source: PLAYER,
-                target: TARGET,
-                damage: 13,
-                remaining_health: 0
-            },
-            CombatEvent::Defeated { actor: TARGET },
-        ]
-    );
+    let events: Vec<_> = hit.consequences().collect();
+    let facts: Vec<_> = events.iter().map(|event| event.fact()).collect();
+    let [
+        CombatFact::DamageApplied { attack: applied },
+        CombatFact::Defeated { actor: TARGET },
+    ] = facts.as_slice()
+    else {
+        panic!("expected damage then one defeat, got {events:?}");
+    };
+    assert_eq!(applied.damage().get(), 13);
+    assert_eq!(applied.target_state(), PostHitState::Defeated);
     assert_eq!(
         project_combat(&events),
         [
@@ -162,6 +170,7 @@ fn a_lethal_attack_publishes_final_health_before_defeat() {
         attack(&mut world, PLAYER_CTL, TARGET),
         Err(ActionError::TargetDefeated)
     );
+    assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
 }
 
 #[test]
@@ -170,14 +179,16 @@ fn consumer_failure_does_not_reverse_the_committed_attack() {
     assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
     assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR)));
     let hit = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
-    let ActionOutcome::Attack(AttackOutcome::Applied(events)) = hit else {
+    let ActionOutcome::Attack(hit) = hit else {
         panic!("expected damage");
     };
     fn deliver(_update: ClientUpdate) -> Result<(), &'static str> {
         Err("consumer closed")
     }
     assert_eq!(
-        project_combat(&events).into_iter().try_for_each(deliver),
+        project_combat(&hit.consequences().collect::<Vec<_>>())
+            .into_iter()
+            .try_for_each(deliver),
         Err("consumer closed")
     );
     assert_eq!(world.health(TARGET), Some(0));

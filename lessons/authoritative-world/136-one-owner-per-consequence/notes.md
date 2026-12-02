@@ -2,4 +2,4 @@
 
 **December 27, 2026 · Single producer for semantic consequences**
 
-The fixture tests projection with and without the explicit defeat event. The attack now emits a list; the ordering issue at its source is lesson 137.
+The new facts are still individually derived. The next lesson composes a canonical ordered stream. This exercise protects attribution and absence of defeat on a block or surviving hit.

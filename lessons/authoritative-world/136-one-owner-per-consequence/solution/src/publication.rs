@@ -1,4 +1,4 @@
-use crate::{ActorId, CombatEvent};
+use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClientUpdate {
@@ -7,30 +7,30 @@ pub enum ClientUpdate {
 }
 
 pub trait CombatProjection {
-    fn render(&self, event: &CombatEvent, output: &mut Vec<ClientUpdate>);
+    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>);
 }
 
 pub struct ClientProjection;
 
 impl CombatProjection for ClientProjection {
-    fn render(&self, event: &CombatEvent, output: &mut Vec<ClientUpdate>) {
-        match *event {
-            CombatEvent::Defeated { actor } => output.push(ClientUpdate::Defeated { actor }),
-            CombatEvent::DamageApplied {
-                target,
-                remaining_health,
-                ..
-            } => {
-                output.push(ClientUpdate::Health {
-                    actor: target,
-                    remaining: remaining_health,
-                });
-            }
-        }
+    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>) {
+        output.push(match event.fact() {
+            CombatFact::DamageApplied { attack } => ClientUpdate::Health {
+                actor: attack.target(),
+                remaining: match attack.target_state() {
+                    PostHitState::Survived(health) => health.get(),
+                    PostHitState::Defeated => 0,
+                },
+            },
+            CombatFact::Defeated { actor } => ClientUpdate::Defeated { actor },
+        });
     }
 }
 
-fn project_with<P: CombatProjection>(events: &[CombatEvent], projection: P) -> Vec<ClientUpdate> {
+fn project_with<P: CombatProjection>(
+    events: &[CombatConsequence],
+    projection: P,
+) -> Vec<ClientUpdate> {
     let mut output = Vec::with_capacity(events.len());
     for event in events {
         projection.render(event, &mut output);
@@ -38,6 +38,6 @@ fn project_with<P: CombatProjection>(events: &[CombatEvent], projection: P) -> V
     output
 }
 
-pub fn project_combat(events: &[CombatEvent]) -> Vec<ClientUpdate> {
+pub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {
     project_with(events, ClientProjection)
 }

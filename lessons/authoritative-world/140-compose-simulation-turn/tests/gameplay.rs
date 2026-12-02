@@ -17,6 +17,7 @@ fn setup(
     attack_power: u16,
 ) -> ActorSetup {
     ActorSetup {
+        mode: ControlMode::External,
         controller,
         position,
         health: health.try_into().unwrap(),
@@ -77,9 +78,12 @@ fn admission_and_requests_stay_bound_to_the_right_actor() {
 fn observation_is_scoped_and_does_not_follow_relocation() {
     let mut world = pair(setup(TARGET_CTL, NEAR, 80, 13));
     let observation = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(observation.own.health, 100);
+    assert_eq!(
+        observation.own.life,
+        ObservedLife::Alive(100.try_into().unwrap())
+    );
     assert_eq!(observation.own.inventory_items, 0);
-    assert!(observation.target.alive);
+    assert_eq!(observation.target.liveness, Liveness::Alive);
     assert_eq!(
         decide_attack(&observation),
         Some(Intent::Attack { target: TARGET })
@@ -129,7 +133,13 @@ fn blocked_attacks_spend_the_roll_and_cooldown() {
         attack(&mut world, PLAYER_CTL, TARGET),
         Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
     );
-    assert_eq!(world.health(TARGET), Some(100));
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Alive {
+            health: 100.try_into().unwrap(),
+            potential_drop: None
+        })
+    );
     assert_eq!(
         attack(&mut world, PLAYER_CTL, other),
         Err(ActionError::CoolingDown)
@@ -143,13 +153,44 @@ fn blocked_attacks_spend_the_roll_and_cooldown() {
 fn loot_commit_is_independent_from_defeat_and_transfers_an_item_once() {
     let mut world = pair(ActorSetup {
         drop: Some(Item::Hide),
-        ..setup(TARGET_CTL, NEAR, 20, 13)
+        ..setup(TARGET_CTL, NEAR, 31, 13)
     });
     assert_eq!(
         world.collect_loot(PLAYER_CTL, TARGET),
         Err(LootError::TargetAlive)
     );
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Alive {
+            health: 31.try_into().unwrap(),
+            potential_drop: Some(Item::Hide)
+        })
+    );
     attack(&mut world, PLAYER_CTL, TARGET).unwrap();
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Alive {
+            health: 11.try_into().unwrap(),
+            potential_drop: Some(Item::Hide)
+        })
+    );
+    assert_eq!(
+        world.collect_loot(PLAYER_CTL, TARGET),
+        Err(LootError::TargetAlive)
+    );
+    world.advance(ATTACK_COOLDOWN).unwrap();
+    attack(&mut world, PLAYER_CTL, TARGET).unwrap();
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Dead {
+            loot: Some(Item::Hide)
+        })
+    );
+    assert_eq!(
+        attack(&mut world, TARGET_CTL, PLAYER),
+        Err(ActionError::ActorDefeated)
+    );
+    assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(
         move_to(&mut world, TARGET_CTL, FAR),
         Err(ActionError::ActorDefeated)
@@ -159,7 +200,12 @@ fn loot_commit_is_independent_from_defeat_and_transfers_an_item_once() {
         world.collect_loot(PLAYER_CTL, TARGET),
         Err(LootError::OutOfRange)
     );
-    assert_eq!(world.health(TARGET), Some(0));
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Dead {
+            loot: Some(Item::Hide)
+        })
+    );
     move_to(&mut world, PLAYER_CTL, ORIGIN).unwrap();
     assert_eq!(
         world.collect_loot(PLAYER_CTL, TARGET).unwrap().item,
@@ -169,6 +215,7 @@ fn loot_commit_is_independent_from_defeat_and_transfers_an_item_once() {
         world.collect_loot(PLAYER_CTL, TARGET),
         Err(LootError::NoLoot)
     );
+    assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
         world
             .observe(PLAYER_CTL, TARGET)
@@ -182,20 +229,22 @@ fn loot_commit_is_independent_from_defeat_and_transfers_an_item_once() {
 #[test]
 fn projection_preserves_historical_health_and_orders_defeat_last() {
     let mut world = pair(setup(TARGET_CTL, NEAR, 31, 13));
-    let ActionOutcome::Attack(AttackOutcome::Applied(first)) =
-        attack(&mut world, PLAYER_CTL, TARGET).unwrap()
-    else {
-        panic!("expected damage");
+    let ActionOutcome::Attack(first) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+        panic!("expected combat");
     };
     world.advance(ATTACK_COOLDOWN).unwrap();
-    let ActionOutcome::Attack(AttackOutcome::Applied(last)) =
-        attack(&mut world, PLAYER_CTL, TARGET).unwrap()
-    else {
-        panic!("expected lethal damage");
+    let ActionOutcome::Attack(second) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+        panic!("expected combat");
     };
+    let AttackOutcome::Applied(hit) = second else {
+        panic!("expected damage");
+    };
+    assert_eq!(hit.damage().get(), 11);
+    assert_eq!(hit.target_state(), PostHitState::Defeated);
     assert_eq!(world.health(TARGET), Some(0));
+    let events: Vec<_> = first.consequences().chain(second.consequences()).collect();
     assert_eq!(
-        project_combat(&[first, last].concat()),
+        project_combat(&events),
         [
             ClientUpdate::Health {
                 actor: TARGET,
@@ -208,6 +257,8 @@ fn projection_preserves_historical_health_and_orders_defeat_last() {
             ClientUpdate::Defeated { actor: TARGET },
         ]
     );
+    assert_eq!(project_combat(&events[..2]).len(), 2); // Damage snapshots never add a defeat notification.
+    assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
     assert_eq!(
         attack(&mut world, PLAYER_CTL, TARGET),
         Err(ActionError::TargetDefeated)

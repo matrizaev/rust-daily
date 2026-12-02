@@ -1,5 +1,5 @@
 # Author Notes
 
-**December 17, 2026 · Staged gameplay randomness**
+**December 17, 2026 · Preserve random state on rejection**
 
-The overflow regression only reads the installed stream; time and actors are set through production operations. At the maximum time no future attack can commit, so comparing the next public attack is not a reliable observation of this failure.
+The overflow regression inspects the installed stream because no follow-up attack can commit at Duration::MAX. A seeded blocked hit proves a successful no-op still consumes its roll and cooldown. The checks constrain behavior, not the staging syntax. The stable lesson and concept IDs are unchanged.

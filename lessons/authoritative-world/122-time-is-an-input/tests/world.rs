@@ -16,6 +16,7 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
+        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -70,12 +71,17 @@ fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
 #[test]
 fn only_the_assigned_living_actor_can_move() {
     let mut world = World::default();
-    world.set_time(Duration::ZERO);
     assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
     assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR)));
     assert_eq!(
         relocate(&mut world, ControllerId(99), FAR),
         Err(ActionError::UnknownController)
+    );
+    assert_eq!(
+        relocate(&mut world, PLAYER_CTL, ORIGIN),
+        Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
+            actor: PLAYER
+        }))
     );
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
     assert_eq!(
@@ -83,8 +89,17 @@ fn only_the_assigned_living_actor_can_move() {
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(world.position(TARGET), Some(NEAR));
-    assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
-    assert_eq!(world.position(PLAYER), Some(FAR));
+    let first = relocate(&mut world, PLAYER_CTL, FAR);
+    relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
+    assert_eq!(
+        first,
+        Ok(ActionOutcome::Movement(MovementOutcome::Moved {
+            actor: PLAYER,
+            from: ORIGIN,
+            to: FAR
+        }))
+    );
+    assert_eq!(world.position(PLAYER), Some(ORIGIN));
 }
 
 #[test]
@@ -112,12 +127,38 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
     let mut world = World::default();
-    world.set_time(Duration::ZERO);
     assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+    assert!(world.admit(
+        TARGET,
+        ActorSetup {
+            mode: ControlMode::Autonomous {
+                target: Some(PLAYER)
+            },
+            ..actor(TARGET_CTL, 80, 13, NEAR)
+        }
+    ));
     let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert!(world.submit(TARGET_CTL, proposal).is_ok());
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(
+        world.submit(TARGET_CTL, proposal),
+        Err(ActionError::NotExternal)
+    );
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(
+        world.run_autonomous_controller(PLAYER_CTL),
+        Err(ActionError::NotAutonomous)
+    );
+    assert!(
+        world
+            .run_autonomous_controller(TARGET_CTL)
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .is_ok()
+    );
     assert_eq!(world.health(PLAYER), Some(87));
     assert_eq!(world.health(TARGET), Some(60));
 }
@@ -139,6 +180,12 @@ fn loot_is_an_independent_authorized_transfer() {
         Err(LootError::TargetAlive)
     );
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Dead {
+            loot: Some(Item::Hide)
+        })
+    );
     assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
     assert_eq!(
         world.collect_loot(ControllerId(99), TARGET),

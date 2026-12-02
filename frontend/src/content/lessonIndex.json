@@ -1551,7 +1551,7 @@
     "conceptId": "controller-assignment-authority",
     "difficulty": "medium",
     "estimatedMinutes": 9,
-    "scenario": "The world can admit actors and report health. To accept its first attack command, it needs to know which actor the requesting controller controls. The host can establish that assignment when it admits an actor; an attack request should contain only the target, not a source chosen by the caller."
+    "scenario": "The first attack command must act for its controller, not for a source chosen by the caller. Combat also introduces death: the supplied ActorLife distinguishes Alive(NonZeroU16) from Dead, where there is no living health. ActorSetup adds a controller ID and attack power. Wire those into admission and call the supplied attack, which already checks participants and applies the lifecycle transition."
   },
   {
     "schemaVersion": 2,
@@ -1565,7 +1565,7 @@
     "conceptId": "world-mutation-capabilities",
     "difficulty": "easy",
     "estimatedMinutes": 7,
-    "scenario": "The host can now admit actors and accept attacks. Its next input is a movement request. The controller needs to move its assigned actor, but handing it a writable actor would bypass both the assignment check and the rule that defeated actors cannot move."
+    "scenario": "The host now sends relocation requests. An actor must be alive to move, just as it must be alive to attack. A destination equal to its current position is a successful no-op, not a move. The supplied MovementOutcome lets the caller tell those apart without getting writable actor state."
   },
   {
     "schemaVersion": 2,
@@ -1579,7 +1579,7 @@
     "conceptId": "controller-observation",
     "difficulty": "easy",
     "estimatedMinutes": 6,
-    "scenario": "The controller input boundary needs the assigned actor’s and target’s identities, positions, and health to make a decision. Repeated lookups would force it to carry a reference to World and assemble the same facts each time. Give it one observation that survives subsequent changes."
+    "scenario": "The controller input boundary needs detached facts, not references to world state. The supplied views distinguish the controller’s own positive living health from a target’s liveness. The controller should not receive the target’s exact health even on the first observation API."
   },
   {
     "schemaVersion": 2,
@@ -1593,7 +1593,7 @@
     "conceptId": "intent-pure-policy",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "A creature controller is the first autonomous input source. It can already receive a read-only observation, but it still needs a policy that decides whether to propose an attack. Its decision must not apply damage or claim that the attack is legal."
+    "scenario": "A creature controller is the first autonomous input source. It can read the observation from Day 4, but still needs a policy. Position::distance is supplied so it can prefer a nearby target. Its decision is a proposal only; the world still decides whether an attack can commit."
   },
   {
     "schemaVersion": 2,
@@ -1607,7 +1607,7 @@
     "conceptId": "shared-intent-execution",
     "difficulty": "medium",
     "estimatedMinutes": 8,
-    "scenario": "Creature policy now returns an attack intent, while the player input adapter still calls player_attack. The host should not have to choose a mechanics path based on who requested the attack. Both input sources can now submit the same intent to the existing attack operation."
+    "scenario": "The host now admits controllers in one fixed mode: External or Autonomous, with a possibly idle target. An autonomous controller can propose an attack but must never accept an externally submitted intent. The supplied mode lookup and single-controller policy pass need to converge at the same internal execution method."
   },
   {
     "schemaVersion": 2,
@@ -1621,7 +1621,7 @@
     "conceptId": "rule-fact-boundaries",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The combat command now rejects self attacks, defeated participants, and targets outside one grid step. The range and liveness rule takes the entire World just to look up four facts. That makes an eligibility change depend on actor storage and repeats the lookups needed to apply damage."
+    "scenario": "The melee command now has a one-step reach, and actor setup supplies armor that reduces damage. Both mechanics are already in the starter, along with the existing self-target and liveness rules. The supplied check_attack reads the entire World just to gather four facts, so the attack path looks up the participants twice."
   },
   {
     "schemaVersion": 2,
@@ -1635,7 +1635,7 @@
     "conceptId": "pure-damage-calculation",
     "difficulty": "easy",
     "estimatedMinutes": 6,
-    "scenario": "The combat handler computes armor reduction while writing the target’s health field. The loadout UI needs to preview the same nominal damage without an actor or a writable health reference. Extract the calculation so the preview and live combat cannot drift."
+    "scenario": "The attack computes armor reduction immediately before passing the damage to ActorLife::after_damage. A loadout preview service needs the same nominal damage without borrowing an actor. The crate now exposes a damage_amount stub so preview and combat can share the calculation."
   },
   {
     "schemaVersion": 2,
@@ -1649,7 +1649,7 @@
     "conceptId": "semantic-no-change",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "Blocked attacks are legal, but a caller cannot distinguish one from an attack that removed health. The intent adapter already expects a typed outcome rather than (). It also now accepts relocation as a Move intent, so it needs to wrap the combat-specific outcome separately."
+    "scenario": "The host needs to distinguish a rejected attack, an armored block and an applied hit. The supplied data model uses Blocked and a private AppliedAttack with positive actual damage and PostHitState. The intent adapter now wraps MovementOutcome for moves, rather than inferring whether they happened."
   },
   {
     "schemaVersion": 2,
@@ -1663,7 +1663,7 @@
     "conceptId": "ordered-damage-modifiers",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "An exposed defender takes extra damage. If one caller adds the bonus before armor and another adds it after armor, the same loadout yields different results. The new rule grants half of the post-armor amount, rounded down, as extra damage."
+    "scenario": "ActorSetup now supplies an exposed flag for defenders, and DamageFacts groups the inputs to the damage calculation. Exposure increases damage by half of the amount left after armor. Applying it before armor would produce different hits for the same loadout."
   },
   {
     "schemaVersion": 2,
@@ -1677,7 +1677,7 @@
     "conceptId": "independent-gameplay-operations",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The attack_and_collect helper reports a loot failure as failure of the combined call, even when the attack already committed. Players can move between defeating and looting a target. Expose collection as a separate action so a failed claim never hides a successful attack."
+    "scenario": "The simulation now supports item drops. The supplied lifecycle holds a potential drop only while alive and moves it into corpse loot on death. Collection is a different player command: a failed loot request must not undo a successful attack. The supplied claim_loot validates and consumes corpse loot; wire its independent entry point."
   },
   {
     "schemaVersion": 2,
@@ -1691,7 +1691,7 @@
     "conceptId": "world-semantic-consequences",
     "difficulty": "medium",
     "estimatedMinutes": 8,
-    "scenario": "The combat output boundary currently uses a listener with the source, target, and damage, but normal submit discards those facts. The listener also runs while World is applying the attack. A collector of combat outcomes should be able to receive the facts after the operation, without supplying a callback."
+    "scenario": "A combat output adapter now needs a semantic damage value without a callback into the world. Attacks already return their committed facts, and the supplied cooldown now spaces them in simulation time. Derive the first semantic consequence from the outcome; a block must not publish damage."
   },
   {
     "schemaVersion": 2,
@@ -1747,7 +1747,7 @@
     "conceptId": "injected-gameplay-randomness",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The sim now supplies an attack roll from its seeded stream, but the calculation ignores it. A critical attack should double the amount after armor and exposure. The damage calculation should stay usable for known rolls without sampling any randomness itself."
+    "scenario": "Pure combat now lives in src/combat.rs: the existing ActorLife transition moved here unchanged, and World::attack passes a roll as input from the supplied seeded stream. damage_amount still ignores that sample. Add the critical multiplier after armor and exposure without making the calculation draw randomness itself."
   },
   {
     "schemaVersion": 2,
@@ -1757,11 +1757,11 @@
     "order": 126,
     "day": 17,
     "arcLength": 31,
-    "title": "Stage random state",
+    "title": "Validate before spending randomness",
     "conceptId": "staged-gameplay-randomness",
     "difficulty": "advanced",
     "estimatedMinutes": 9,
-    "scenario": "The attack draws from the installed stream before finishing preparation. At the clock limit, constructing the next cooldown deadline fails: health is preserved, but the roll is gone. Randomness is part of the world’s authoritative state and must share the attack’s commit boundary."
+    "scenario": "For an attack command at the simulation clock limit, computing a new cooldown deadline can fail. The attack already drew from the seeded stream by then, shifting the next roll even though no hit committed. The deadline does not depend on the roll, so the attack can finish that check before drawing."
   },
   {
     "schemaVersion": 2,
@@ -1775,7 +1775,7 @@
     "conceptId": "deterministic-actor-order",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "Autonomous controllers can select the same target. If execution follows the assignment map’s iteration order, a different controller can land the final hit and consume a different roll. That makes equivalent worlds diverge for reasons unrelated to gameplay."
+    "scenario": "The host now configures policy targets independently of admission and asks the world for a whole autonomous pass. Some controllers are external and some bots are idle. Controllers may attack the same target, so both ordering and a fresh observation for each decision matter."
   },
   {
     "schemaVersion": 2,
@@ -1789,7 +1789,7 @@
     "conceptId": "detached-worker-request",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The navigation worker can run after the simulation advances, but RouteRequest currently retains a reference into the actor registry. Holding the request prevents moves and removals. The worker needs the position at request time, not access to the world that supplied it."
+    "scenario": "A route request can outlive a turn. The supplied navigation module checks external authority and life and applies a finished route through the same Actor::relocate as a direct move. RouteRequest still borrows the actor position, though. Capture the position at submission so the worker need not retain access to World."
   },
   {
     "schemaVersion": 2,
@@ -1803,7 +1803,7 @@
     "conceptId": "register-repository-port",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The application’s navigation dispatch is tied to InlineNavigator. The headless runtime also needs to submit work to an external planner instead of calculating a route locally. Both backends need the same input handoff, but dispatch does not need to see their queues or plan a route."
+    "scenario": "InlineNavigator currently plans a route locally. Another driver needs to hand the same owned request to a deferred planner. The supplied world now stores its ordered assignments directly and keeps autonomous execution beside regular control; the behavior is unchanged. Decouple queue_route from its concrete worker."
   },
   {
     "schemaVersion": 2,
@@ -1817,7 +1817,7 @@
     "conceptId": "navigation-dispatch-choice",
     "difficulty": "advanced",
     "estimatedMinutes": 9,
-    "scenario": "The driver can now select an inline or a deferred planner from configuration. It needs one worker reference to pass to queue_route, but the two concrete navigator types differ. Direct callers should still be able to use the same generic function."
+    "scenario": "The host now supplies two planners: InlineNavigator computes immediately, and DeferredNavigator keeps one request for an external planner. Configuration selects between them after the program starts. The existing queue_route call needs to accept that selected worker without losing direct calls for concrete implementations."
   },
   {
     "schemaVersion": 2,
@@ -1831,7 +1831,7 @@
     "conceptId": "actor-lifetime-generation",
     "difficulty": "medium",
     "estimatedMinutes": 8,
-    "scenario": "The application can remove and readmit an actor with the same ID and initial position while a worker holds a route. The old result currently matches both ID and origin, so it can move the replacement actor. World now allocates a generation at admission to distinguish the two lifetimes."
+    "scenario": "The host can now remove and readmit an actor. The supplied World::admit allocates a fresh generation, and World::remove clears both the assignment and any policy targets pointing at that actor. A previous route can still match the same logical ID and position. Carry a lifetime stamp to reject it."
   },
   {
     "schemaVersion": 2,
@@ -1845,7 +1845,7 @@
     "conceptId": "navigation-context-revision",
     "difficulty": "advanced",
     "estimatedMinutes": 9,
-    "scenario": "The route admission check misses two cases: a direct move away and back, and a new destination selected while the actor hasn’t moved. Both leave the current generation unchanged. The world now tracks a navigation-specific revision; nonlethal damage should not cancel a route."
+    "scenario": "An actor can move away and back or request a different destination within one lifetime. The supplied Actor::relocate now updates a navigation revision only on actual movement and returns the same typed result for direct moves and routes. Use that revision to supersede older requests while keeping unchanged moves and combat from invalidating them."
   },
   {
     "schemaVersion": 2,
@@ -1873,7 +1873,7 @@
     "conceptId": "historical-combat-facts",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The client adapter now needs the health resulting from each attack. Looking up current health at output time makes two queued attacks report the same final value. The supplied projection no longer takes World; the attack must capture the missing committed fact."
+    "scenario": "The client adapter needs historical health after each hit. If it reads the actor during delayed publication, several hits appear to report the same current health. The damage consequence already holds a committed AppliedAttack; implement the display mapping without borrowing World."
   },
   {
     "schemaVersion": 2,
@@ -1887,7 +1887,7 @@
     "conceptId": "consumer-scoped-observation",
     "difficulty": "medium",
     "estimatedMinutes": 8,
-    "scenario": "The controller DTO currently uses the same actor snapshot for self and target, so it reveals exact opponent health. A controller needs its own health and inventory count, but only the target’s identity, position, and liveness to decide whether to engage."
+    "scenario": "An autonomous controller can already read its own life and an opponent’s liveness. A new inventory policy needs to know how many items the controlled actor holds. Extend only the owning view; a target’s exact health, corpse loot and potential drops are not policy inputs."
   },
   {
     "schemaVersion": 2,
@@ -1901,7 +1901,7 @@
     "conceptId": "semantic-consequence-ownership",
     "difficulty": "medium",
     "estimatedMinutes": 6,
-    "scenario": "Before combat emitted explicit defeat events, the client adapter inferred defeat whenever damage left zero health. Both paths now report the same death to the client. The projection should map world events, not decide whether another gameplay consequence occurred."
+    "scenario": "Defeat now needs its own semantic event: the client may retire an actor, and another consumer may record a defeat. Neither should infer it from zero display health. The supplied projection understands the new Defeated fact, but only combat’s semantic mapping should derive it."
   },
   {
     "schemaVersion": 2,
@@ -1915,7 +1915,7 @@
     "conceptId": "ordered-semantic-consequences",
     "difficulty": "easy",
     "estimatedMinutes": 5,
-    "scenario": "The client retires a displayed actor as soon as it receives Defeated. The attack currently places that event before DamageApplied, so the last health update can refer to an actor the client just retired. Gameplay should establish the order once rather than making each consumer repair it."
+    "scenario": "The client must see the final damage update before it retires a defeated actor. Damage and defeat already have one semantic producer each; combine them into one ordered mapping rather than relying on callers to request them in the right order."
   },
   {
     "schemaVersion": 2,
@@ -1929,7 +1929,7 @@
     "conceptId": "production-api-regression",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "A cooldown regression writes the actor’s cooldown directly before asserting that another attempt is rejected. It can pass even if committing an attack no longer installs the cooldown. The test needs to demonstrate the contract from a real first attack to the first legal follow-up."
+    "scenario": "The supplied unit-test module now has a cooldown regression in addition to the earlier random-state check. The new test writes the attacker’s cooldown directly and can pass even if a real attack no longer installs one. Drive this regression through the same submit and advance methods a caller uses, without changing production code."
   },
   {
     "schemaVersion": 2,
@@ -1943,7 +1943,7 @@
     "conceptId": "concrete-over-speculative",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The client adapter was built around a generic Render strategy for possible future clients. Only ClientProjection was implemented, and the strategy trait and loop simply forward the same two cases. Keep the supported projection behavior and remove the unused extension point."
+    "scenario": "The supplied client projection trait has only one implementation. Its extra abstraction forwards two cases from CombatFact and does not protect authority. Keep the existing value mapping over committed consequences and remove the unused extension point."
   },
   {
     "schemaVersion": 2,
@@ -1957,6 +1957,6 @@
     "conceptId": "simulation-turn-composition",
     "difficulty": "advanced",
     "estimatedMinutes": 9,
-    "scenario": "The host now needs one turn boundary for elapsed time, finished routes, player inputs, and autonomous decisions. Processing these in a different order changes what an actor can reach or decide. The turn should coordinate existing operations rather than repeat combat, loot, or navigation validation."
+    "scenario": "The host needs one turn boundary for elapsed time, ready route results, externally authorized inputs, and ordered autonomous decisions. The supplied TurnInput::execute already routes input through its appropriate authority boundary. Assemble the phases and keep their structured reports rather than projecting them into client updates."
   }
 ]

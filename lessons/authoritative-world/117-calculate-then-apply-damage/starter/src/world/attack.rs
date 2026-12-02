@@ -1,9 +1,11 @@
+use std::num::NonZeroU16;
+
 use super::{ActionError, World};
-use crate::{ActorId, Position};
+use crate::{ActorId, ActorLife, Position};
 
 struct AttackFacts {
     source_alive: bool,
-    target_alive: bool,
+    target_health: Option<NonZeroU16>,
     source_position: Position,
     target_position: Position,
 }
@@ -13,38 +15,31 @@ impl World {
         if source == target {
             return Err(ActionError::SelfTarget);
         }
-        let attacker = self.actors.get(&source).ok_or(ActionError::UnknownActor)?;
-        let source_alive = attacker.health != 0;
-        let source_position = attacker.position;
+        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);
+        let attacker = attacker.ok_or(ActionError::UnknownActor)?;
+        let defender = defender.ok_or(ActionError::UnknownActor)?;
         let power = attacker.attack_power;
-        let defender = self
-            .actors
-            .get_mut(&target)
-            .ok_or(ActionError::UnknownActor)?;
-        check_attack(AttackFacts {
-            source_alive,
-            target_alive: defender.health != 0,
-            source_position,
+        let target_health = check_attack(AttackFacts {
+            source_alive: attacker.life.is_alive(),
+            target_health: defender.life.living_health(),
+            source_position: attacker.position,
             target_position: defender.position,
         })?;
-        defender.health = defender
-            .health
-            .saturating_sub(power.saturating_sub(defender.armor));
+        let damage = power.saturating_sub(defender.armor);
+        defender.life = ActorLife::after_damage(target_health, damage);
         Ok(())
     }
 }
 
-fn check_attack(facts: AttackFacts) -> Result<(), ActionError> {
+fn check_attack(facts: AttackFacts) -> Result<NonZeroU16, ActionError> {
     if !facts.source_alive {
         return Err(ActionError::ActorDefeated);
     }
-    if !facts.target_alive {
-        return Err(ActionError::TargetDefeated);
-    }
+    let target_health = facts.target_health.ok_or(ActionError::TargetDefeated)?;
     if facts.source_position.distance(facts.target_position) > 1 {
         return Err(ActionError::OutOfRange);
     }
-    Ok(())
+    Ok(target_health)
 }
 
 pub fn damage_amount(power: u16, armor: u16) -> u16 {

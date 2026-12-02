@@ -2,4 +2,4 @@
 
 **December 3, 2026 · Narrow mutation capabilities**
 
-Movement is new here, not a repair to an API that was never shipped. The compile-fail fixture proves callers cannot alter the actor registry directly.
+The movement test now exercises rejection, unchanged movement and a moved receipt retained across another relocation. The reference also shares a borrowed registry lookup for read-only queries; it does not expose a mutable actor.

@@ -1,9 +1,10 @@
-use super::World;
-use crate::{ActorId, ControllerId, Item};
+use super::{ActionError, World};
+use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
+    NotExternal,
     UnknownTarget,
     CollectorDefeated,
     TargetAlive,
@@ -33,24 +34,24 @@ impl World {
         // A living collector cannot also be the defeated target.
         if collector == defeated {
             return match self.actors.get(&collector) {
-                Some(actor) if actor.health == 0 => Err(LootError::CollectorDefeated),
+                Some(actor) if !actor.life.is_alive() => Err(LootError::CollectorDefeated),
                 Some(_) => Err(LootError::TargetAlive),
                 None => Err(LootError::UnknownController),
             };
         }
         let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
         let looter = looter.ok_or(LootError::UnknownController)?;
-        if looter.health == 0 {
+        if !looter.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget)?;
-        if corpse.health != 0 {
+        let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
-        }
+        };
         if looter.position.distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
-        let item = corpse.drop.take().ok_or(LootError::NoLoot)?;
+        let item = loot.take().ok_or(LootError::NoLoot)?;
         looter.inventory.push(item);
         Ok(LootCollected {
             collector,
@@ -67,8 +68,17 @@ impl World {
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
         let collector = self
-            .actor_for(controller)
-            .map_err(|_| LootError::UnknownController)?;
+            .external_actor(controller)
+            .map_err(LootError::from_authority)?;
         self.claim_loot(collector, defeated)
+    }
+}
+
+impl LootError {
+    pub(super) fn from_authority(error: ActionError) -> Self {
+        match error {
+            ActionError::NotExternal => Self::NotExternal,
+            _ => Self::UnknownController,
+        }
     }
 }
