@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 2,
+  "id": "advance-monotonic-time-124",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 124,
+  "day": 15,
+  "arcLength": 31,
+  "title": "Monotonic versus wall-clock time",
+  "conceptId": "monotonic-simulation-clock",
+  "difficulty": "medium",
+  "estimatedMinutes": 7,
+  "scenario": "The driver was sending absolute timestamps, which can go backwards when the host clock is corrected. That can prolong a cooldown which was about to expire. The driver can measure elapsed time instead; the world should own the accumulated gameplay clock.",
+  "instructions": "Edit src/world/time.rs. Replace set_time with World::advance(elapsed: Duration) -> Result<(), ClockOverflow>. Add the elapsed interval to now using checked_add. Store it only on success; allow zero elapsed time. Remove the public setter so callers cannot move the clock backwards.",
+  "files": [
+    {
+      "path": "src/world/time.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/world/time.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "src/world/loot.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/loot.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Duration describes a nonnegative interval. The caller does not need to select the next absolute world timestamp."
+    },
+    {
+      "level": 2,
+      "body": "Compute and check the sum before storing it. Keep now as the existing query."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use std::time::Duration;\n\nuse super::World;\n\npub const ATTACK_COOLDOWN: Duration = Duration::from_secs(2);\n\n#[derive(Default)]\npub(super) struct Cooldown {\n    ready_at: Duration,\n}\n\nimpl Cooldown {\n    pub(super) fn is_ready(&self, now: Duration) -> bool {\n        now >= self.ready_at\n    }\n\n    pub(super) fn after_attack(now: Duration) -> Option<Self> {\n        let ready_at = now.checked_add(ATTACK_COOLDOWN)?;\n        Some(Self { ready_at })\n    }\n}\n\nimpl World {\n    pub fn advance(&mut self, elapsed: Duration) -> Result<(), ClockOverflow> {\n        let next = self.now().checked_add(elapsed).ok_or(ClockOverflow)?;\n        self.time = Some(next);\n        Ok(())\n    }\n\n    pub fn now(&self) -> Duration {\n        self.time.unwrap_or_default()\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct ClockOverflow;\n"
+    }
+  ],
+  "completionExplanation": "Monotonicity follows from adding a nonnegative duration or refusing to change time. Overflow remains distinct from a rejected action. The host clock used for measuring real elapsed time can stay outside the world.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/world.rs",
+            "sourcePath": "tests/world.rs"
+          },
+          {
+            "path": "tests/combat.rs",
+            "sourcePath": "tests/combat.rs"
+          }
+        ]
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "no-absolute-clock-setter",
+            "expectedDiagnostics": [
+              "no method named `set_time`"
+            ],
+            "sourcePath": "compile_fail/no_absolute_clock_setter.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

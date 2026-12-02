@@ -10,7 +10,9 @@ type CurriculumPathProps = {
   progress: ProgressStore;
 };
 
-type PathItemState = "completed" | "current" | "upcoming";
+type PathItemState = "completed" | "current" | "available" | "upcoming";
+
+const ADVENT_DAY_ONE_ID = "one-authoritative-owner-110";
 
 type ArcLessonGroup = {
   arcId: string;
@@ -69,7 +71,11 @@ const itemState = (
     return "completed";
   }
 
-  return lessonId === activeLessonId ? "current" : "upcoming";
+  if (lessonId === activeLessonId) {
+    return "current";
+  }
+
+  return lessonId === ADVENT_DAY_ONE_ID ? "available" : "upcoming";
 };
 
 const StateIcon = ({ state }: { state: PathItemState }) => {
@@ -77,7 +83,7 @@ const StateIcon = ({ state }: { state: PathItemState }) => {
     return <CheckCircle2 size={17} aria-hidden="true" />;
   }
 
-  if (state === "current") {
+  if (state === "current" || state === "available") {
     return <PlayCircle size={17} aria-hidden="true" />;
   }
 
@@ -88,6 +94,7 @@ const stateLabel = (state: PathItemState) => {
   const labels: Record<PathItemState, string> = {
     completed: "Completed",
     current: "Next to do",
+    available: "Open to all learners",
     upcoming: "Upcoming",
   };
 
@@ -223,6 +230,7 @@ function CurriculumPath({
                     completedIds,
                   );
                   const isCompleted = state === "completed";
+                  const canOpen = isCompleted || lesson.id === ADVENT_DAY_ONE_ID;
 
                   return (
                     <li
@@ -230,12 +238,14 @@ function CurriculumPath({
                       key={lesson.id}
                       aria-current={state === "current" ? "step" : undefined}
                     >
-                      {isCompleted ? (
+                      {canOpen ? (
                         <button
                           className="curriculum-path-item-action"
                           type="button"
                           onClick={() => onOpenLesson(lesson.id)}
-                          aria-label={`Open completed lesson ${lesson.title}`}
+                          aria-label={
+                            `Open ${isCompleted ? "completed" : "Advent"} lesson ${lesson.title}`
+                          }
                         >
                           <PathItemContent
                             lesson={lesson}

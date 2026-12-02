@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "id": "expose-capabilities-112",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 112,
+  "day": 3,
+  "arcLength": 31,
+  "title": "Expose capabilities, not internals",
+  "conceptId": "world-mutation-capabilities",
+  "difficulty": "easy",
+  "estimatedMinutes": 7,
+  "scenario": "The host can now admit actors and accept attacks. Its next input is a movement request. The controller needs to move its assigned actor, but handing it a writable actor would bypass both the assignment check and the rule that defeated actors cannot move.",
+  "instructions": "Edit src/world.rs. Store the supplied Position on each actor at admission and add World::position(id: ActorId) -> Option<Position> to read it. Add World::move_actor(controller: ControllerId, position: Position) -> Result<(), ActionError>. Resolve the assignment through actor_for, add ActorDefeated for a zero-health actor, and only update the position after checking those conditions. Keep the actor and registry private; do not add a mutable actor accessor.",
+  "files": [
+    {
+      "path": "src/world.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The caller needs to perform one operation, not gain a writable handle to the actor."
+    },
+    {
+      "level": 2,
+      "body": "Resolve the controller first. Then look up the actor mutably, check health, and write only the position."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use std::collections::{HashMap, hash_map::Entry};\n\nuse crate::{ActorSetup, ControllerId, Position};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct ActorId(pub u32);\n\nstruct Actor {\n    health: u16,\n    attack_power: u16,\n    position: Position,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ActionError {\n    UnknownActor,\n    UnknownController,\n    ActorDefeated,\n}\n\n#[derive(Default)]\npub struct World {\n    actors: HashMap<ActorId, Actor>,\n    controllers: HashMap<ControllerId, ActorId>,\n}\n\nimpl World {\n    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> bool {\n        if self.controllers.contains_key(&setup.controller) {\n            return false;\n        }\n        let Entry::Vacant(slot) = self.actors.entry(id) else {\n            return false;\n        };\n        slot.insert(Actor {\n            health: setup.health.get(),\n            attack_power: setup.attack_power,\n            position: setup.position,\n        });\n        self.controllers.insert(setup.controller, id);\n        true\n    }\n\n    pub fn health(&self, id: ActorId) -> Option<u16> {\n        self.actors.get(&id).map(|actor| actor.health)\n    }\n\n    pub fn player_attack(\n        &mut self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<(), ActionError> {\n        let source = self.actor_for(controller)?;\n        let damage = self\n            .actors\n            .get(&source)\n            .ok_or(ActionError::UnknownActor)?\n            .attack_power;\n        let target = self\n            .actors\n            .get_mut(&target)\n            .ok_or(ActionError::UnknownActor)?;\n        target.health = target.health.saturating_sub(damage);\n        Ok(())\n    }\n\n    pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {\n        self.controllers\n            .get(&controller)\n            .copied()\n            .ok_or(ActionError::UnknownController)\n    }\n\n    pub fn position(&self, id: ActorId) -> Option<Position> {\n        self.actors.get(&id).map(|actor| actor.position)\n    }\n\n    pub fn move_actor(\n        &mut self,\n        controller: ControllerId,\n        position: Position,\n    ) -> Result<(), ActionError> {\n        let id = self.actor_for(controller)?;\n        let actor = self.actors.get_mut(&id).ok_or(ActionError::UnknownActor)?;\n        if actor.health == 0 {\n            return Err(ActionError::ActorDefeated);\n        }\n        actor.position = position;\n        Ok(())\n    }\n}\n"
+    }
+  ],
+  "completionExplanation": "The movement operation expresses exactly what the caller can request. World retains the write, so it can apply the same authority and liveness rules to every move without trusting the caller to repeat the checks.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/public.rs",
+            "sourcePath": "tests/public.rs"
+          }
+        ]
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "actor-registry-is-private",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/actor_registry_is_private.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

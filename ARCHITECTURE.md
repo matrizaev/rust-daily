@@ -35,8 +35,8 @@ The design follows four principles:
 4. **Source/runtime separation:** author notes and solutions stay in the
    authoring tree and are not shipped as normal lesson content.
 
-The current content set contains 90 schema-V2 lessons in 15 arcs. Every lesson
-combines a structural browser check with Cargo-backed validation.
+The current content set contains 140 schema-V2 lessons in 19 arcs. Lessons
+use Cargo-backed validation and may add structural or compile-fail checks.
 
 ## Repository Boundaries
 
@@ -164,7 +164,8 @@ fixture, and test-data file separately; it does not concatenate tests.
 The worker is terminated after each result or timeout. Structural checks inspect
 the source shape; they are fast feedback, not a Rust parser or compiler.
 `browser-rust` exists in the schema but its compiler engine is not implemented.
-All current lessons use `all` with structural and backend Cargo steps.
+Use `all` when a lesson combines multiple validation steps. For behavior-only
+lessons, a single Cargo test step is enough.
 
 Backend responses are normalized into the frontend validation model.
 Compile-fail summaries name the case and any missing or forbidden diagnostic

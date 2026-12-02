@@ -1,0 +1,91 @@
+use std::collections::VecDeque;
+
+use crate::{ControllerId, Position, RouteError, RouteRequest, RouteResult, World};
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct WorkerBusy;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum DispatchError {
+    Route(RouteError),
+    Busy(WorkerBusy),
+}
+
+#[derive(Default)]
+pub struct InlineNavigator {
+    completed: VecDeque<RouteResult>,
+}
+
+impl InlineNavigator {
+    pub fn take_result(&mut self) -> Option<RouteResult> {
+        self.completed.pop_front()
+    }
+}
+
+pub trait NavigationWorker {
+    fn submit(&mut self, request: RouteRequest) -> Result<(), WorkerBusy>;
+}
+
+impl NavigationWorker for InlineNavigator {
+    fn submit(&mut self, request: RouteRequest) -> Result<(), WorkerBusy> {
+        let from = request.origin();
+        let to = request.destination();
+        let mut waypoints = Vec::new();
+        if from.x != to.x && from.y != to.y {
+            waypoints.push(Position { x: to.x, y: from.y });
+        }
+        waypoints.push(to);
+        self.completed.push_back(request.finish(waypoints));
+        Ok(())
+    }
+}
+
+pub fn queue_route(
+    world: &mut World,
+    worker: &mut (impl NavigationWorker + ?Sized),
+    controller: ControllerId,
+    destination: Position,
+) -> Result<(), DispatchError> {
+    let request = world
+        .request_route(controller, destination)
+        .map_err(DispatchError::Route)?;
+    worker.submit(request).map_err(DispatchError::Busy)
+}
+
+#[derive(Default)]
+pub struct DeferredNavigator {
+    pending: Option<RouteRequest>,
+}
+
+impl DeferredNavigator {
+    pub fn take_request(&mut self) -> Option<RouteRequest> {
+        self.pending.take()
+    }
+}
+
+impl NavigationWorker for DeferredNavigator {
+    fn submit(&mut self, request: RouteRequest) -> Result<(), WorkerBusy> {
+        if self.pending.is_some() {
+            return Err(WorkerBusy);
+        }
+        self.pending = Some(request);
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkerMode {
+    Inline,
+    Deferred,
+}
+
+pub fn select_worker<'a>(
+    mode: WorkerMode,
+    inline: &'a mut InlineNavigator,
+    deferred: &'a mut DeferredNavigator,
+) -> &'a mut dyn NavigationWorker {
+    match mode {
+        WorkerMode::Inline => inline,
+        WorkerMode::Deferred => deferred,
+    }
+}

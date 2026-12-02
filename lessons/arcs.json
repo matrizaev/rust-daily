@@ -142,5 +142,13 @@
     "orderStart": 103,
     "targetLessonCount": 7,
     "description": "Coordinate pure inventory policy, async application ports, commit-time authority, atomic SQLite persistence, semantic failure mapping, and post-commit response boundaries."
+  },
+  {
+    "id": "authoritative-world",
+    "title": "The Authoritative World",
+    "pillar": "architecture",
+    "orderStart": 110,
+    "targetLessonCount": 31,
+    "description": "Build a deterministic game simulation runtime with explicit state ownership, controller authority, composable mechanics, worker boundaries, and immutable committed outcomes."
   }
 ]

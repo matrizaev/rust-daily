@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 2,
+  "id": "model-cooldown-deadlines-123",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 123,
+  "day": 14,
+  "arcLength": 31,
+  "title": "Model deadlines rather than counters",
+  "conceptId": "cooldown-deadline",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "scenario": "Combat derives readiness by subtracting the last attack time on every eligibility check. The scheduler needs the expiration rule to read as a simple comparison, and untouched actors should be ready without a special case.",
+  "instructions": "Edit src/world/time.rs. Replace Cooldown::last_attack with ready_at: Duration. Keep the supplied API. after_attack must construct the absolute deadline with checked_add and return None when it cannot be represented. is_ready compares current time with the deadline, inclusive; Default must be ready from time zero.",
+  "files": [
+    {
+      "path": "src/world/time.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/world/time.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "src/world/loot.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/loot.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "An absolute deadline answers the readiness question without elapsed-time math or a tick update for every actor."
+    },
+    {
+      "level": 2,
+      "body": "Derived Default for Duration gives you the earliest possible deadline. Use now >= ready_at."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use std::time::Duration;\n\nuse super::World;\n\npub const ATTACK_COOLDOWN: Duration = Duration::from_secs(2);\n\n#[derive(Default)]\npub(super) struct Cooldown {\n    ready_at: Duration,\n}\n\nimpl Cooldown {\n    pub(super) fn is_ready(&self, now: Duration) -> bool {\n        now >= self.ready_at\n    }\n\n    pub(super) fn after_attack(now: Duration) -> Option<Self> {\n        let ready_at = now.checked_add(ATTACK_COOLDOWN)?;\n        Some(Self { ready_at })\n    }\n}\n\nimpl World {\n    pub fn set_time(&mut self, now: Duration) {\n        self.time = Some(now);\n    }\n\n    pub fn now(&self) -> Duration {\n        self.time.unwrap_or_default()\n    }\n}\n"
+    }
+  ],
+  "completionExplanation": "The deadline is set when an action spends the cooldown. Long frames need no catch-up accounting, and the comparison makes the equality boundary visible. Checked addition avoids an immediately reusable cooldown near the clock limit.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "struct_fields",
+            "structName": "Cooldown",
+            "requiredFields": [
+              {
+                "name": "ready_at",
+                "typeIncludes": [
+                  "Duration"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/world.rs",
+            "sourcePath": "tests/world.rs"
+          },
+          {
+            "path": "tests/combat.rs",
+            "sourcePath": "tests/combat.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,54 @@
+use rust_daily_lesson::{ActionError, ActorId, ActorSetup, ControllerId, World};
+
+const PLAYER: ActorId = ActorId(1);
+const TARGET: ActorId = ActorId(2);
+const PLAYER_CTL: ControllerId = ControllerId(10);
+const TARGET_CTL: ControllerId = ControllerId(20);
+const UNASSIGNED: ControllerId = ControllerId(30);
+
+fn actor(controller: ControllerId, health: u16, attack_power: u16) -> ActorSetup {
+    ActorSetup {
+        controller,
+        health: health.try_into().unwrap(),
+        attack_power,
+    }
+}
+
+#[test]
+fn duplicate_admission_never_replaces_an_actor_or_leaks_an_assignment() {
+    let mut world = World::default();
+    assert_eq!(world.health(PLAYER), None);
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20)));
+    assert!(!world.admit(PLAYER, actor(UNASSIGNED, 40, 99)));
+    assert!(!world.admit(TARGET, actor(PLAYER_CTL, 30, 13)));
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(world.health(TARGET), None);
+    assert_eq!(
+        world.player_attack(UNASSIGNED, PLAYER),
+        Err(ActionError::UnknownController)
+    );
+    assert!(world.admit(TARGET, actor(TARGET_CTL, 30, 13)));
+    assert_eq!(world.health(TARGET), Some(30));
+}
+
+#[test]
+fn an_attack_uses_the_assigned_actors_power_and_saturates_at_zero() {
+    let mut world = World::default();
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20)));
+    assert!(world.admit(TARGET, actor(TARGET_CTL, 30, 13)));
+    assert_eq!(
+        world.player_attack(UNASSIGNED, TARGET),
+        Err(ActionError::UnknownController)
+    );
+    assert_eq!(
+        world.player_attack(PLAYER_CTL, ActorId(99)),
+        Err(ActionError::UnknownActor)
+    );
+    assert_eq!(world.health(TARGET), Some(30));
+    assert_eq!(world.player_attack(TARGET_CTL, PLAYER), Ok(()));
+    assert_eq!(world.health(PLAYER), Some(87));
+    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.health(TARGET), Some(10));
+    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.health(TARGET), Some(0));
+}

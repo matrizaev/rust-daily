@@ -1,0 +1,71 @@
+{
+  "id": "read-only-observations-113",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Edit src/observation.rs. Implement World::observe using the supplied Observation and ObservedActor types. Resolve the requesting controller first, then copy facts for that actor and the target. An unassigned controller returns UnknownController and an absent target returns UnknownActor. The result must not borrow an actor or expose a way to mutate World.",
+    "starterCode": "use crate::{ActionError, ActorId, ControllerId, Position, World};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct ObservedActor {\n    pub id: ActorId,\n    pub position: Position,\n    pub health: u16,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Observation {\n    pub own: ObservedActor,\n    pub target: ObservedActor,\n}\n\nimpl World {\n    pub fn observe(\n        &self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<Observation, ActionError> {\n        todo!(\"assemble an owned observation from the current actors\")\n    }\n}\n",
+    "files": [
+      {
+        "path": "src/observation.rs",
+        "role": "editable",
+        "content": "use crate::{ActionError, ActorId, ControllerId, Position, World};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct ObservedActor {\n    pub id: ActorId,\n    pub position: Position,\n    pub health: u16,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Observation {\n    pub own: ObservedActor,\n    pub target: ObservedActor,\n}\n\nimpl World {\n    pub fn observe(\n        &self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<Observation, ActionError> {\n        todo!(\"assemble an owned observation from the current actors\")\n    }\n}\n"
+      },
+      {
+        "path": "src/lib.rs",
+        "role": "readonly",
+        "content": "use std::num::NonZeroU16;\n\nmod world;\npub use world::*;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]\npub struct ControllerId(pub u32);\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Position {\n    pub x: i16,\n    pub y: i16,\n}\n\n#[derive(Debug, Clone, Copy)]\npub struct ActorSetup {\n    pub controller: ControllerId,\n    pub position: Position,\n    pub health: NonZeroU16,\n    pub attack_power: u16,\n}\n\nmod observation;\npub use observation::*;\n"
+      },
+      {
+        "path": "src/world.rs",
+        "role": "readonly",
+        "content": "use std::collections::{HashMap, hash_map::Entry};\n\nuse crate::{ActorSetup, ControllerId, Position};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct ActorId(pub u32);\n\nstruct Actor {\n    health: u16,\n    attack_power: u16,\n    position: Position,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ActionError {\n    UnknownActor,\n    UnknownController,\n    ActorDefeated,\n}\n\n#[derive(Default)]\npub struct World {\n    actors: HashMap<ActorId, Actor>,\n    controllers: HashMap<ControllerId, ActorId>,\n}\n\nimpl World {\n    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> bool {\n        if self.controllers.contains_key(&setup.controller) {\n            return false;\n        }\n        let Entry::Vacant(slot) = self.actors.entry(id) else {\n            return false;\n        };\n        slot.insert(Actor {\n            health: setup.health.get(),\n            attack_power: setup.attack_power,\n            position: setup.position,\n        });\n        self.controllers.insert(setup.controller, id);\n        true\n    }\n\n    pub fn health(&self, id: ActorId) -> Option<u16> {\n        self.actors.get(&id).map(|actor| actor.health)\n    }\n\n    pub fn player_attack(\n        &mut self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<(), ActionError> {\n        let source = self.actor_for(controller)?;\n        let damage = self\n            .actors\n            .get(&source)\n            .ok_or(ActionError::UnknownActor)?\n            .attack_power;\n        let target = self\n            .actors\n            .get_mut(&target)\n            .ok_or(ActionError::UnknownActor)?;\n        target.health = target.health.saturating_sub(damage);\n        Ok(())\n    }\n\n    pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {\n        self.controllers\n            .get(&controller)\n            .copied()\n            .ok_or(ActionError::UnknownController)\n    }\n\n    pub fn position(&self, id: ActorId) -> Option<Position> {\n        self.actors.get(&id).map(|actor| actor.position)\n    }\n\n    pub fn move_actor(\n        &mut self,\n        controller: ControllerId,\n        position: Position,\n    ) -> Result<(), ActionError> {\n        let id = self.actor_for(controller)?;\n        let actor = self.actors.get_mut(&id).ok_or(ActionError::UnknownActor)?;\n        if actor.health == 0 {\n            return Err(ActionError::ActorDefeated);\n        }\n        actor.position = position;\n        Ok(())\n    }\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\nconst PLAYER: ActorId = ActorId(1);\nconst PLAYER_CTL: ControllerId = ControllerId(10);\nconst TARGET_CTL: ControllerId = ControllerId(20);\nconst TARGET: ActorId = ActorId(2);\nconst ORIGIN: Position = Position { x: 0, y: 0 };\nconst NEAR: Position = Position { x: 1, y: 0 };\nconst FAR: Position = Position { x: 5, y: 0 };\n\nfn actor(\n    controller: ControllerId,\n    health: u16,\n    attack_power: u16,\n    position: Position,\n) -> ActorSetup {\n    ActorSetup {\n        controller,\n        health: health.try_into().unwrap(),\n        attack_power,\n        position,\n    }\n}\n\n#[test]\nfn duplicate_admission_preserves_the_live_actor() {\n    let mut world = World::default();\n    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));\n    assert!(!world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)));\n    assert_eq!(world.health(PLAYER), Some(100));\n    assert_eq!(world.position(PLAYER), Some(ORIGIN));\n}\n\n#[test]\nfn world_applies_hits_and_handles_missing_targets() {\n    let mut world = World::default();\n    assert!(world.admit(TARGET, actor(TARGET_CTL, 30, 10, NEAR)));\n    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));\n    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));\n    assert_eq!(world.health(TARGET), Some(10));\n    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));\n    assert_eq!(world.health(TARGET), Some(0));\n    assert_eq!(\n        world.player_attack(PLAYER_CTL, ActorId(99)),\n        Err(ActionError::UnknownActor)\n    );\n}\n\n#[test]\nfn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {\n    let mut world = World::default();\n    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));\n    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));\n    assert!(!world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)));\n    assert_eq!(\n        world.player_attack(ControllerId(99), PLAYER),\n        Err(ActionError::UnknownController)\n    );\n    assert_eq!(world.health(PLAYER), Some(100));\n    assert_eq!(world.player_attack(TARGET_CTL, PLAYER), Ok(()));\n    assert_eq!(world.health(PLAYER), Some(87));\n}\n\n#[test]\nfn only_the_assigned_living_actor_can_move() {\n    let mut world = World::default();\n    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));\n    assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR)));\n    assert_eq!(\n        world.move_actor(ControllerId(99), FAR),\n        Err(ActionError::UnknownController)\n    );\n    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));\n    assert_eq!(\n        world.move_actor(TARGET_CTL, FAR),\n        Err(ActionError::ActorDefeated)\n    );\n    assert_eq!(world.position(TARGET), Some(NEAR));\n    assert_eq!(world.move_actor(PLAYER_CTL, FAR), Ok(()));\n    assert_eq!(world.position(PLAYER), Some(FAR));\n}\n\n#[test]\nfn observation_is_owned_and_reports_current_facts_at_capture_time() {\n    let mut world = World::default();\n    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));\n    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));\n    let mut snapshot = world.observe(PLAYER_CTL, TARGET).unwrap();\n    assert_eq!(\n        snapshot.own,\n        ObservedActor {\n            id: PLAYER,\n            position: ORIGIN,\n            health: 100\n        }\n    );\n    assert_eq!(\n        snapshot.target,\n        ObservedActor {\n            id: TARGET,\n            position: NEAR,\n            health: 80\n        }\n    );\n    assert_eq!(world.move_actor(TARGET_CTL, FAR), Ok(()));\n    snapshot.target.health = 1;\n    assert_eq!(snapshot.target.position, NEAR);\n    assert_eq!(snapshot.target.health, 1);\n    assert_eq!(world.health(TARGET), Some(80));\n    assert_eq!(\n        world.observe(PLAYER_CTL, TARGET).unwrap().target.position,\n        FAR\n    );\n    assert_eq!(\n        world.observe(ControllerId(99), TARGET),\n        Err(ActionError::UnknownController)\n    );\n    assert_eq!(\n        world.observe(PLAYER_CTL, ActorId(99)),\n        Err(ActionError::UnknownActor)\n    );\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "The observation is a separate value, not a borrowed view of the registry."
+      },
+      {
+        "level": 2,
+        "body": "A private helper that looks up one ActorId and copies the three fields keeps both participants consistent."
+      },
+      {
+        "level": 3,
+        "body": "Reveal the authored implementation for this snapshot.",
+        "solutionCode": "use crate::{ActionError, ActorId, ControllerId, Position, World};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct ObservedActor {\n    pub id: ActorId,\n    pub position: Position,\n    pub health: u16,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Observation {\n    pub own: ObservedActor,\n    pub target: ObservedActor,\n}\n\nimpl World {\n    pub fn observe(\n        &self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<Observation, ActionError> {\n        let source = self.actor_for(controller)?;\n        Ok(Observation {\n            own: self.observed(source)?,\n            target: self.observed(target)?,\n        })\n    }\n\n    fn observed(&self, id: ActorId) -> Result<ObservedActor, ActionError> {\n        let health = self.health(id).ok_or(ActionError::UnknownActor)?;\n        let position = self.position(id).ok_or(ActionError::UnknownActor)?;\n        Ok(ObservedActor {\n            id,\n            position,\n            health,\n        })\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "These facts are small and Copy, so an owned snapshot is cheap and lets the caller evaluate policy after the world borrow ends. Changing a local snapshot cannot change authoritative state.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        },
+        {
+          "mode": "backend-compile-fail",
+          "timeoutMs": 10000,
+          "dependencySet": "std",
+          "cases": [
+            {
+              "name": "observation-cannot-relocate",
+              "expectedDiagnostics": [
+                "no method named `relocate`"
+              ],
+              "path": "compile_fail/observation_cannot_relocate.rs",
+              "content": "use rust_daily_lesson::{Observation, Position};\nfn try_move(observation: &mut Observation) {\n    observation.own.relocate(Position { x: 0, y: 0 });\n}\nfn main() {}\n"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

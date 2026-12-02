@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 2,
+  "id": "deterministic-processing-order-127",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 127,
+  "day": 18,
+  "arcLength": 31,
+  "title": "Deterministic processing order",
+  "conceptId": "deterministic-actor-order",
+  "difficulty": "medium",
+  "estimatedMinutes": 7,
+  "scenario": "Autonomous controllers can select the same target. If execution follows the assignment map’s iteration order, a different controller can land the final hit and consume a different roll. That makes equivalent worlds diverge for reasons unrelated to gameplay.",
+  "instructions": "Edit src/world/autonomous.rs. Change World::run_autonomous to execute in ascending ControllerId order. Keep fresh observation and submit within the loop: if an earlier controller defeats a target, a later policy must see that before proposing an action. Skip candidates without an observation or intent; keep attempted action reports in execution order.",
+  "files": [
+    {
+      "path": "src/world/autonomous.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/world/autonomous.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/combat.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/combat.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/world/combat_regression.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/combat_regression.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "src/world/loot.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/loot.rs"
+    },
+    {
+      "path": "src/world/time.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/time.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Order the work before observing and committing. Sorting the finished reports would only hide divergent mechanics."
+    },
+    {
+      "level": 2,
+      "body": "Copy the existing (controller, target) entries out of the map, then sort_unstable_by_key on ControllerId. Controller IDs are unique."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use super::{ActionError, ActionOutcome, World};\nuse crate::{ActorId, ControllerId, decide_attack};\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct ActionReport {\n    pub controller: ControllerId,\n    pub outcome: Result<ActionOutcome, ActionError>,\n}\n\nimpl World {\n    pub fn set_autonomous_target(\n        &mut self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<(), ActionError> {\n        self.actor_for(controller)?;\n        self.autonomous.insert(controller, target);\n        Ok(())\n    }\n\n    pub fn run_autonomous(&mut self) -> Vec<ActionReport> {\n        let mut candidates: Vec<_> = self\n            .autonomous\n            .iter()\n            .map(|(&controller, &target)| (controller, target))\n            .collect();\n        candidates.sort_unstable_by_key(|&(controller, _)| controller);\n        let mut reports = Vec::new();\n        for (controller, target) in candidates {\n            let Ok(observation) = self.observe(controller, target) else {\n                continue;\n            };\n            if let Some(intent) = decide_attack(&observation) {\n                reports.push(ActionReport {\n                    controller,\n                    outcome: self.submit(controller, intent),\n                });\n            }\n        }\n        reports\n    }\n}\n"
+    }
+  ],
+  "completionExplanation": "The explicit order is a gameplay rule, not a promise about HashMap. Sorting a small batch preserves the simple lookup representation. Taking observations one at a time means each controller sees preceding commits.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std",
+    "testFiles": [
+      {
+        "path": "tests/world.rs",
+        "sourcePath": "tests/world.rs"
+      },
+      {
+        "path": "tests/combat.rs",
+        "sourcePath": "tests/combat.rs"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

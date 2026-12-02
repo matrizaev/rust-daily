@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "id": "controller-authority-111",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 111,
+  "day": 2,
+  "arcLength": 31,
+  "title": "Commands without self-appointed authority",
+  "conceptId": "controller-assignment-authority",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "The world can admit actors and report health. To accept its first attack command, it needs to know which actor the requesting controller controls. The host can establish that assignment when it admits an actor; an attack request should contain only the target, not a source chosen by the caller.",
+  "instructions": "Edit src/world.rs. Change admit to accept the supplied ActorSetup in place of initial_health. Store attack_power on the actor and a private ControllerId-to-ActorId assignment on World. Reject either a duplicate actor ID or a duplicate controller ID without changing either table. Add a non-public actor_for helper that looks up the assignment or returns UnknownController. Implement World::player_attack(controller: ControllerId, target: ActorId) -> Result<(), ActionError>: resolve the source through actor_for first, return UnknownActor for a missing target, and subtract the assigned actor’s attack power from target health, clamped at zero.",
+  "files": [
+    {
+      "path": "src/world.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Admission establishes authority; the attack uses it. A controller ID is not a second spelling of an actor ID."
+    },
+    {
+      "level": 2,
+      "body": "Record the assignment only after both IDs pass admission checks. Copy the assigned actor’s attack power before borrowing the target mutably; saturating_sub keeps damage from crossing zero."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use std::collections::{HashMap, hash_map::Entry};\n\nuse crate::{ActorSetup, ControllerId};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct ActorId(pub u32);\n\nstruct Actor {\n    health: u16,\n    attack_power: u16,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ActionError {\n    UnknownActor,\n    UnknownController,\n}\n\n#[derive(Default)]\npub struct World {\n    actors: HashMap<ActorId, Actor>,\n    controllers: HashMap<ControllerId, ActorId>,\n}\n\nimpl World {\n    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> bool {\n        if self.controllers.contains_key(&setup.controller) {\n            return false;\n        }\n        let Entry::Vacant(slot) = self.actors.entry(id) else {\n            return false;\n        };\n        slot.insert(Actor {\n            health: setup.health.get(),\n            attack_power: setup.attack_power,\n        });\n        self.controllers.insert(setup.controller, id);\n        true\n    }\n\n    pub fn health(&self, id: ActorId) -> Option<u16> {\n        self.actors.get(&id).map(|actor| actor.health)\n    }\n\n    pub fn player_attack(\n        &mut self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<(), ActionError> {\n        let source = self.actor_for(controller)?;\n        let damage = self\n            .actors\n            .get(&source)\n            .ok_or(ActionError::UnknownActor)?\n            .attack_power;\n        let target = self\n            .actors\n            .get_mut(&target)\n            .ok_or(ActionError::UnknownActor)?;\n        target.health = target.health.saturating_sub(damage);\n        Ok(())\n    }\n\n    pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {\n        self.controllers\n            .get(&controller)\n            .copied()\n            .ok_or(ActionError::UnknownController)\n    }\n}\n"
+    }
+  ],
+  "completionExplanation": "ActorId names a participant. The controller’s assignment establishes which actor supplies the attack power. Putting that lookup in the world keeps the request from choosing its own source, while the world still owns the health transition.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/public.rs",
+            "sourcePath": "tests/public.rs"
+          }
+        ]
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "actor-is-not-controller",
+            "expectedDiagnostics": [
+              "mismatched types"
+            ],
+            "sourcePath": "compile_fail/actor_is_not_controller.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

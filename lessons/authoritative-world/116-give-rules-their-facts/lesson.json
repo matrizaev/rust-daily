@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 2,
+  "id": "give-rules-their-facts-116",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 116,
+  "day": 7,
+  "arcLength": 31,
+  "title": "Give rules only the facts they need",
+  "conceptId": "rule-fact-boundaries",
+  "difficulty": "medium",
+  "estimatedMinutes": 7,
+  "scenario": "The combat command now rejects self attacks, defeated participants, and targets outside one grid step. The range and liveness rule takes the entire World just to look up four facts. That makes an eligibility change depend on actor storage and repeats the lookups needed to apply damage.",
+  "instructions": "Edit src/world/attack.rs. Change check_attack to accept the supplied AttackFacts by value, not World or actor IDs. Assemble the facts from the existing attacker and defender lookups inside World::attack. Preserve the error precedence: self-target, missing actor, defeated source, defeated target, out of range. Do not change health until the check succeeds.",
+  "files": [
+    {
+      "path": "src/world/attack.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Lookup belongs to the orchestration layer. The rule needs only each participant’s liveness and position."
+    },
+    {
+      "level": 2,
+      "body": "Copy the attacker facts and attack power before calling get_mut for the defender. Then pass an AttackFacts value to check_attack."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use super::{ActionError, World};\nuse crate::{ActorId, Position};\n\nstruct AttackFacts {\n    source_alive: bool,\n    target_alive: bool,\n    source_position: Position,\n    target_position: Position,\n}\n\nimpl World {\n    pub(super) fn attack(&mut self, source: ActorId, target: ActorId) -> Result<(), ActionError> {\n        if source == target {\n            return Err(ActionError::SelfTarget);\n        }\n        let attacker = self.actors.get(&source).ok_or(ActionError::UnknownActor)?;\n        let source_alive = attacker.health != 0;\n        let source_position = attacker.position;\n        let power = attacker.attack_power;\n        let defender = self\n            .actors\n            .get_mut(&target)\n            .ok_or(ActionError::UnknownActor)?;\n        check_attack(AttackFacts {\n            source_alive,\n            target_alive: defender.health != 0,\n            source_position,\n            target_position: defender.position,\n        })?;\n        defender.health = defender\n            .health\n            .saturating_sub(power.saturating_sub(defender.armor));\n        Ok(())\n    }\n}\n\nfn check_attack(facts: AttackFacts) -> Result<(), ActionError> {\n    if !facts.source_alive {\n        return Err(ActionError::ActorDefeated);\n    }\n    if !facts.target_alive {\n        return Err(ActionError::TargetDefeated);\n    }\n    if facts.source_position.distance(facts.target_position) > 1 {\n        return Err(ActionError::OutOfRange);\n    }\n    Ok(())\n}\n"
+    }
+  ],
+  "completionExplanation": "Combat eligibility can now be reasoned about without a registry or live actor. World resolves identity and retains authority over when an eligible attack is applied.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "function_signature",
+            "functionName": "check_attack",
+            "requiredSignatureIncludes": [
+              "AttackFacts"
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "AttackFacts"
+            ],
+            "forbiddenSnippets": [
+              "&World",
+              "&mut World"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/world.rs",
+            "sourcePath": "tests/world.rs"
+          },
+          {
+            "path": "tests/combat.rs",
+            "sourcePath": "tests/combat.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

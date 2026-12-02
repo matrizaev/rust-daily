@@ -1,0 +1,171 @@
+use rust_daily_lesson::*;
+use std::time::Duration;
+
+const PLAYER: ActorId = ActorId(1);
+const PLAYER_CTL: ControllerId = ControllerId(10);
+const TARGET_CTL: ControllerId = ControllerId(20);
+const TARGET: ActorId = ActorId(2);
+const ORIGIN: Position = Position { x: 0, y: 0 };
+const NEAR: Position = Position { x: 1, y: 0 };
+const FAR: Position = Position { x: 5, y: 0 };
+
+fn actor(
+    controller: ControllerId,
+    health: u16,
+    attack_power: u16,
+    position: Position,
+) -> ActorSetup {
+    ActorSetup {
+        controller,
+        health: health.try_into().unwrap(),
+        attack_power,
+        position,
+        armor: 0,
+        exposed: false,
+        drop: None,
+    }
+}
+fn attack(
+    world: &mut World,
+    controller: ControllerId,
+    target: ActorId,
+) -> Result<ActionOutcome, ActionError> {
+    world.submit(controller, Intent::Attack { target })
+}
+
+fn relocate(
+    world: &mut World,
+    controller: ControllerId,
+    destination: Position,
+) -> Result<ActionOutcome, ActionError> {
+    world.submit(controller, Intent::Move { destination })
+}
+
+#[test]
+fn duplicate_admission_preserves_the_live_actor() {
+    let mut world = World::default();
+    world.set_time(Duration::ZERO);
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    assert!(!world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)));
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(world.position(PLAYER), Some(ORIGIN));
+}
+
+#[test]
+fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
+    let mut world = World::default();
+    world.set_time(Duration::ZERO);
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+    assert!(!world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)));
+    assert_eq!(
+        attack(&mut world, ControllerId(99), PLAYER),
+        Err(ActionError::UnknownController)
+    );
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
+    assert_eq!(world.health(PLAYER), Some(87));
+}
+
+#[test]
+fn only_the_assigned_living_actor_can_move() {
+    let mut world = World::default();
+    world.set_time(Duration::ZERO);
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR)));
+    assert_eq!(
+        relocate(&mut world, ControllerId(99), FAR),
+        Err(ActionError::UnknownController)
+    );
+    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+    assert_eq!(
+        relocate(&mut world, TARGET_CTL, FAR),
+        Err(ActionError::ActorDefeated)
+    );
+    assert_eq!(world.position(TARGET), Some(NEAR));
+    assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
+    assert_eq!(world.position(PLAYER), Some(FAR));
+}
+
+#[test]
+fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
+    let mut world = World::default();
+    world.set_time(Duration::ZERO);
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+    assert_eq!(
+        decide_attack(&world.observe(PLAYER_CTL, TARGET).unwrap()),
+        Some(Intent::Attack { target: TARGET })
+    );
+    assert_eq!(world.health(TARGET), Some(80));
+    assert_eq!(
+        decide_attack(&world.observe(PLAYER_CTL, PLAYER).unwrap()),
+        None
+    );
+    assert!(relocate(&mut world, TARGET_CTL, FAR).is_ok());
+    assert_eq!(
+        decide_attack(&world.observe(PLAYER_CTL, TARGET).unwrap()),
+        None
+    );
+}
+
+#[test]
+fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
+    let mut world = World::default();
+    world.set_time(Duration::ZERO);
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
+    assert!(world.submit(TARGET_CTL, proposal).is_ok());
+    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+    assert_eq!(world.health(PLAYER), Some(87));
+    assert_eq!(world.health(TARGET), Some(60));
+}
+
+#[test]
+fn loot_is_an_independent_authorized_transfer() {
+    let mut world = World::default();
+    world.set_time(Duration::ZERO);
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    assert!(world.admit(
+        TARGET,
+        ActorSetup {
+            drop: Some(Item::Hide),
+            ..actor(TARGET_CTL, 20, 13, NEAR)
+        }
+    ));
+    assert_eq!(
+        world.collect_loot(PLAYER_CTL, TARGET),
+        Err(LootError::TargetAlive)
+    );
+    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+    assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
+    assert_eq!(
+        world.collect_loot(ControllerId(99), TARGET),
+        Err(LootError::UnknownController)
+    );
+    assert_eq!(
+        world.collect_loot(TARGET_CTL, TARGET),
+        Err(LootError::CollectorDefeated)
+    );
+    assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
+    assert_eq!(
+        world.collect_loot(PLAYER_CTL, TARGET),
+        Err(LootError::OutOfRange)
+    );
+    assert_eq!(world.health(TARGET), Some(0));
+    assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
+    assert_eq!(
+        world.collect_loot(PLAYER_CTL, TARGET),
+        Ok(LootCollected {
+            collector: PLAYER,
+            defeated: TARGET,
+            item: Item::Hide
+        })
+    );
+    assert_eq!(
+        world.collect_loot(PLAYER_CTL, TARGET),
+        Err(LootError::NoLoot)
+    );
+    assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
+}

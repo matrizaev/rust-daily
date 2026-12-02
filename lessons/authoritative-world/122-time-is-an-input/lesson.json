@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "id": "time-is-an-input-122",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 122,
+  "day": 13,
+  "arcLength": 31,
+  "title": "Time is an input",
+  "conceptId": "explicit-simulation-time",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "scenario": "The simulation driver can set an input timestamp, but if it hasn’t done so yet, combat quietly reads SystemTime. Identical opening turns then start at different values. The world should use the supplied simulation timestamp exclusively, with a defined zero before the first update.",
+  "instructions": "Edit src/world/time.rs. Change World::now to read only the timestamp passed through set_time, returning Duration::ZERO if none was supplied. Remove the SystemTime fallback and its imports. Keep the existing cooldown calculation and setter; clock monotonicity is a later change.",
+  "files": [
+    {
+      "path": "src/world/time.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/world/time.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "src/world/loot.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/loot.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "A missing simulation timestamp is an initialization case, not a reason to consult the host’s clock."
+    },
+    {
+      "level": 2,
+      "body": "Option<Duration>::unwrap_or_default yields Duration::ZERO for None."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use std::time::Duration;\n\nuse super::World;\n\npub const ATTACK_COOLDOWN: Duration = Duration::from_secs(2);\n\n#[derive(Default)]\npub(super) struct Cooldown {\n    last_attack: Option<Duration>,\n}\n\nimpl Cooldown {\n    pub(super) fn is_ready(&self, now: Duration) -> bool {\n        self.last_attack\n            .is_none_or(|last| now.saturating_sub(last) >= ATTACK_COOLDOWN)\n    }\n\n    pub(super) fn after_attack(now: Duration) -> Option<Self> {\n        now.checked_add(ATTACK_COOLDOWN)?;\n        Some(Self {\n            last_attack: Some(now),\n        })\n    }\n}\n\nimpl World {\n    pub fn set_time(&mut self, now: Duration) {\n        self.time = Some(now);\n    }\n\n    pub fn now(&self) -> Duration {\n        self.time.unwrap_or_default()\n    }\n}\n"
+    }
+  ],
+  "completionExplanation": "The driver controls time; combat reads the same value for this world regardless of when the program runs. An explicit value is enough here, so no Clock trait or clock fake is needed.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std",
+    "testFiles": [
+      {
+        "path": "tests/world.rs",
+        "sourcePath": "tests/world.rs"
+      },
+      {
+        "path": "tests/combat.rs",
+        "sourcePath": "tests/combat.rs"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

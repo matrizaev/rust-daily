@@ -12,7 +12,7 @@ const VALIDATION_MODES = new Set([
     "self-check",
 ]);
 
-export type PlaygroundLessonResult =
+type PlaygroundLessonResult =
     | { ok: true; lesson: Lesson; canonicalJson: string }
     | { ok: false; message: string };
 

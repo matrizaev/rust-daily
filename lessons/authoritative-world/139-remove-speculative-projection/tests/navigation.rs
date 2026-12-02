@@ -1,0 +1,208 @@
+use rust_daily_lesson::*;
+
+const ACTOR: ActorId = ActorId(1);
+const CONTROLLER: ControllerId = ControllerId(1);
+const ORIGIN: Position = Position { x: 0, y: 0 };
+const DESTINATION: Position = Position { x: 4, y: 0 };
+const ALTERNATIVE: Position = Position { x: 0, y: 4 };
+
+fn setup() -> ActorSetup {
+    ActorSetup {
+        controller: CONTROLLER,
+        position: ORIGIN,
+        health: 100.try_into().unwrap(),
+        attack_power: 20,
+        armor: 0,
+        exposed: false,
+        drop: None,
+    }
+}
+
+fn scenario() -> World {
+    let mut world = World::default();
+    assert!(world.admit(ACTOR, setup()));
+    world
+}
+
+fn move_to(world: &mut World, destination: Position) -> Result<ActionOutcome, ActionError> {
+    world.submit(CONTROLLER, Intent::Move { destination })
+}
+
+fn applied(destination: Position) -> RouteApplied {
+    RouteApplied {
+        actor: ACTOR,
+        destination,
+    }
+}
+
+fn route_to(world: &mut World, destination: Position) -> RouteResult {
+    world
+        .request_route(CONTROLLER, destination)
+        .unwrap()
+        .finish(vec![destination])
+}
+
+#[test]
+fn the_request_owns_the_facts_even_after_the_world_is_changed_and_dropped() {
+    let mut world = scenario();
+    let request = world.request_route(CONTROLLER, DESTINATION).unwrap();
+    move_to(&mut world, ALTERNATIVE).unwrap();
+    drop(world);
+    assert_eq!(request.actor(), ACTOR);
+    assert_eq!(request.origin(), ORIGIN);
+    assert_eq!(request.destination(), DESTINATION);
+    let _computed = request.finish(vec![DESTINATION]);
+}
+
+#[test]
+fn only_world_can_apply_a_well_formed_current_route() {
+    let mut world = scenario();
+    assert_eq!(
+        world.request_route(ControllerId(99), DESTINATION),
+        Err(RouteError::UnknownController)
+    );
+    assert_eq!(
+        world.request_route(CONTROLLER, ORIGIN),
+        Err(RouteError::AlreadyThere)
+    );
+    let invalid = world
+        .request_route(CONTROLLER, DESTINATION)
+        .unwrap()
+        .finish(vec![ALTERNATIVE, DESTINATION]);
+    assert_eq!(world.apply_route(invalid), Err(RouteError::InvalidPath));
+    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    let valid = route_to(&mut world, DESTINATION);
+    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    assert_eq!(world.apply_route(valid), Ok(applied(DESTINATION)));
+    assert_eq!(world.position(ACTOR), Some(DESTINATION));
+}
+
+#[derive(Default)]
+struct RecordingNavigator {
+    request: Option<RouteRequest>,
+}
+
+impl NavigationWorker for RecordingNavigator {
+    fn submit(&mut self, request: RouteRequest) -> Result<(), RouteRequest> {
+        self.request = Some(request);
+        Ok(())
+    }
+}
+
+#[test]
+fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
+    let mut world = scenario();
+    let mut worker = RecordingNavigator::default();
+    assert_eq!(
+        queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
+        Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
+    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+}
+
+#[test]
+fn composition_selects_a_worker_at_runtime_without_boxing_the_workers() {
+    let mut world = scenario();
+    let mut inline = InlineNavigator::default();
+    let mut deferred = DeferredNavigator::default();
+    let diagonal = Position { x: 3, y: 4 };
+    let worker = select_worker(WorkerMode::Inline, &mut inline, &mut deferred);
+    queue_route(&mut world, worker, CONTROLLER, diagonal).unwrap();
+    assert!(deferred.take_request().is_none());
+    let local_route = inline.take_result().unwrap();
+    assert_eq!(world.apply_route(local_route), Ok(applied(diagonal)));
+    let worker = select_worker(WorkerMode::Deferred, &mut inline, &mut deferred);
+    queue_route(&mut world, worker, CONTROLLER, DESTINATION).unwrap();
+    assert!(inline.take_result().is_none());
+    let request = deferred.take_request().unwrap();
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ACTOR), Some(diagonal));
+}
+
+#[test]
+fn deferred_results_cannot_cross_actor_admissions_even_at_the_same_position() {
+    let mut world = scenario();
+    let first = route_to(&mut world, DESTINATION);
+    let missing = route_to(&mut world, DESTINATION);
+    assert!(world.remove(ACTOR));
+    assert_eq!(world.apply_route(missing), Err(RouteError::UnknownActor));
+    assert_eq!(
+        move_to(&mut world, DESTINATION),
+        Err(ActionError::UnknownController)
+    );
+    assert!(world.admit(ACTOR, setup()));
+    assert_eq!(world.apply_route(first), Err(RouteError::StaleLifetime));
+    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    let current = route_to(&mut world, DESTINATION);
+    assert!(world.apply_route(current).is_ok());
+}
+
+#[test]
+fn moves_and_new_destinations_invalidate_old_results_but_nonlethal_damage_does_not() {
+    let mut world = scenario();
+    let outdated = route_to(&mut world, DESTINATION);
+    let moved = Intent::Move {
+        destination: ALTERNATIVE,
+    };
+    world.submit(CONTROLLER, moved).unwrap();
+    move_to(&mut world, ORIGIN).unwrap();
+    assert_eq!(world.apply_route(outdated), Err(RouteError::StaleRevision));
+    let old = route_to(&mut world, DESTINATION);
+    let new = route_to(&mut world, ALTERNATIVE);
+    assert_eq!(world.apply_route(old), Err(RouteError::StaleRevision));
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            controller: ControllerId(2),
+            ..setup()
+        }
+    ));
+    world
+        .submit(ControllerId(2), Intent::Attack { target: ACTOR })
+        .unwrap();
+    move_to(&mut world, ORIGIN).unwrap();
+    assert_eq!(world.health(ACTOR), Some(80));
+    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    assert_eq!(world.apply_route(new), Ok(applied(ALTERNATIVE)));
+}
+
+#[test]
+fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
+    let mut world = scenario();
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            controller: ControllerId(2),
+            attack_power: 100,
+            ..setup()
+        }
+    ));
+    let result = route_to(&mut world, DESTINATION);
+    world
+        .submit(ControllerId(2), Intent::Attack { target: ACTOR })
+        .unwrap();
+    assert_eq!(world.apply_route(result), Err(RouteError::ActorDefeated));
+    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+}
+
+#[test]
+fn a_full_queue_gives_back_an_unchanged_request_for_retry() {
+    let mut world = scenario();
+    let mut worker = DeferredNavigator::default();
+    queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
+    let Err(DispatchError::Busy(request)) =
+        queue_route(&mut world, &mut worker, CONTROLLER, ALTERNATIVE)
+    else {
+        panic!("a full mailbox must return the request");
+    };
+    assert_eq!(request.origin(), ORIGIN);
+    assert_eq!(request.destination(), ALTERNATIVE);
+    let older = worker.take_request().unwrap().finish(vec![DESTINATION]);
+    worker.submit(request).unwrap();
+    let current = worker.take_request().unwrap().finish(vec![ALTERNATIVE]);
+    assert_eq!(world.apply_route(older), Err(RouteError::StaleRevision));
+    assert_eq!(world.apply_route(current), Ok(applied(ALTERNATIVE)));
+}

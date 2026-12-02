@@ -17,7 +17,7 @@ Terra was used for implementation.
 
 ## What It Teaches
 
-The current curriculum contains 90 lessons across 15 progressive arcs. It
+The current curriculum contains 140 lessons across 19 progressive arcs. It
 covers ownership and borrowing, domain modeling, iterators, error design,
 conversions, API boundaries, testing, async Rust, structured logging, and
 selected ecosystem crates such as Tokio, Serde, thiserror, tracing, and Actix.
@@ -156,6 +156,7 @@ inventory and `scripts/smoke-runner-all --help` for aggregate options. Set
 - [System architecture](ARCHITECTURE.md)
 - [Production deployment](docs/DEPLOYMENT.md)
 - [Lessons 91-500 roadmap](docs/FUTURE_ADVANCED_CONCEPTS_IMPLEMENTATION_PLAN.md)
+- [The Authoritative World: December 2026 arc](docs/rust-daily-authoritative-world-arc-spec.md)
 
 ## Deployment
 

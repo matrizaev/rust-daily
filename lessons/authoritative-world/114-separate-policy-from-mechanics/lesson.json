@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 2,
+  "id": "separate-policy-from-mechanics-114",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 114,
+  "day": 5,
+  "arcLength": 31,
+  "title": "Separate policy from mechanics",
+  "conceptId": "intent-pure-policy",
+  "difficulty": "medium",
+  "estimatedMinutes": 7,
+  "scenario": "A creature controller is the first autonomous input source. It can already receive a read-only observation, but it still needs a policy that decides whether to propose an attack. Its decision must not apply damage or claim that the attack is legal.",
+  "instructions": "Edit src/policy.rs. Implement decide_attack(&Observation) -> Option<Intent>. Propose Intent::Attack for a distinct living target within Manhattan distance one, only if the observing actor is also alive. Return None otherwise. Decide only from the observation, without gaining access to World or executing the intent.",
+  "files": [
+    {
+      "path": "src/policy.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Policy decides what to ask for. The world decides what is legal at execution time."
+    },
+    {
+      "level": 2,
+      "body": "Use Observation.own and .target for liveness and identity; Position::distance supplies Manhattan distance. Construct the intent with the target’s ID."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use crate::{ActorId, Observation};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Intent {\n    Attack { target: ActorId },\n}\n\npub fn decide_attack(observation: &Observation) -> Option<Intent> {\n    let own = observation.own;\n    let target = observation.target;\n    (own.health != 0\n        && target.health != 0\n        && own.id != target.id\n        && own.position.distance(target.position) <= 1)\n        .then_some(Intent::Attack { target: target.id })\n}\n"
+    }
+  ],
+  "completionExplanation": "The policy can run and be tested without executing mechanics. Its result is only a proposal based on an observation. The next lesson supplies a shared execution boundary for the creature and the player.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std",
+    "testFiles": [
+      {
+        "path": "tests/public.rs",
+        "sourcePath": "tests/public.rs"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

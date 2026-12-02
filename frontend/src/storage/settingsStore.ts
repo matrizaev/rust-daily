@@ -2,7 +2,7 @@
 export type ThemePreference = "dark" | "light" | "system";
 
 /** Concrete theme applied after resolving system preference. */
-export type EffectiveTheme = "dark" | "light";
+type EffectiveTheme = "dark" | "light";
 
 /** Versioned settings persisted in browser storage. */
 export type UserSettings = {

@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 2,
+  "id": "compose-simulation-turn-140",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 140,
+  "day": 31,
+  "arcLength": 31,
+  "title": "Compose the simulation turn",
+  "conceptId": "simulation-turn-composition",
+  "difficulty": "advanced",
+  "estimatedMinutes": 9,
+  "scenario": "The host now needs one turn boundary for elapsed time, finished routes, player inputs, and autonomous decisions. Processing these in a different order changes what an actor can reach or decide. The turn should coordinate existing operations rather than repeat combat, loot, or navigation validation.",
+  "instructions": "Edit src/turn.rs. Implement run_turn. First advance the clock, returning ClockOverflow before any other work if it fails. Apply route results in supplied order, execute explicit TurnInput values in supplied order with their execute helper, then call run_autonomous once so policies see the latest state. Return the three ordered report groups. Keep individual route/input failures in their reports and continue processing; do not publish or apply gameplay directly.",
+  "files": [
+    {
+      "path": "src/turn.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/turn.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/combat.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/combat.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/publication.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/publication.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/world/combat_regression.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/combat_regression.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "src/world/loot.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/loot.rs"
+    },
+    {
+      "path": "src/world/navigation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/navigation.rs"
+    },
+    {
+      "path": "src/world/time.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/time.rs"
+    },
+    {
+      "path": "tests/gameplay.rs",
+      "role": "test",
+      "sourcePath": "tests/gameplay.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    },
+    {
+      "path": "tests/turn.rs",
+      "role": "test",
+      "sourcePath": "tests/turn.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Only failure to advance the clock prevents a turn. A rejected route or action is a result of one operation, not a reason to discard others."
+    },
+    {
+      "level": 2,
+      "body": "Use ? on advance, then collect route and input results into separate vectors. Call run_autonomous last and assemble the report."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use std::time::Duration;\n\nuse crate::{\n    ActionReport, ActorId, ClockOverflow, ControllerId, Intent, LootCollected, LootError,\n    RouteApplied, RouteError, RouteResult, World,\n};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum TurnInput {\n    Intent {\n        controller: ControllerId,\n        intent: Intent,\n    },\n    Loot {\n        controller: ControllerId,\n        defeated: ActorId,\n    },\n}\n\n#[derive(Debug, PartialEq, Eq)]\npub enum InputReport {\n    Action(ActionReport),\n    Loot {\n        controller: ControllerId,\n        outcome: Result<LootCollected, LootError>,\n    },\n}\n\n#[derive(Debug, PartialEq, Eq)]\npub struct TurnReport {\n    pub routes: Vec<Result<RouteApplied, RouteError>>,\n    pub inputs: Vec<InputReport>,\n    pub autonomous: Vec<ActionReport>,\n}\n\nimpl TurnInput {\n    fn execute(self, world: &mut World) -> InputReport {\n        match self {\n            Self::Intent { controller, intent } => InputReport::Action(ActionReport {\n                controller,\n                outcome: world.submit(controller, intent),\n            }),\n            Self::Loot {\n                controller,\n                defeated,\n            } => InputReport::Loot {\n                controller,\n                outcome: world.collect_loot(controller, defeated),\n            },\n        }\n    }\n}\n\npub fn run_turn(\n    world: &mut World,\n    elapsed: Duration,\n    routes: impl IntoIterator<Item = RouteResult>,\n    inputs: impl IntoIterator<Item = TurnInput>,\n) -> Result<TurnReport, ClockOverflow> {\n    world.advance(elapsed)?;\n    let routes = routes\n        .into_iter()\n        .map(|result| world.apply_route(result))\n        .collect();\n    let inputs = inputs\n        .into_iter()\n        .map(|input| input.execute(world))\n        .collect();\n    let autonomous = world.run_autonomous();\n    Ok(TurnReport {\n        routes,\n        inputs,\n        autonomous,\n    })\n}\n"
+    }
+  ],
+  "completionExplanation": "The function’s sequence is the turn contract. World still owns every authoritative check and state change, and publication remains a caller concern. Reusing existing operations keeps the integration short and prevents different mechanics for standalone and batched calls.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std",
+    "testFiles": [
+      {
+        "path": "tests/gameplay.rs",
+        "sourcePath": "tests/gameplay.rs"
+      },
+      {
+        "path": "tests/navigation.rs",
+        "sourcePath": "tests/navigation.rs"
+      },
+      {
+        "path": "tests/turn.rs",
+        "sourcePath": "tests/turn.rs"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}
