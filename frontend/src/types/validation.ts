@@ -49,7 +49,7 @@ export type StructuralCheck =
 export type DependencySet = "std" | "advanced" | "advanced-db";
 
 /** Authored negative compile case checked by the backend runner. */
-export type CompileFailCase = {
+type CompileFailCase = {
   name: string;
   path: string;
   content: string;

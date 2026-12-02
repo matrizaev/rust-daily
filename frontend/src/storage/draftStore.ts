@@ -7,12 +7,12 @@ export type DraftRecord = {
 };
 
 /** Result of writing draft state to browser storage. */
-export type DraftWriteResult =
+type DraftWriteResult =
   | { ok: true; record: DraftRecord | null }
   | { ok: false; reason: "unavailable" | "quota" };
 
 /** Result of reading draft state from browser storage. */
-export type DraftReadResult =
+type DraftReadResult =
   | { ok: true; record: DraftRecord | null }
   | { ok: false; reason: "unavailable" | "invalid" };
 

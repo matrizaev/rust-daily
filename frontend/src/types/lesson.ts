@@ -1,13 +1,13 @@
 import type { LessonValidation } from "./validation";
 
 /** Difficulty labels used for lesson metadata and filtering. */
-export type Difficulty = "easy" | "medium" | "advanced";
+type Difficulty = "easy" | "medium" | "advanced";
 
 /** Role a lesson file plays in the learner workspace. */
-export type LessonFileRole = "editable" | "readonly" | "test";
+type LessonFileRole = "editable" | "readonly" | "test";
 
 /** Source, fixture, or test file included in a lesson snapshot. */
-export type LessonFile = {
+type LessonFile = {
   path: string;
   role: LessonFileRole;
   content: string;
