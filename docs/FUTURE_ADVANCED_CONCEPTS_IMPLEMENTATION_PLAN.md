@@ -106,10 +106,15 @@ new lessons.
 | 391-450 | Performance and unsafe boundaries | Optimize from evidence and encapsulate systems-level invariants |
 | 451-500 | Integration capstones | Refactor and complete larger systems while preserving behavior and boundaries |
 
-The focused `intent-to-durable-outcome` arc is scheduled at lessons 103–109,
+The focused `intent-to-durable-outcome` arc occupies lessons 103–109,
 immediately after `validate-prepare-commit`. It introduces SQLite transaction
 boundaries early; the later persistence and service-integration range remains
 reserved for broader ecosystem composition.
+
+[The Authoritative World](rust-daily-authoritative-world-arc-spec.md) occupies
+lessons 110–140. The 31-day December 2026 schedule is a deliberate exception to
+the usual arc length. It covers authoritative ownership, deterministic
+mechanics and deferred workers without requiring async infrastructure.
 
 ## Phase 1: Advanced Ownership and API Design
 

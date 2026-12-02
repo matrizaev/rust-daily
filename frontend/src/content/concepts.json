@@ -1463,8 +1463,8 @@
   },
   {
     "id": "register-repository-port",
-    "name": "Define an application repository port",
-    "description": "Application code depends on domain types and port traits, not concrete database clients.",
+    "name": "Application-owned capability ports",
+    "description": "Make application code depend on a narrow trait for the external capability it uses, not on a database client or worker implementation.",
     "prerequisites": [
       "register-domain-command"
     ],
@@ -1472,7 +1472,8 @@
       "medium"
     ],
     "lessonIds": [
-      "register-repository-port-002"
+      "register-repository-port-002",
+      "narrow-navigation-port-129"
     ],
     "tags": [
       "architecture",
@@ -2043,16 +2044,18 @@
   },
   {
     "id": "intent-pure-policy",
-    "name": "Decide from immutable inventory facts",
-    "description": "Keep business decisions deterministic by evaluating a validated command against an immutable observation and returning an intent or rejection.",
+    "name": "Pure decisions from immutable facts",
+    "description": "Evaluate immutable input facts to produce an intent, rejection, or no decision without performing the operation.",
     "prerequisites": [
       "consuming-infallible-commit"
     ],
     "difficulty": [
-      "advanced"
+      "advanced",
+      "medium"
     ],
     "lessonIds": [
-      "decide-inventory-facts-103"
+      "decide-inventory-facts-103",
+      "separate-policy-from-mechanics-114"
     ],
     "tags": [
       "domain-policy",
@@ -2185,6 +2188,560 @@
       "error-mapping",
       "publication",
       "transactions"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "world-state-ownership",
+    "name": "Authoritative state ownership",
+    "description": "Put a gameplay transition on the owner of the state it changes.",
+    "prerequisites": [],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "one-authoritative-owner-110"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "controller-assignment-authority",
+    "name": "Controller assignment authority",
+    "description": "Derive the source of a gameplay request from an authoritative assignment, not the submitted actor ID.",
+    "prerequisites": [
+      "world-state-ownership"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "controller-authority-111"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "world-mutation-capabilities",
+    "name": "Narrow mutation capabilities",
+    "description": "Replace writable state access with operations that check the invariants of a specific transition.",
+    "prerequisites": [
+      "controller-assignment-authority"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "expose-capabilities-112"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "controller-observation",
+    "name": "Read-only controller snapshots",
+    "description": "Give a controller a focused snapshot without granting access to mutable simulation state.",
+    "prerequisites": [
+      "world-mutation-capabilities"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "read-only-observations-113"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "shared-intent-execution",
+    "name": "Shared authoritative execution",
+    "description": "Route player and autonomous requests through the same mechanics rather than through controller-specific handlers.",
+    "prerequisites": [
+      "intent-pure-policy",
+      "controller-assignment-authority"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "unify-actor-execution-115"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "rule-fact-boundaries",
+    "name": "Narrow rule fact inputs",
+    "description": "Give rules the facts they use rather than making them query the state owner.",
+    "prerequisites": [
+      "prepare-before-mutation"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "give-rules-their-facts-116"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "pure-damage-calculation",
+    "name": "Pure damage and state application",
+    "description": "Calculate a combat amount from values before applying it to authoritative health.",
+    "prerequisites": [
+      "prepare-before-mutation"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "calculate-then-apply-damage-117"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "semantic-no-change",
+    "name": "Successful no-op outcomes",
+    "description": "Represent unchanged success separately from both rejection and an applied state change.",
+    "prerequisites": [
+      "error-enum-design"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "distinguish-rejection-from-no-change-118"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "ordered-damage-modifiers",
+    "name": "Ordered damage modifiers",
+    "description": "Compose noncommuting modifiers in a domain-defined order and test order-sensitive cases.",
+    "prerequisites": [
+      "pure-damage-calculation"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "compose-damage-modifiers-119"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "independent-gameplay-operations",
+    "name": "Independent gameplay commits",
+    "description": "Give independently requested actions separate admission, outcomes, and mutation boundaries.",
+    "prerequisites": [
+      "consuming-infallible-commit"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "independent-loot-operations-120"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "world-semantic-consequences",
+    "name": "Semantic consequence values",
+    "description": "Return facts about a committed operation instead of calling a notification hook inside gameplay.",
+    "prerequisites": [
+      "semantic-no-change"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "express-consequences-as-values-121"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "explicit-simulation-time",
+    "name": "Explicit simulation time",
+    "description": "Drive time-sensitive gameplay from supplied time rather than an implicit clock read.",
+    "prerequisites": [
+      "world-state-ownership"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "time-is-an-input-122"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "cooldown-deadline",
+    "name": "Absolute cooldown deadlines",
+    "description": "Store the instant a cooldown expires instead of recomputing or decrementing a remaining duration.",
+    "prerequisites": [
+      "explicit-simulation-time"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "model-cooldown-deadlines-123"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "monotonic-simulation-clock",
+    "name": "Monotonic simulation clock",
+    "description": "Accept elapsed time rather than letting a caller replace the gameplay clock with an earlier timestamp.",
+    "prerequisites": [
+      "cooldown-deadline"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "advance-monotonic-time-124"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "injected-gameplay-randomness",
+    "name": "Explicit gameplay rolls",
+    "description": "Keep random sampling outside pure mechanics and test both ordinary and randomized outcomes with explicit samples.",
+    "prerequisites": [
+      "ordered-damage-modifiers"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "inject-combat-rolls-125"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "staged-gameplay-randomness",
+    "name": "Staged gameplay randomness",
+    "description": "Stage randomness with a gameplay plan and install it only when the operation commits.",
+    "prerequisites": [
+      "injected-gameplay-randomness",
+      "prepare-before-mutation"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "stage-random-state-126"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "deterministic-actor-order",
+    "name": "Deterministic processing order",
+    "description": "Define a stable processing order for stateful decisions rather than inheriting collection iteration order.",
+    "prerequisites": [
+      "staged-gameplay-randomness"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "deterministic-processing-order-127"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "detached-worker-request",
+    "name": "Owned worker inputs",
+    "description": "Capture only the facts a worker needs in an owned request that can outlive its source.",
+    "prerequisites": [
+      "controller-observation"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "own-navigation-requests-128"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "navigation-dispatch-choice",
+    "name": "Static and dynamic capability dispatch",
+    "description": "Keep the direct generic call while erasing concrete dispatch type at runtime composition.",
+    "prerequisites": [
+      "register-repository-port"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "compose-navigation-dispatch-130"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "actor-lifetime-generation",
+    "name": "Actor lifetime generations",
+    "description": "Fence deferred work with a lifetime stamp when a logical identifier can be readmitted.",
+    "prerequisites": [
+      "detached-worker-request"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "distinguish-actor-lifetimes-131"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "navigation-context-revision",
+    "name": "Relevant work revisions",
+    "description": "Reject outdated proposals when facts change within the same actor lifetime.",
+    "prerequisites": [
+      "actor-lifetime-generation"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "reject-stale-navigation-132"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "return-owned-worker-request",
+    "name": "Return refused owned work",
+    "description": "Keep a rejected handoff retryable by returning the same value through the error branch.",
+    "prerequisites": [
+      "navigation-context-revision"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "return-rejected-work-133"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "historical-combat-facts",
+    "name": "Capture committed state in outcomes",
+    "description": "Keep the exact facts from a commit so projections cannot accidentally reconstruct history from live state.",
+    "prerequisites": [
+      "world-semantic-consequences",
+      "intent-response-publication-boundary"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "capture-committed-facts-134"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "consumer-scoped-observation",
+    "name": "Consumer-scoped observations",
+    "description": "Separate facts a controller needs about itself from those it should see about another participant.",
+    "prerequisites": [
+      "controller-observation"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "scope-controller-observations-135"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "semantic-consequence-ownership",
+    "name": "Single producer for semantic consequences",
+    "description": "Stop duplicate notifications by mapping events from their authoritative producer, not inferring the same event twice.",
+    "prerequisites": [
+      "historical-combat-facts"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "one-owner-per-consequence-136"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "ordered-semantic-consequences",
+    "name": "Semantic consequence ordering",
+    "description": "Produce prerequisite facts before outcomes that depend on them, at their common commit boundary.",
+    "prerequisites": [
+      "semantic-consequence-ownership"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "preserve-output-order-137"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "production-api-regression",
+    "name": "Regression setup through production APIs",
+    "description": "Drive earlier state transitions through public operations so a test can detect when those operations stop establishing their guarantees.",
+    "prerequisites": [
+      "focused-tests"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "test-through-production-apis-138"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "concrete-over-speculative",
+    "name": "Concrete projection over unused extension points",
+    "description": "Remove an abstraction that has no independent behavior or substitution requirement.",
+    "prerequisites": [
+      "semantic-consequence-ownership"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "remove-speculative-projection-139"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "simulation-turn-composition",
+    "name": "Deterministic turn composition",
+    "description": "Coordinate existing authority boundaries in one ordered turn without copying their decisions or rules.",
+    "prerequisites": [
+      "deterministic-actor-order",
+      "navigation-context-revision",
+      "ordered-semantic-consequences"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "compose-simulation-turn-140"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
     ],
     "masteryThreshold": 3
   }

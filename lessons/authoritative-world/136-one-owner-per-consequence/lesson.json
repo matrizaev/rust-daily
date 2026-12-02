@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 2,
+  "id": "one-owner-per-consequence-136",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 136,
+  "day": 27,
+  "arcLength": 31,
+  "title": "One owner per consequence",
+  "conceptId": "semantic-consequence-ownership",
+  "difficulty": "medium",
+  "estimatedMinutes": 6,
+  "scenario": "Before combat emitted explicit defeat events, the client adapter inferred defeat whenever damage left zero health. Both paths now report the same death to the client. The projection should map world events, not decide whether another gameplay consequence occurred.",
+  "instructions": "Edit src/publication.rs. Update ClientProjection::render so DamageApplied produces only a Health update, even when remaining health is zero. Defeated produces the one Defeated update. Keep event order and do not deduplicate through a set, scan, or remembered delivery state.",
+  "files": [
+    {
+      "path": "src/publication.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/publication.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/combat.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/combat.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/world/combat_regression.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/combat_regression.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "src/world/loot.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/loot.rs"
+    },
+    {
+      "path": "src/world/navigation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/navigation.rs"
+    },
+    {
+      "path": "src/world/time.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/time.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The attack is the authority on defeat. A health update is not a second source of that lifecycle event."
+    },
+    {
+      "level": 2,
+      "body": "Remove the zero-health branch from DamageApplied, leaving the explicit match arm for Defeated."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use crate::{ActorId, CombatEvent};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ClientUpdate {\n    Health { actor: ActorId, remaining: u16 },\n    Defeated { actor: ActorId },\n}\n\npub trait CombatProjection {\n    fn render(&self, event: &CombatEvent, output: &mut Vec<ClientUpdate>);\n}\n\npub struct ClientProjection;\n\nimpl CombatProjection for ClientProjection {\n    fn render(&self, event: &CombatEvent, output: &mut Vec<ClientUpdate>) {\n        match *event {\n            CombatEvent::Defeated { actor } => output.push(ClientUpdate::Defeated { actor }),\n            CombatEvent::DamageApplied {\n                target,\n                remaining_health,\n                ..\n            } => {\n                output.push(ClientUpdate::Health {\n                    actor: target,\n                    remaining: remaining_health,\n                });\n            }\n        }\n    }\n}\n\nfn project_with<P: CombatProjection>(events: &[CombatEvent], projection: P) -> Vec<ClientUpdate> {\n    let mut output = Vec::with_capacity(events.len());\n    for event in events {\n        projection.render(event, &mut output);\n    }\n    output\n}\n\npub fn project_combat(events: &[CombatEvent]) -> Vec<ClientUpdate> {\n    project_with(events, ClientProjection)\n}\n"
+    }
+  ],
+  "completionExplanation": "The fix is to stop creating the duplicate, not to recognize it downstream. The adapter can process individual facts without knowing previous output or owning gameplay rules.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std",
+    "testFiles": [
+      {
+        "path": "tests/world.rs",
+        "sourcePath": "tests/world.rs"
+      },
+      {
+        "path": "tests/combat.rs",
+        "sourcePath": "tests/combat.rs"
+      },
+      {
+        "path": "tests/navigation.rs",
+        "sourcePath": "tests/navigation.rs"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

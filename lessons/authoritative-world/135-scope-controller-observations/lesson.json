@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 2,
+  "id": "scope-controller-observations-135",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 135,
+  "day": 26,
+  "arcLength": 31,
+  "title": "Scope observations to their consumers",
+  "conceptId": "consumer-scoped-observation",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The controller DTO currently uses the same actor snapshot for self and target, so it reveals exact opponent health. A controller needs its own health and inventory count, but only the target’s identity, position, and liveness to decide whether to engage.",
+  "instructions": "Edit src/observation.rs. Use the supplied OwnActor and VisibleActor for Observation.own and Observation.target, respectively. In World::observe, resolve the controller before gathering facts. Get the assigned actor’s health and inventory count from World, but expose only liveness to describe the target’s health. Remove the unused ObservedActor type and preserve owned snapshots and errors.",
+  "files": [
+    {
+      "path": "src/observation.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/combat.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/combat.rs"
+    },
+    {
+      "path": "src/publication.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/publication.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/world/combat_regression.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/combat_regression.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "src/world/loot.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/loot.rs"
+    },
+    {
+      "path": "src/world/navigation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/navigation.rs"
+    },
+    {
+      "path": "src/world/time.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/time.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The consumers of the two halves are the same controller, but they have different privileges over the represented actors."
+    },
+    {
+      "level": 2,
+      "body": "Build the two structs from existing read-only queries. VisibleActor’s alive is health != 0; it does not need a health field."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use crate::{ActionError, ActorId, ControllerId, Position, World};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Observation {\n    pub own: OwnActor,\n    pub target: VisibleActor,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct OwnActor {\n    pub id: ActorId,\n    pub position: Position,\n    pub health: u16,\n    pub inventory_items: usize,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct VisibleActor {\n    pub id: ActorId,\n    pub position: Position,\n    pub alive: bool,\n}\n\nimpl World {\n    pub fn observe(\n        &self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<Observation, ActionError> {\n        let source = self.actor_for(controller)?;\n        let own = OwnActor {\n            id: source,\n            position: self.position(source).ok_or(ActionError::UnknownActor)?,\n            health: self.health(source).ok_or(ActionError::UnknownActor)?,\n            inventory_items: self\n                .inventory(source)\n                .ok_or(ActionError::UnknownActor)?\n                .len(),\n        };\n        let target = VisibleActor {\n            id: target,\n            position: self.position(target).ok_or(ActionError::UnknownActor)?,\n            alive: self.health(target).ok_or(ActionError::UnknownActor)? != 0,\n        };\n        Ok(Observation { own, target })\n    }\n}\n"
+    }
+  ],
+  "completionExplanation": "One shared struct would either leak information or undersupply the owner view. Separate value types express the actual scope. The host still has trusted world queries; a controller policy receives only Observation.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/world.rs",
+            "sourcePath": "tests/world.rs"
+          },
+          {
+            "path": "tests/combat.rs",
+            "sourcePath": "tests/combat.rs"
+          },
+          {
+            "path": "tests/navigation.rs",
+            "sourcePath": "tests/navigation.rs"
+          }
+        ]
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "opponent-health-not-visible",
+            "expectedDiagnostics": [
+              "no field `health`"
+            ],
+            "sourcePath": "compile_fail/opponent_health_not_visible.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

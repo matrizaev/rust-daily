@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 2,
+  "id": "one-authoritative-owner-110",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 110,
+  "day": 1,
+  "arcLength": 31,
+  "title": "One authoritative owner",
+  "conceptId": "world-state-ownership",
+  "difficulty": "easy",
+  "estimatedMinutes": 7,
+  "scenario": "The RPG simulation is a new library with no gameplay code. The host needs to load several actors into one world and read their initial health. An actor ID identifies one active actor: a duplicate admission must not overwrite the actor already in the world.",
+  "instructions": "Build the first runtime code in src/world.rs. Define ActorId(pub u32), usable as a HashMap key, and a public World that defaults to empty and privately owns its actors. Give each actor a private health value. Implement World::admit(&mut self, id: ActorId, initial_health: NonZeroU16) -> bool: return true for a new actor, or false for a duplicate without changing the original. Implement World::health(&self, id: ActorId) -> Option<u16>, returning None for an absent actor. Do not expose the map or mutable actors. Combat and movement are not part of this lesson.",
+  "files": [
+    {
+      "path": "src/world.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Start with what the world owns: one collection keyed by actor identity. The host needs two operations on it, not a reference to the collection itself."
+    },
+    {
+      "level": 2,
+      "body": "Derive Default for World and use HashMap::entry to insert only when the ID is vacant. Store initial_health.get() as u16 so health can eventually reach zero."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use std::collections::{HashMap, hash_map::Entry};\nuse std::num::NonZeroU16;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct ActorId(pub u32);\n\nstruct Actor {\n    health: u16,\n}\n\n#[derive(Default)]\npub struct World {\n    actors: HashMap<ActorId, Actor>,\n}\n\nimpl World {\n    pub fn admit(&mut self, id: ActorId, initial_health: NonZeroU16) -> bool {\n        let Entry::Vacant(slot) = self.actors.entry(id) else {\n            return false;\n        };\n        slot.insert(Actor {\n            health: initial_health.get(),\n        });\n        true\n    }\n\n    pub fn health(&self, id: ActorId) -> Option<u16> {\n        self.actors.get(&id).map(|actor| actor.health)\n    }\n}\n"
+    }
+  ],
+  "completionExplanation": "World is the sole owner of admitted actor state from the first day. The registry stays private, so a caller cannot silently replace a live actor. A NonZeroU16 makes the admission requirement explicit without preventing defeated actors from reaching zero when combat arrives.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std",
+    "testFiles": [
+      {
+        "path": "tests/public.rs",
+        "sourcePath": "tests/public.rs"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "id": "express-consequences-as-values-121",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 121,
+  "day": 12,
+  "arcLength": 31,
+  "title": "Express consequences as values",
+  "conceptId": "world-semantic-consequences",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The combat output boundary currently uses a listener with the source, target, and damage, but normal submit discards those facts. The listener also runs while World is applying the attack. A collector of combat outcomes should be able to receive the facts after the operation, without supplying a callback.",
+  "instructions": "Edit src/world/attack.rs. Remove attack_with_listener, attack_notifying, and DamageNotice. Keep a single World::attack. Change AttackOutcome::Damage into Applied(CombatEvent) and return the supplied DamageApplied event with source, target, and actual damage after changing health. Blocked and rejected attacks still emit no damage event.",
+  "files": [
+    {
+      "path": "src/world/attack.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "src/world/loot.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/loot.rs"
+    },
+    {
+      "path": "src/world/time.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/time.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Identify the data that is currently available to notify but lost by ordinary submit."
+    },
+    {
+      "level": 2,
+      "body": "Wrap a CombatEvent::DamageApplied value in AttackOutcome::Applied; submit already forwards the combat result."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use super::{ActionError, World};\nuse crate::{ActorId, Position};\n\nstruct AttackFacts {\n    source_alive: bool,\n    target_alive: bool,\n    source_position: Position,\n    target_position: Position,\n}\n\nimpl World {\n    pub(super) fn attack(\n        &mut self,\n        source: ActorId,\n        target: ActorId,\n    ) -> Result<AttackOutcome, ActionError> {\n        if source == target {\n            return Err(ActionError::SelfTarget);\n        }\n        let now = self.now();\n        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);\n        let attacker = attacker.ok_or(ActionError::UnknownActor)?;\n        let defender = defender.ok_or(ActionError::UnknownActor)?;\n        check_attack(AttackFacts {\n            source_alive: attacker.health != 0,\n            target_alive: defender.health != 0,\n            source_position: attacker.position,\n            target_position: defender.position,\n        })?;\n        if !attacker.cooldown.is_ready(now) {\n            return Err(ActionError::CoolingDown);\n        }\n        attacker.cooldown = super::Cooldown::after_attack(now).ok_or(ActionError::ClockOverflow)?;\n        let power = attacker.attack_power;\n        let facts = DamageFacts {\n            power,\n            armor: defender.armor,\n            exposed: defender.exposed,\n        };\n        let damage = damage_amount(facts).min(defender.health);\n        if damage == 0 {\n            return Ok(AttackOutcome::Blocked);\n        }\n        defender.health -= damage;\n        Ok(AttackOutcome::Applied(CombatEvent::DamageApplied {\n            source,\n            target,\n            damage,\n        }))\n    }\n}\n\nfn check_attack(facts: AttackFacts) -> Result<(), ActionError> {\n    if !facts.source_alive {\n        return Err(ActionError::ActorDefeated);\n    }\n    if !facts.target_alive {\n        return Err(ActionError::TargetDefeated);\n    }\n    if facts.source_position.distance(facts.target_position) > 1 {\n        return Err(ActionError::OutOfRange);\n    }\n    Ok(())\n}\n\n/// Compute nominal damage before clamping at the target's remaining health.\npub fn damage_amount(facts: DamageFacts) -> u16 {\n    let after_armor = facts.power.saturating_sub(facts.armor);\n    if facts.exposed {\n        after_armor.saturating_add(after_armor / 2)\n    } else {\n        after_armor\n    }\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub enum AttackOutcome {\n    Blocked,\n    Applied(CombatEvent),\n}\n\n#[derive(Debug, Clone, Copy)]\npub struct DamageFacts {\n    pub power: u16,\n    pub armor: u16,\n    pub exposed: bool,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum CombatEvent {\n    DamageApplied {\n        source: ActorId,\n        target: ActorId,\n        damage: u16,\n    },\n}\n"
+    }
+  ],
+  "completionExplanation": "The event value travels with the outcome and can be stored, inspected or mapped independently of the live transition. A callback in the transition would tie mechanics to consumer execution without adding a gameplay capability.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std",
+    "testFiles": [
+      {
+        "path": "tests/world.rs",
+        "sourcePath": "tests/world.rs"
+      },
+      {
+        "path": "tests/combat.rs",
+        "sourcePath": "tests/combat.rs"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,83 @@
+use std::collections::{HashMap, hash_map::Entry};
+
+use crate::{ActorId, ActorSetup, ControllerId, Position};
+
+struct Actor {
+    health: u16,
+    position: Position,
+    attack_power: u16,
+    armor: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActionError {
+    UnknownActor,
+    UnknownController,
+    ActorDefeated,
+    TargetDefeated,
+    SelfTarget,
+    OutOfRange,
+}
+
+#[derive(Default)]
+pub struct World {
+    actors: HashMap<ActorId, Actor>,
+    controllers: HashMap<ControllerId, ActorId>,
+}
+
+impl World {
+    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> bool {
+        if self.controllers.contains_key(&setup.controller) {
+            return false;
+        }
+        let Entry::Vacant(slot) = self.actors.entry(id) else {
+            return false;
+        };
+        slot.insert(Actor {
+            health: setup.health.get(),
+            position: setup.position,
+            attack_power: setup.attack_power,
+            armor: setup.armor,
+        });
+        self.controllers.insert(setup.controller, id);
+        true
+    }
+
+    pub fn health(&self, id: ActorId) -> Option<u16> {
+        self.actors.get(&id).map(|actor| actor.health)
+    }
+
+    pub fn position(&self, id: ActorId) -> Option<Position> {
+        self.actors.get(&id).map(|actor| actor.position)
+    }
+
+    pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {
+        self.controllers
+            .get(&controller)
+            .copied()
+            .ok_or(ActionError::UnknownController)
+    }
+    fn move_actor(&mut self, id: ActorId, position: Position) -> Result<(), ActionError> {
+        let actor = self.actors.get_mut(&id).ok_or(ActionError::UnknownActor)?;
+        if actor.health == 0 {
+            return Err(ActionError::ActorDefeated);
+        }
+        actor.position = position;
+        Ok(())
+    }
+}
+
+mod control;
+
+mod attack;
+
+pub use attack::{AttackOutcome, damage_amount};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ActionOutcome {
+    Attack(AttackOutcome),
+    Moved {
+        actor: ActorId,
+        destination: Position,
+    },
+}

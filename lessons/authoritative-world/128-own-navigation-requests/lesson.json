@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 2,
+  "id": "own-navigation-requests-128",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 128,
+  "day": 19,
+  "arcLength": 31,
+  "title": "Owned work requests",
+  "conceptId": "detached-worker-request",
+  "difficulty": "medium",
+  "estimatedMinutes": 7,
+  "scenario": "The navigation worker can run after the simulation advances, but RouteRequest currently retains a reference into the actor registry. Holding the request prevents moves and removals. The worker needs the position at request time, not access to the world that supplied it.",
+  "instructions": "Edit src/world/navigation.rs. Make RouteRequest a lifetime-free type containing Position by value. Update request_route, origin and finish accordingly. Preserve the assignment, liveness and already-at-destination checks. Keep the request fields private and do not add shared ownership of the world.",
+  "files": [
+    {
+      "path": "src/world/navigation.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/world/navigation.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/combat.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/combat.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/world/autonomous.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/autonomous.rs"
+    },
+    {
+      "path": "src/world/combat_regression.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/combat_regression.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "src/world/loot.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/loot.rs"
+    },
+    {
+      "path": "src/world/time.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/time.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The position is a small Copy value. The worker wants its original coordinates even if the actor subsequently moves."
+    },
+    {
+      "level": 2,
+      "body": "Store actor.position directly and remove the lifetime from both the type and its impl. finish still transfers the owned request facts to the result."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use super::World;\nuse crate::{ActorId, ControllerId, Position};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum RouteError {\n    UnknownController,\n    UnknownActor,\n    ActorDefeated,\n    AlreadyThere,\n    StaleOrigin,\n    InvalidPath,\n}\n\n#[derive(Debug, PartialEq, Eq)]\npub struct RouteRequest {\n    actor: ActorId,\n    origin: Position,\n    destination: Position,\n}\n\nimpl RouteRequest {\n    pub fn actor(&self) -> ActorId {\n        self.actor\n    }\n    pub fn origin(&self) -> Position {\n        self.origin\n    }\n    pub fn destination(&self) -> Position {\n        self.destination\n    }\n\n    pub fn finish(self, waypoints: Vec<Position>) -> RouteResult {\n        RouteResult {\n            actor: self.actor,\n            origin: self.origin,\n            destination: self.destination,\n            waypoints,\n        }\n    }\n}\n\n#[derive(Debug, PartialEq, Eq)]\npub struct RouteResult {\n    actor: ActorId,\n    origin: Position,\n    destination: Position,\n    waypoints: Vec<Position>,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct RouteApplied {\n    pub actor: ActorId,\n    pub destination: Position,\n}\n\nimpl World {\n    pub fn request_route(\n        &self,\n        controller: ControllerId,\n        destination: Position,\n    ) -> Result<RouteRequest, RouteError> {\n        let id = self\n            .actor_for(controller)\n            .map_err(|_| RouteError::UnknownController)?;\n        let actor = self.actors.get(&id).ok_or(RouteError::UnknownActor)?;\n        if actor.health == 0 {\n            return Err(RouteError::ActorDefeated);\n        }\n        if actor.position == destination {\n            return Err(RouteError::AlreadyThere);\n        }\n        Ok(RouteRequest {\n            actor: id,\n            origin: actor.position,\n            destination,\n        })\n    }\n\n    pub fn apply_route(&mut self, result: RouteResult) -> Result<RouteApplied, RouteError> {\n        let actor = self\n            .actors\n            .get_mut(&result.actor)\n            .ok_or(RouteError::UnknownActor)?;\n        if actor.health == 0 {\n            return Err(RouteError::ActorDefeated);\n        }\n        if actor.position != result.origin {\n            return Err(RouteError::StaleOrigin);\n        }\n        if !straight_legs(result.origin, result.destination, &result.waypoints) {\n            return Err(RouteError::InvalidPath);\n        }\n        actor.position = result.destination;\n        Ok(RouteApplied {\n            actor: result.actor,\n            destination: result.destination,\n        })\n    }\n}\n\nfn straight_legs(origin: Position, destination: Position, waypoints: &[Position]) -> bool {\n    let mut previous = origin;\n    for &point in waypoints {\n        if previous == point || (previous.x != point.x && previous.y != point.y) {\n            return false;\n        }\n        previous = point;\n    }\n    previous == destination\n}\n"
+    }
+  ],
+  "completionExplanation": "The world borrow ends when request_route returns. Copying the relevant facts, rather than the whole actor, gives the worker its own input with no authority to change gameplay.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/world.rs",
+            "sourcePath": "tests/world.rs"
+          },
+          {
+            "path": "tests/combat.rs",
+            "sourcePath": "tests/combat.rs"
+          },
+          {
+            "path": "tests/navigation.rs",
+            "sourcePath": "tests/navigation.rs"
+          }
+        ]
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "worker-request-facts-private",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/worker_request_facts_private.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -16,13 +16,13 @@ algorithm puzzles.
 The long-term curriculum target is 500 lessons. The implemented curriculum
 contains:
 
-- 90 lessons;
-- 15 learning arcs;
-- 90 concepts;
+- 109 lessons;
+- 18 learning arcs;
+- 109 concepts;
 - schema V2 source content for every lesson;
 - structural browser checks and Cargo-backed tests for every lesson;
-- 59 `std` Cargo-test steps and 31 `advanced` Cargo-test steps;
-- 30 lessons with backend compile-fail validation, covering 44 public
+- 71 `std`, 34 `advanced`, and 4 `advanced-db` Cargo-test steps;
+- 37 lessons with backend compile-fail validation, covering 56 public
   compile-fail cases.
 
 The platform supports backend compile-fail validation for single-crate lessons
@@ -161,7 +161,7 @@ Solutions are never revealed automatically after failures.
 
 ### 5.1 Current Arcs
 
-The 90 implemented lessons cover:
+The 109 implemented lessons cover:
 
 | Arc | Lessons | Primary focus |
 | --- | ---: | --- |
@@ -180,6 +180,9 @@ The 90 implemented lessons cover:
 | `register-user-use-case` | 6 | Async ports, shared state, timeout, and Actix boundary |
 | `structured-request-logging` | 6 | `tracing`, spans, fields, redaction, and propagation |
 | `table-driven-domain-tests` | 6 | Tables, docs, property tests, and small macros |
+| `asteroids-domain` | 7 | Newtypes, state machines, typed entities, and a composed game update |
+| `validate-prepare-commit` | 5 | Validate requests, prepare state changes, and commit infallibly |
+| `intent-to-durable-outcome` | 7 | Pure policy, async ports, commit-time checks, SQLite, and response boundaries |
 
 ### 5.2 Sequencing
 
@@ -348,6 +351,8 @@ Supported dependency sets:
 - `std`: no external lesson dependencies;
 - `advanced`: Serde, serde_json, thiserror, anyhow, Tokio, tracing,
   tracing-subscriber, Actix Web, actix-rt, http, and proptest.
+- `advanced-db`: the `advanced` dependencies plus SQLx `=0.8.6` with SQLite,
+  Tokio runtime, macros, and migrations.
 
 The runner reports passed tests, test failures, compiler errors, timeouts,
 output-limit failures, and internal failures separately. Cargo metadata is

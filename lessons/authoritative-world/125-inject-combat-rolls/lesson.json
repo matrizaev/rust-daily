@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 2,
+  "id": "inject-combat-rolls-125",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 125,
+  "day": 16,
+  "arcLength": 31,
+  "title": "Randomness is a dependency",
+  "conceptId": "injected-gameplay-randomness",
+  "difficulty": "medium",
+  "estimatedMinutes": 7,
+  "scenario": "The sim now supplies an attack roll from its seeded stream, but the calculation ignores it. A critical attack should double the amount after armor and exposure. The damage calculation should stay usable for known rolls without sampling any randomness itself.",
+  "instructions": "Edit src/combat.rs. Use the supplied AttackRoll parameter in damage_amount. Match Normal to the existing modified amount and Critical to twice that amount, saturated at u16::MAX. Apply the roll after armor and exposure; a fully absorbed critical is still zero. Do not change RollStream.",
+  "files": [
+    {
+      "path": "src/combat.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/combat.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/rolls.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/rolls.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "src/world/loot.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/loot.rs"
+    },
+    {
+      "path": "src/world/time.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/time.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The pure calculation receives a fact about this attack, not a source of random numbers."
+    },
+    {
+      "level": 2,
+      "body": "Match the two roll variants after computing modifiers. saturating_mul(2) keeps the chosen damage representation."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "#[derive(Debug, Clone, Copy)]\npub struct DamageFacts {\n    pub power: u16,\n    pub armor: u16,\n    pub exposed: bool,\n}\n\n/// Compute nominal damage before clamping at the target's remaining health.\npub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {\n    let after_armor = facts.power.saturating_sub(facts.armor);\n    let modified = if facts.exposed {\n        after_armor.saturating_add(after_armor / 2)\n    } else {\n        after_armor\n    };\n    match roll {\n        AttackRoll::Normal => modified,\n        AttackRoll::Critical => modified.saturating_mul(2),\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum AttackRoll {\n    Normal,\n    Critical,\n}\n"
+    }
+  ],
+  "completionExplanation": "Separating samples from math makes the exact same calculation useful for deterministic unit cases and seeded simulation. The world owns sampling and the domain decides what each sample means.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std",
+    "testFiles": [
+      {
+        "path": "tests/world.rs",
+        "sourcePath": "tests/world.rs"
+      },
+      {
+        "path": "tests/combat.rs",
+        "sourcePath": "tests/combat.rs"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

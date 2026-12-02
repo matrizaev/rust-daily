@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "id": "unify-actor-execution-115",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 115,
+  "day": 6,
+  "arcLength": 31,
+  "title": "Unify actor execution",
+  "conceptId": "shared-intent-execution",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Creature policy now returns an attack intent, while the player input adapter still calls player_attack. The host should not have to choose a mechanics path based on who requested the attack. Both input sources can now submit the same intent to the existing attack operation.",
+  "instructions": "Edit src/world/control.rs. Implement World::submit(controller, intent) by resolving the controller through actor_for and dispatching Intent::Attack to the supplied internal attack(source, target). Retire the player_attack entry point so players and creatures both use submit. Keep the existing fixed damage and error behavior.",
+  "files": [
+    {
+      "path": "src/world/control.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Both input sources should cross the same assignment check before entering combat."
+    },
+    {
+      "level": 2,
+      "body": "Reuse the assignment lookup from player_attack, then match on the intent and call the supplied attack method. No combat rules belong in this adapter."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use super::{ActionError, World};\nuse crate::{ControllerId, Intent};\n\nimpl World {\n    pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {\n        let source = self.actor_for(controller)?;\n        match intent {\n            Intent::Attack { target } => self.attack(source, target),\n        }\n    }\n}\n"
+    }
+  ],
+  "completionExplanation": "Both intent producers now reach the same world operation. The adapter resolves which actor may act, and the internal attack retains ownership of mechanics. There is no second combat implementation for the autonomous policy to keep in sync.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/public.rs",
+            "sourcePath": "tests/public.rs"
+          }
+        ]
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "no-direct-player-attack",
+            "expectedDiagnostics": [
+              "no method named `player_attack`"
+            ],
+            "sourcePath": "compile_fail/no_direct_player_attack.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

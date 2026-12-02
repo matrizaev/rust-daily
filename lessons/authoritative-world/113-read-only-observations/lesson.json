@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 2,
+  "id": "read-only-observations-113",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 113,
+  "day": 4,
+  "arcLength": 31,
+  "title": "Read-only observations",
+  "conceptId": "controller-observation",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "scenario": "The controller input boundary needs the assigned actor’s and target’s identities, positions, and health to make a decision. Repeated lookups would force it to carry a reference to World and assemble the same facts each time. Give it one observation that survives subsequent changes.",
+  "instructions": "Edit src/observation.rs. Implement World::observe using the supplied Observation and ObservedActor types. Resolve the requesting controller first, then copy facts for that actor and the target. An unassigned controller returns UnknownController and an absent target returns UnknownActor. The result must not borrow an actor or expose a way to mutate World.",
+  "files": [
+    {
+      "path": "src/observation.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The observation is a separate value, not a borrowed view of the registry."
+    },
+    {
+      "level": 2,
+      "body": "A private helper that looks up one ActorId and copies the three fields keeps both participants consistent."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use crate::{ActionError, ActorId, ControllerId, Position, World};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct ObservedActor {\n    pub id: ActorId,\n    pub position: Position,\n    pub health: u16,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Observation {\n    pub own: ObservedActor,\n    pub target: ObservedActor,\n}\n\nimpl World {\n    pub fn observe(\n        &self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<Observation, ActionError> {\n        let source = self.actor_for(controller)?;\n        Ok(Observation {\n            own: self.observed(source)?,\n            target: self.observed(target)?,\n        })\n    }\n\n    fn observed(&self, id: ActorId) -> Result<ObservedActor, ActionError> {\n        let health = self.health(id).ok_or(ActionError::UnknownActor)?;\n        let position = self.position(id).ok_or(ActionError::UnknownActor)?;\n        Ok(ObservedActor {\n            id,\n            position,\n            health,\n        })\n    }\n}\n"
+    }
+  ],
+  "completionExplanation": "These facts are small and Copy, so an owned snapshot is cheap and lets the caller evaluate policy after the world borrow ends. Changing a local snapshot cannot change authoritative state.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/public.rs",
+            "sourcePath": "tests/public.rs"
+          }
+        ]
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "observation-cannot-relocate",
+            "expectedDiagnostics": [
+              "no method named `relocate`"
+            ],
+            "sourcePath": "compile_fail/observation_cannot_relocate.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 2,
+  "id": "remove-speculative-projection-139",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 139,
+  "day": 30,
+  "arcLength": 31,
+  "title": "Remove speculative abstractions",
+  "conceptId": "concrete-over-speculative",
+  "difficulty": "medium",
+  "estimatedMinutes": 7,
+  "scenario": "The client adapter was built around a generic Render strategy for possible future clients. Only ClientProjection was implemented, and the strategy trait and loop simply forward the same two cases. Keep the supported projection behavior and remove the unused extension point.",
+  "instructions": "Edit src/publication.rs. Remove CombatProjection, ClientProjection, and project_with. Keep the signature of project_combat and project input events directly into ClientUpdate values. Emit exactly one update per event, in input order, including an empty result for empty input. Do not add another trait, callback, or intermediate collection.",
+  "files": [
+    {
+      "path": "src/publication.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/publication.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/combat.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/combat.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/attack.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/world/combat_regression.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/combat_regression.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "src/world/loot.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/loot.rs"
+    },
+    {
+      "path": "src/world/navigation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/navigation.rs"
+    },
+    {
+      "path": "src/world/time.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/time.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "There is no second object supplying behavior here; the variation is already expressed by CombatEvent."
+    },
+    {
+      "level": 2,
+      "body": "An exhaustive match inside map works because each event produces exactly one update. Collect the mapped values directly."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use crate::{ActorId, CombatEvent};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ClientUpdate {\n    Health { actor: ActorId, remaining: u16 },\n    Defeated { actor: ActorId },\n}\n\npub fn project_combat(events: &[CombatEvent]) -> Vec<ClientUpdate> {\n    events\n        .iter()\n        .map(|event| match *event {\n            CombatEvent::DamageApplied {\n                target,\n                remaining_health,\n                ..\n            } => ClientUpdate::Health {\n                actor: target,\n                remaining: remaining_health,\n            },\n            CombatEvent::Defeated { actor } => ClientUpdate::Defeated { actor },\n        })\n        .collect()\n}\n"
+    }
+  ],
+  "completionExplanation": "This projection is just a transformation. Removing a trait removes API and indirection without changing what callers get. Contrast the worker port, where two useful implementations actually coexist.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/world.rs",
+            "sourcePath": "tests/world.rs"
+          },
+          {
+            "path": "tests/combat.rs",
+            "sourcePath": "tests/combat.rs"
+          },
+          {
+            "path": "tests/navigation.rs",
+            "sourcePath": "tests/navigation.rs"
+          }
+        ]
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "no-unused-projection-trait",
+            "expectedDiagnostics": [
+              "unresolved import"
+            ],
+            "sourcePath": "compile_fail/no_unused_projection_trait.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

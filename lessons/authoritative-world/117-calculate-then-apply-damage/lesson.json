@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 2,
+  "id": "calculate-then-apply-damage-117",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 117,
+  "day": 8,
+  "arcLength": 31,
+  "title": "Separate calculation from application",
+  "conceptId": "pure-damage-calculation",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "scenario": "The combat handler computes armor reduction while writing the target’s health field. The loadout UI needs to preview the same nominal damage without an actor or a writable health reference. Extract the calculation so the preview and live combat cannot drift.",
+  "instructions": "Edit src/world/attack.rs. Implement damage_amount(power, armor) -> u16 as power minus armor, floored at zero. Call it from World::attack after eligibility succeeds, then apply the result with saturating subtraction from health. Keep the calculation independent of World, Actor, and notifications.",
+  "files": [
+    {
+      "path": "src/world/attack.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/observation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/observation.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/world.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world.rs"
+    },
+    {
+      "path": "src/world/control.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/control.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Nominal damage and health application have different inputs: the preview needs power and armor, not current health."
+    },
+    {
+      "level": 2,
+      "body": "Both subtractions can saturate, but only the second one touches the defender’s state."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot.",
+      "solutionCode": "use super::{ActionError, World};\nuse crate::{ActorId, Position};\n\nstruct AttackFacts {\n    source_alive: bool,\n    target_alive: bool,\n    source_position: Position,\n    target_position: Position,\n}\n\nimpl World {\n    pub(super) fn attack(&mut self, source: ActorId, target: ActorId) -> Result<(), ActionError> {\n        if source == target {\n            return Err(ActionError::SelfTarget);\n        }\n        let attacker = self.actors.get(&source).ok_or(ActionError::UnknownActor)?;\n        let source_alive = attacker.health != 0;\n        let source_position = attacker.position;\n        let power = attacker.attack_power;\n        let defender = self\n            .actors\n            .get_mut(&target)\n            .ok_or(ActionError::UnknownActor)?;\n        check_attack(AttackFacts {\n            source_alive,\n            target_alive: defender.health != 0,\n            source_position,\n            target_position: defender.position,\n        })?;\n        let damage = damage_amount(power, defender.armor);\n        defender.health = defender.health.saturating_sub(damage);\n        Ok(())\n    }\n}\n\nfn check_attack(facts: AttackFacts) -> Result<(), ActionError> {\n    if !facts.source_alive {\n        return Err(ActionError::ActorDefeated);\n    }\n    if !facts.target_alive {\n        return Err(ActionError::TargetDefeated);\n    }\n    if facts.source_position.distance(facts.target_position) > 1 {\n        return Err(ActionError::OutOfRange);\n    }\n    Ok(())\n}\n\n/// Compute nominal damage before clamping at the target's remaining health.\npub fn damage_amount(power: u16, armor: u16) -> u16 {\n    power.saturating_sub(armor)\n}\n"
+    }
+  ],
+  "completionExplanation": "The pure helper is usable with hypothetical loadouts and gives the authoritative path one calculation to reuse. The world still decides when to apply it and clamps health at zero.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std",
+    "testFiles": [
+      {
+        "path": "tests/world.rs",
+        "sourcePath": "tests/world.rs"
+      },
+      {
+        "path": "tests/combat.rs",
+        "sourcePath": "tests/combat.rs"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

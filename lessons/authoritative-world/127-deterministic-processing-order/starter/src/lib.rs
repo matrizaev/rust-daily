@@ -1,0 +1,48 @@
+use std::num::NonZeroU16;
+
+mod world;
+pub use world::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ActorId(pub u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ControllerId(pub u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Position {
+    pub x: i16,
+    pub y: i16,
+}
+
+impl Position {
+    pub fn distance(self, other: Self) -> u32 {
+        u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ActorSetup {
+    pub controller: ControllerId,
+    pub position: Position,
+    pub health: NonZeroU16,
+    pub attack_power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+    pub drop: Option<Item>,
+}
+
+mod observation;
+pub use observation::*;
+
+mod policy;
+pub use policy::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Item {
+    IronOre,
+    Hide,
+}
+
+mod combat;
+pub use combat::*;
