@@ -1537,7 +1537,7 @@
     "conceptId": "world-state-ownership",
     "difficulty": "easy",
     "estimatedMinutes": 7,
-    "scenario": "The RPG simulation is a new library with no gameplay code. The host needs to load several actors into one world and read their initial health. An actor ID identifies one active actor: a duplicate admission must not overwrite the actor already in the world."
+    "scenario": "The RPG simulation is a new library with no gameplay code. The host needs to load several actors into one world and read their initial health. An actor ID identifies one active actor: a duplicate admission is rejected, and the original actor must stay unchanged."
   },
   {
     "schemaVersion": 2,
@@ -1607,7 +1607,7 @@
     "conceptId": "shared-intent-execution",
     "difficulty": "medium",
     "estimatedMinutes": 8,
-    "scenario": "The host now admits controllers in one fixed mode: External or Autonomous, with a possibly idle target. An autonomous controller can propose an attack but must never accept an externally submitted intent. The supplied mode lookup and single-controller policy pass need to converge at the same internal execution method."
+    "scenario": "The host now admits controllers in one fixed mode: External or Autonomous, with a possibly idle target. An autonomous controller can propose an attack but must never accept an externally submitted intent. The supplied mode lookup and single-controller policy pass need to converge at the same internal execution method. The supplied AuthorityError distinguishes an unknown controller from an autonomous one; only the submission boundary translates it to ActionError. Admission now rejects a configured target that does not exist."
   },
   {
     "schemaVersion": 2,
@@ -1775,7 +1775,7 @@
     "conceptId": "deterministic-actor-order",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The host now configures policy targets independently of admission and asks the world for a whole autonomous pass. Some controllers are external and some bots are idle. Controllers may attack the same target, so both ordering and a fresh observation for each decision matter."
+    "scenario": "The host now configures policy targets independently of admission and asks the world for a whole autonomous pass. Some controllers are external and some bots are idle. Controllers may attack the same target, so both ordering and a fresh observation for each decision matter. Target configuration now has its own rejection type. The full pass replaces the single-controller adapter and reports observation failures without stopping the remaining controllers."
   },
   {
     "schemaVersion": 2,
@@ -1789,7 +1789,7 @@
     "conceptId": "detached-worker-request",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "A route request can outlive a turn. The supplied navigation module checks external authority and life and applies a finished route through the same Actor::relocate as a direct move. RouteRequest still borrows the actor position, though. Capture the position at submission so the worker need not retain access to World."
+    "scenario": "A route request can outlive a turn. The supplied navigation module checks external authority and life and applies a finished route through the same Actor::relocate as a direct move. The supplied route creation and result application use different error types. Direct movement to the current position succeeds unchanged, but requesting a route there returns AlreadyThere. RouteRequest still borrows the actor position, though. Capture the position at submission so the worker need not retain access to World."
   },
   {
     "schemaVersion": 2,
@@ -1817,7 +1817,7 @@
     "conceptId": "navigation-dispatch-choice",
     "difficulty": "advanced",
     "estimatedMinutes": 9,
-    "scenario": "The host now supplies two planners: InlineNavigator computes immediately, and DeferredNavigator keeps one request for an external planner. Configuration selects between them after the program starts. The existing queue_route call needs to accept that selected worker without losing direct calls for concrete implementations."
+    "scenario": "The host now supplies two planners: InlineNavigator computes immediately, and DeferredNavigator keeps one request for an external planner. Configuration selects between them after the program starts. The existing queue_route call needs to accept that selected worker without losing direct calls for concrete implementations. If the deferred mailbox is full, it returns the original request; worker selection must preserve that contract."
   },
   {
     "schemaVersion": 2,
@@ -1831,7 +1831,7 @@
     "conceptId": "actor-lifetime-generation",
     "difficulty": "medium",
     "estimatedMinutes": 8,
-    "scenario": "The host can now remove and readmit an actor. The supplied World::admit allocates a fresh generation, and World::remove clears both the assignment and any policy targets pointing at that actor. A previous route can still match the same logical ID and position. Carry a lifetime stamp to reject it."
+    "scenario": "The host can now remove and readmit an actor. The supplied World::admit allocates a fresh generation, and World::remove clears both the assignment and any policy targets pointing at that actor. Admission reports GenerationExhausted if a new lifetime cannot be allocated; removal reports UnknownActor instead of silently doing nothing. A previous route can still match the same logical ID and position. Carry a lifetime stamp to reject it."
   },
   {
     "schemaVersion": 2,
@@ -1859,7 +1859,7 @@
     "conceptId": "return-owned-worker-request",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The deferred navigator has one slot. A full slot currently returns WorkerBusy but drops the request, forcing the driver to ask the world to create another revision just to retry. A refusal should return the same request without replacing the queued one."
+    "scenario": "The host must retry a deferred route after a full mailbox without submitting a new navigation revision. The worker and dispatch types already promise to return the original owned RouteRequest on refusal; the full-mailbox branch is the part you will implement."
   },
   {
     "schemaVersion": 2,

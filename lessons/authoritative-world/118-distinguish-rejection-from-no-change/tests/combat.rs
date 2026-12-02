@@ -42,23 +42,29 @@ fn relocate(
 #[test]
 fn world_applies_hits_and_handles_missing_targets() {
     let mut world = World::default();
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 30, 10, NEAR)));
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    world
+        .admit(TARGET, actor(TARGET_CTL, 30, 10, NEAR))
+        .unwrap();
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
     assert_eq!(world.health(TARGET), Some(10));
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
     assert_eq!(world.health(TARGET), Some(0));
     assert_eq!(
         attack(&mut world, PLAYER_CTL, ActorId(99)),
-        Err(ActionError::UnknownActor)
+        Err(ActionError::UnknownActor(ActorId(99)))
     );
 }
 
 #[test]
 fn attack_eligibility_uses_current_living_participants_and_range() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
     assert_eq!(
         attack(&mut world, PLAYER_CTL, PLAYER),
         Err(ActionError::SelfTarget)
@@ -86,14 +92,18 @@ fn armor_calculation_is_pure_and_shared_by_the_attack() {
     assert_eq!(damage_amount(20, 7), 13);
     assert_eq!(damage_amount(5, 7), 0);
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(
-        TARGET,
-        ActorSetup {
-            armor: 7,
-            ..actor(TARGET_CTL, 80, 13, NEAR)
-        }
-    ));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                armor: 7,
+                ..actor(TARGET_CTL, 80, 13, NEAR)
+            },
+        )
+        .unwrap();
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
     assert_eq!(world.health(TARGET), Some(67));
 }
@@ -101,14 +111,18 @@ fn armor_calculation_is_pure_and_shared_by_the_attack() {
 #[test]
 fn rejection_block_and_capped_damage_are_distinct() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(
-        TARGET,
-        ActorSetup {
-            armor: 20,
-            ..actor(TARGET_CTL, 12, 13, NEAR)
-        }
-    ));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                armor: 20,
+                ..actor(TARGET_CTL, 12, 13, NEAR)
+            },
+        )
+        .unwrap();
     assert_eq!(
         attack(&mut world, PLAYER_CTL, TARGET),
         Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
@@ -118,7 +132,9 @@ fn rejection_block_and_capped_damage_are_distinct() {
         attack(&mut world, PLAYER_CTL, PLAYER),
         Err(ActionError::SelfTarget)
     );
-    assert!(world.admit(ActorId(3), actor(ControllerId(30), 12, 25, ORIGIN)));
+    world
+        .admit(ActorId(3), actor(ControllerId(30), 12, 25, ORIGIN))
+        .unwrap();
     for (amount, target_state) in [
         (5, PostHitState::Survived(7.try_into().unwrap())),
         (5, PostHitState::Survived(2.try_into().unwrap())),

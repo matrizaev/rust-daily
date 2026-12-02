@@ -44,8 +44,13 @@ fn relocate(
 #[test]
 fn duplicate_admission_preserves_the_live_actor() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(!world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    assert_eq!(
+        world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
+        Err(AdmissionError::ActorAlreadyExists)
+    );
     assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(world.position(PLAYER), Some(ORIGIN));
 }
@@ -53,9 +58,16 @@ fn duplicate_admission_preserves_the_live_actor() {
 #[test]
 fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
-    assert!(!world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    assert_eq!(
+        world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
+        Err(AdmissionError::ControllerAlreadyAssigned)
+    );
     assert_eq!(
         attack(&mut world, ControllerId(99), PLAYER),
         Err(ActionError::UnknownController)
@@ -68,8 +80,12 @@ fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
 #[test]
 fn only_the_assigned_living_actor_can_move() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
+        .unwrap();
     assert_eq!(
         relocate(&mut world, ControllerId(99), FAR),
         Err(ActionError::UnknownController)
@@ -102,8 +118,12 @@ fn only_the_assigned_living_actor_can_move() {
 #[test]
 fn observation_is_owned_and_reports_current_facts_at_capture_time() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
     let mut snapshot = world.observe(PLAYER_CTL, TARGET).unwrap();
     assert_eq!(
         snapshot.own,
@@ -132,27 +152,31 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
     );
     assert_eq!(
         world.observe(ControllerId(99), TARGET),
-        Err(ActionError::UnknownController)
+        Err(ObservationError::UnknownController)
     );
     assert_eq!(
         world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ActionError::UnknownActor)
+        Err(ObservationError::UnknownActor(ActorId(99)))
     );
 }
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(
-        TARGET,
-        ActorSetup {
-            mode: ControlMode::Autonomous {
-                target: Some(PLAYER)
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                mode: ControlMode::Autonomous {
+                    target: Some(PLAYER),
+                },
+                ..actor(TARGET_CTL, 80, 13, NEAR)
             },
-            ..actor(TARGET_CTL, 80, 13, NEAR)
-        }
-    ));
+        )
+        .unwrap();
     let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
     assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(
@@ -162,7 +186,7 @@ fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
     assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(
         world.run_autonomous_controller(PLAYER_CTL),
-        Err(ActionError::NotAutonomous)
+        Err(AutonomousControllerError::NotAutonomous)
     );
     assert!(
         world
@@ -182,14 +206,18 @@ fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
 #[test]
 fn loot_is_an_independent_authorized_transfer() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(
-        TARGET,
-        ActorSetup {
-            drop: Some(Item::Hide),
-            ..actor(TARGET_CTL, 20, 13, NEAR)
-        }
-    ));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                drop: Some(Item::Hide),
+                ..actor(TARGET_CTL, 20, 13, NEAR)
+            },
+        )
+        .unwrap();
     assert_eq!(
         world.collect_loot(PLAYER_CTL, TARGET),
         Err(LootError::TargetAlive)
@@ -230,4 +258,40 @@ fn loot_is_an_independent_authorized_transfer() {
         Err(LootError::NoLoot)
     );
     assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
+}
+
+#[test]
+fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+    let mut world = World::default();
+    let bot = |target| ActorSetup {
+        mode: ControlMode::Autonomous {
+            target: Some(target),
+        },
+        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
+    };
+    assert_eq!(
+        world.admit(PLAYER, bot(TARGET)),
+        Err(AdmissionError::UnknownAutonomousTarget)
+    );
+    assert_eq!(world.life_of(PLAYER), None);
+    assert_eq!(
+        world.observe(PLAYER_CTL, TARGET),
+        Err(ObservationError::UnknownController)
+    );
+    world
+        .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
+        .unwrap();
+    world.admit(PLAYER, bot(TARGET)).unwrap();
+    assert_eq!(
+        world.observe(PLAYER_CTL, ActorId(99)),
+        Err(ObservationError::UnknownActor(ActorId(99)))
+    );
+    assert!(matches!(
+        world.run_autonomous_controller(PLAYER_CTL),
+        Ok(Some(_))
+    ));
+    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
+    assert_eq!(seen.target.liveness, Liveness::Dead);
+    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
+    assert_eq!(own.own.life, ObservedLife::Dead);
 }

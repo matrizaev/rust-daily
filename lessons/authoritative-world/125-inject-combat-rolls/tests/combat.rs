@@ -45,8 +45,10 @@ fn relocate(
 #[test]
 fn attack_eligibility_uses_current_living_participants_and_range() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
     assert_eq!(
         attack(&mut world, PLAYER_CTL, PLAYER),
         Err(ActionError::SelfTarget)
@@ -85,15 +87,19 @@ fn exposure_adds_half_only_after_armor_and_cannot_wrap() {
         );
     }
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 21, ORIGIN)));
-    assert!(world.admit(
-        TARGET,
-        ActorSetup {
-            armor: 8,
-            exposed: true,
-            ..actor(TARGET_CTL, 80, 13, NEAR)
-        }
-    ));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 21, ORIGIN))
+        .unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                armor: 8,
+                exposed: true,
+                ..actor(TARGET_CTL, 80, 13, NEAR)
+            },
+        )
+        .unwrap();
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
     assert_eq!(world.health(TARGET), Some(61));
 }
@@ -102,8 +108,12 @@ fn exposure_adds_half_only_after_armor_and_cannot_wrap() {
 fn clock_starts_at_zero_and_combat_uses_the_supplied_timestamp() {
     let mut world = World::default();
     assert_eq!(world.now(), Duration::ZERO);
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
     world.advance(Duration::from_secs(10)).unwrap();
     assert_eq!(world.now(), Duration::from_secs(10));
     let intent = Intent::Attack { target: TARGET };
@@ -120,8 +130,12 @@ fn clock_starts_at_zero_and_combat_uses_the_supplied_timestamp() {
 #[test]
 fn a_cooldown_is_ready_at_the_exact_deadline_but_not_one_nanosecond_before() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
     let start = Duration::from_nanos(67);
     let hit = Intent::Attack { target: TARGET };
     world.advance(start).unwrap();
@@ -178,8 +192,12 @@ fn critical_rolls_are_explicit_and_reproducible() {
     );
     fn first_attack(seed: u64) -> (ActionOutcome, u16) {
         let mut world = World::with_roll_seed(seed);
-        assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-        assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
         let hit = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
         (hit, world.health(TARGET).unwrap())
     }

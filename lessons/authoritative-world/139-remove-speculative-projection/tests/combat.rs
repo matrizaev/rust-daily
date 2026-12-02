@@ -47,16 +47,22 @@ fn elapsed_time_is_monotonic_and_clock_overflow_is_atomic() {
 #[test]
 fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
     let mut world = World::with_roll_seed(1); // Normal, then critical.
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(
-        TARGET,
-        ActorSetup {
-            armor: 20,
-            ..actor(TARGET_CTL, 100, 10, NEAR)
-        }
-    ));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                armor: 20,
+                ..actor(TARGET_CTL, 100, 10, NEAR)
+            },
+        )
+        .unwrap();
     let other = ActorId(3);
-    assert!(world.admit(other, actor(ControllerId(30), 100, 10, NEAR)));
+    world
+        .admit(other, actor(ControllerId(30), 100, 10, NEAR))
+        .unwrap();
     assert_eq!(
         attack(&mut world, PLAYER_CTL, TARGET),
         Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
@@ -81,8 +87,12 @@ fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
 #[test]
 fn delayed_projection_does_not_read_present_health() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
+        .unwrap();
     let hit = Intent::Attack { target: TARGET };
     let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
         panic!("expected combat");
@@ -114,8 +124,12 @@ fn delayed_projection_does_not_read_present_health() {
 #[test]
 fn projection_only_renders_defeat_from_its_authoritative_event() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 31, 20, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 31, 20, NEAR))
+        .unwrap();
     let ActionOutcome::Attack(survived) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
         panic!("expected combat");
     };
@@ -140,8 +154,12 @@ fn projection_only_renders_defeat_from_its_authoritative_event() {
 #[test]
 fn a_lethal_attack_publishes_final_health_before_defeat() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 13, 13, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 13, 13, NEAR))
+        .unwrap();
     let ActionOutcome::Attack(hit) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
         panic!("expected combat");
     };
@@ -176,8 +194,12 @@ fn a_lethal_attack_publishes_final_health_before_defeat() {
 #[test]
 fn consumer_failure_does_not_reverse_the_committed_attack() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
+        .unwrap();
     let hit = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
     let ActionOutcome::Attack(hit) = hit else {
         panic!("expected damage");

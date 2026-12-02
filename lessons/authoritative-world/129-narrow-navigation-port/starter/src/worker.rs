@@ -1,15 +1,6 @@
 use std::collections::VecDeque;
 
-use crate::{ControllerId, Position, RouteError, RouteRequest, RouteResult, World};
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct WorkerBusy;
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum DispatchError {
-    Route(RouteError),
-    Busy(WorkerBusy),
-}
+use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult, World};
 
 #[derive(Default)]
 pub struct InlineNavigator {
@@ -21,7 +12,7 @@ impl InlineNavigator {
         self.completed.pop_front()
     }
 
-    pub fn submit(&mut self, request: RouteRequest) -> Result<(), WorkerBusy> {
+    pub fn submit(&mut self, request: RouteRequest) {
         let from = request.origin();
         let to = request.destination();
         let mut waypoints = Vec::new();
@@ -30,7 +21,6 @@ impl InlineNavigator {
         }
         waypoints.push(to);
         self.completed.push_back(request.finish(waypoints));
-        Ok(())
     }
 }
 
@@ -39,9 +29,8 @@ pub fn queue_route(
     worker: &mut InlineNavigator,
     controller: ControllerId,
     destination: Position,
-) -> Result<(), DispatchError> {
-    let request = world
-        .request_route(controller, destination)
-        .map_err(DispatchError::Route)?;
-    worker.submit(request).map_err(DispatchError::Busy)
+) -> Result<(), RouteRequestError> {
+    let request = world.request_route(controller, destination)?;
+    worker.submit(request);
+    Ok(())
 }

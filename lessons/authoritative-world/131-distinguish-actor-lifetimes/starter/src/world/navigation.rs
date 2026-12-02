@@ -1,16 +1,31 @@
-use super::{ActionError, World};
+use super::{AuthorityError, World};
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RouteError {
+pub enum RouteRequestError {
     UnknownController,
     NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RouteApplyError {
+    UnknownActor,
+    ActorDefeated,
     StaleOrigin,
     StaleLifetime,
     InvalidPath,
+}
+
+impl From<AuthorityError> for RouteRequestError {
+    fn from(error: AuthorityError) -> Self {
+        match error {
+            AuthorityError::UnknownController => Self::UnknownController,
+            AuthorityError::NotExternal => Self::NotExternal,
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -54,19 +69,17 @@ impl World {
         &self,
         controller: ControllerId,
         destination: Position,
-    ) -> Result<RouteRequest, RouteError> {
-        let id = self
-            .external_actor(controller)
-            .map_err(|error| match error {
-                ActionError::NotExternal => RouteError::NotExternal,
-                _ => RouteError::UnknownController,
-            })?;
-        let actor = self.actors.get(&id).ok_or(RouteError::UnknownActor)?;
+    ) -> Result<RouteRequest, RouteRequestError> {
+        let id = self.external_actor(controller)?;
+        let actor = self
+            .actors
+            .get(&id)
+            .ok_or(RouteRequestError::UnknownActor)?;
         if !actor.life.is_alive() {
-            return Err(RouteError::ActorDefeated);
+            return Err(RouteRequestError::ActorDefeated);
         }
         if actor.position == destination {
-            return Err(RouteError::AlreadyThere);
+            return Err(RouteRequestError::AlreadyThere);
         }
         Ok(RouteRequest {
             actor: id,
@@ -75,19 +88,19 @@ impl World {
         })
     }
 
-    pub fn apply_route(&mut self, result: RouteResult) -> Result<MovementOutcome, RouteError> {
+    pub fn apply_route(&mut self, result: RouteResult) -> Result<MovementOutcome, RouteApplyError> {
         let actor = self
             .actors
             .get_mut(&result.actor)
-            .ok_or(RouteError::UnknownActor)?;
+            .ok_or(RouteApplyError::UnknownActor)?;
         if !actor.life.is_alive() {
-            return Err(RouteError::ActorDefeated);
+            return Err(RouteApplyError::ActorDefeated);
         }
         if actor.position != result.origin {
-            return Err(RouteError::StaleOrigin);
+            return Err(RouteApplyError::StaleOrigin);
         }
         if !straight_legs(result.origin, result.destination, &result.waypoints) {
-            return Err(RouteError::InvalidPath);
+            return Err(RouteApplyError::InvalidPath);
         }
         Ok(actor.relocate(result.actor, result.destination))
     }

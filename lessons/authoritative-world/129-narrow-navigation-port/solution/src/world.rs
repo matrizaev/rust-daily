@@ -13,7 +13,10 @@ mod navigation;
 mod time;
 
 pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{ActionError, ActionOutcome, ActionReport, Intent, decide_attack};
+pub use control::{
+    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
+    Intent, decide_attack,
+};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
@@ -30,9 +33,22 @@ pub(super) struct Actor {
     pub(super) inventory: Vec<Item>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AuthorityError {
+    UnknownController,
+    NotExternal,
+}
+
 struct ControllerAssignment {
     actor: ActorId,
     mode: ControlMode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdmissionError {
+    ActorAlreadyExists,
+    ControllerAlreadyAssigned,
+    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
@@ -44,19 +60,21 @@ pub struct World {
 }
 
 impl World {
-    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> bool {
-        if self.controllers.contains_key(&setup.controller) {
-            return false;
-        }
+    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
         if let ControlMode::Autonomous {
             target: Some(target),
         } = setup.mode
             && !self.actors.contains_key(&target)
         {
-            return false;
+            return Err(AdmissionError::UnknownAutonomousTarget);
         }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
-            return false;
+            return Err(AdmissionError::ActorAlreadyExists);
+        };
+        let std::collections::btree_map::Entry::Vacant(controller_slot) =
+            self.controllers.entry(setup.controller)
+        else {
+            return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         slot.insert(Actor {
             life: ActorLife::Alive {
@@ -70,14 +88,11 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        self.controllers.insert(
-            setup.controller,
-            ControllerAssignment {
-                actor: id,
-                mode: setup.mode,
-            },
-        );
-        true
+        controller_slot.insert(ControllerAssignment {
+            actor: id,
+            mode: setup.mode,
+        });
+        Ok(())
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
@@ -96,22 +111,22 @@ impl World {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {
+    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
         self.assignment(controller)
             .map(|assignment| assignment.actor)
     }
 
-    fn assignment(&self, controller: ControllerId) -> Result<&ControllerAssignment, ActionError> {
-        self.controllers
-            .get(&controller)
-            .ok_or(ActionError::UnknownController)
+    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
+        self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, ActionError> {
-        let assignment = self.assignment(controller)?;
+    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+        let assignment = self
+            .assignment(controller)
+            .ok_or(AuthorityError::UnknownController)?;
         match assignment.mode {
             ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(ActionError::NotExternal),
+            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
         }
     }
 }
