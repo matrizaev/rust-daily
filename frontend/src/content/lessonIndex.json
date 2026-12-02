@@ -1551,7 +1551,7 @@
     "conceptId": "controller-assignment-authority",
     "difficulty": "medium",
     "estimatedMinutes": 9,
-    "scenario": "The first attack command must act for its controller, not for a source chosen by the caller. Combat also introduces death: the supplied ActorLife distinguishes Alive(NonZeroU16) from Dead, where there is no living health. ActorSetup adds a controller ID and attack power. Wire those into admission and call the supplied attack, which already checks participants and applies the lifecycle transition."
+    "scenario": "On Day 1 the world could admit an actor and report its health. Today a player can ask to attack. If controller 10 is assigned to actor 1 and requests an attack on actor 2, actor 1 must do the attacking. The caller picks only the target; otherwise it could name someone else's actor as the attacker. An attack can also defeat an actor, so the world now needs to distinguish living health from death."
   },
   {
     "schemaVersion": 2,
