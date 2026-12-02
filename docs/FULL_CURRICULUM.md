@@ -55705,11 +55705,25 @@ impl NavigationWorker for RecordingNavigator {
 
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
-    let world = scenario();
+    let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
@@ -57473,11 +57487,25 @@ impl NavigationWorker for RecordingNavigator {
 
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
-    let world = scenario();
+    let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
@@ -59381,11 +59409,25 @@ impl NavigationWorker for RecordingNavigator {
 
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
-    let world = scenario();
+    let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
@@ -59637,7 +59679,7 @@ An actor can move away and back or request a different destination within one li
 
 ### Task
 
-Edit src/world/navigation.rs. Make request_route take &mut self. After its existing checks, use Actor::bump_route_revision and record the value on the request and result via finish. In apply_route, validate lifetime and liveness, then compare revisions instead of origins. Use the supplied Actor::relocate to apply a valid path. Replace StaleOrigin with StaleRevision and add RevisionExhausted when a bump fails.
+Edit only src/world/navigation.rs. Start with RouteError, RouteRequest::finish and the two route structs: carry revision beside generation and keep origin for path geometry. In World::request_route, take &mut self and call the supplied Actor::bump_route_revision after the existing checks. In World::apply_route, check lifetime and liveness, then compare revisions instead of origins. Apply a valid path through Actor::relocate. Replace StaleOrigin with StaleRevision and use RevisionExhausted for a failed bump or relocation. Leave straight_legs and the overflow test unchanged.
 
 ### Concept context
 
@@ -61387,10 +61429,24 @@ impl NavigationWorker for RecordingNavigator {
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
@@ -61703,6 +61759,8 @@ A revision distinguishes a restored position from an unchanged one and fences su
 **December 23, 2026 · Relevant work revisions**
 
 The revision increments at request creation rather than queue acceptance: selecting a replacement destination supersedes old work immediately. Authority and result application are still confined to World.
+
+The long tail of the editable file is the unchanged path check and overflow fixture. Review the stamp fields and `finish`, then the two World methods; `Actor::bump_route_revision` and `Actor::relocate` are supplied. Keep `origin` as path geometry, not as a freshness token.
 
 ---
 
@@ -63485,10 +63543,24 @@ impl NavigationWorker for RecordingNavigator {
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
@@ -63765,11 +63837,11 @@ Source: `lessons/authoritative-world/134-capture-committed-facts`
 
 ### Scenario
 
-The client adapter needs historical health after each hit. If it reads the actor during delayed publication, several hits appear to report the same current health. The damage consequence already holds a committed AppliedAttack; implement the display mapping without borrowing World.
+A client may publish two hits after both have committed, or after the target has left the world. Earlier attacks returned a structured result; the new, supplied client adapter makes it a publication contract. Replace the old ActorLife conversion helper at the attack’s commit site so the persistent life and the historical result come from the same transition.
 
 ### Task
 
-Edit ClientProjection::render in src/publication.rs. Read the supplied CombatConsequence with fact(). For DamageApplied, use the committed target and target_state. Produce one Health update with the positive value from Survived or zero for Defeated. Do not generate a defeat notification here; that is a different semantic consequence introduced later.
+Edit the final, applied-hit branch in World::attack in src/world/attack.rs. Use ActorLife::damaged with the already clamped positive damage. Match the resulting life to PostHitState without copying loot, commit that same life, and return AppliedAttack with the source, target, actual damage, and captured state. Leave validation, rolls, cooldown, and the blocked branch unchanged. ClientProjection::render is supplied and reads only the consequence.
 
 ### Concept context
 
@@ -63780,48 +63852,7 @@ Keep the exact facts from a commit so projections cannot accidentally reconstruc
 
 ### Starter project files
 
-#### `src/publication.rs` — editable
-
-Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/publication.rs`
-
-```rust
-use crate::{ActorId, CombatConsequence};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ClientUpdate {
-    Health { actor: ActorId, remaining: u16 },
-    Defeated { actor: ActorId },
-}
-
-pub trait CombatProjection {
-    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>);
-}
-
-pub struct ClientProjection;
-
-impl CombatProjection for ClientProjection {
-    fn render(&self, _event: &CombatConsequence, _output: &mut Vec<ClientUpdate>) {
-        todo!("project the historical state, not the current actor")
-    }
-}
-
-fn project_with<P: CombatProjection>(
-    events: &[CombatConsequence],
-    projection: P,
-) -> Vec<ClientUpdate> {
-    let mut output = Vec::with_capacity(events.len());
-    for event in events {
-        projection.render(event, &mut output);
-    }
-    output
-}
-
-pub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {
-    project_with(events, ClientProjection)
-}
-```
-
-#### `src/world/attack.rs` — readonly
+#### `src/world/attack.rs` — editable
 
 Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/world/attack.rs`
 
@@ -63830,7 +63861,7 @@ use std::num::NonZeroU16;
 
 use super::{ActionError, World};
 use crate::combat::RollStream;
-use crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};
+use crate::{ActorId, ActorLife, DamageFacts, Position, PostHitState, damage_amount};
 
 struct AttackFacts {
     source_alive: bool,
@@ -63873,14 +63904,7 @@ impl World {
         let Some(damage) = NonZeroU16::new(damage) else {
             return Ok(AttackOutcome::Blocked);
         };
-        let life_after = defender.life.damaged(damage.get());
-        defender.life = life_after;
-        Ok(AttackOutcome::Applied(AppliedAttack {
-            source,
-            target,
-            damage,
-            target_state: life_after.post_hit_state(),
-        }))
+        todo!("commit the new life and capture this hit's historical outcome")
     }
 }
 
@@ -63954,6 +63978,55 @@ impl AttackOutcome {
             Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
         }
     }
+}
+```
+
+#### `src/publication.rs` — readonly
+
+Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/publication.rs`
+
+```rust
+use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClientUpdate {
+    Health { actor: ActorId, remaining: u16 },
+    Defeated { actor: ActorId },
+}
+
+pub trait CombatProjection {
+    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>);
+}
+
+pub struct ClientProjection;
+
+impl CombatProjection for ClientProjection {
+    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>) {
+        output.push(match event.fact() {
+            CombatFact::DamageApplied { attack } => ClientUpdate::Health {
+                actor: attack.target(),
+                remaining: match attack.target_state() {
+                    PostHitState::Survived(health) => health.get(),
+                    PostHitState::Defeated => 0,
+                },
+            },
+        });
+    }
+}
+
+fn project_with<P: CombatProjection>(
+    events: &[CombatConsequence],
+    projection: P,
+) -> Vec<ClientUpdate> {
+    let mut output = Vec::with_capacity(events.len());
+    for event in events {
+        projection.render(event, &mut output);
+    }
+    output
+}
+
+pub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {
+    project_with(events, ClientProjection)
 }
 ```
 
@@ -64084,13 +64157,6 @@ impl ActorLife {
                 },
             },
             Self::Dead { .. } => self,
-        }
-    }
-
-    pub(crate) fn post_hit_state(self) -> PostHitState {
-        match self.living_health() {
-            Some(health) => PostHitState::Survived(health),
-            None => PostHitState::Defeated,
         }
     }
 }
@@ -65452,7 +65518,7 @@ fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
 }
 
 #[test]
-fn delayed_projection_does_not_read_present_health() {
+fn each_committed_attack_owns_its_history() {
     let mut world = World::default();
     assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN)));
     assert!(world.admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR)));
@@ -65465,6 +65531,17 @@ fn delayed_projection_does_not_read_present_health() {
         panic!("expected combat");
     };
     assert_eq!(world.health(TARGET), Some(40));
+    assert!(world.remove(TARGET));
+    assert_eq!(world.health(TARGET), None);
+    for (outcome, health) in [(first, 70), (second, 40)] {
+        let AttackOutcome::Applied(hit) = outcome else {
+            panic!("expected a committed hit");
+        };
+        assert_eq!(hit.source(), PLAYER);
+        assert_eq!(hit.target(), TARGET);
+        assert_eq!(hit.damage().get(), 30);
+        assert_eq!(hit.target_state(), PostHitState::Survived(health.try_into().unwrap()));
+    }
     let events: Vec<_> = [first, second]
         .into_iter()
         .flat_map(AttackOutcome::damage_consequence)
@@ -65603,10 +65680,24 @@ impl NavigationWorker for RecordingNavigator {
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
@@ -65731,8 +65822,8 @@ fn a_full_queue_gives_back_an_unchanged_request_for_retry() {
 
 ### Progressive hints
 
-1. The damage data already describes the past operation. Read it from the consequence rather than making a new actor lookup.
-2. Match PostHitState in the projection. Zero is only a display value for Defeated; it is not how the operation records death.
+1. The hit’s actual damage is already known. Compute the new lifecycle once and use that value for both the write and the receipt.
+2. Match life_after: Alive supplies the positive health for Survived; Dead supplies Defeated. Install life_after and return the private AppliedAttack with that captured state.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
@@ -65761,64 +65852,155 @@ fn a_full_queue_gives_back_an_unchanged_request_for_retry() {
 
 ### Authored solution
 
-#### `src/publication.rs`
+#### `src/world/attack.rs`
 
-Source: `lessons/authoritative-world/134-capture-committed-facts/solution/src/publication.rs`
+Source: `lessons/authoritative-world/134-capture-committed-facts/solution/src/world/attack.rs`
 
 ```rust
-use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};
+use std::num::NonZeroU16;
+
+use super::{ActionError, World};
+use crate::combat::RollStream;
+use crate::{ActorId, ActorLife, DamageFacts, Position, PostHitState, damage_amount};
+
+struct AttackFacts {
+    source_alive: bool,
+    target_health: Option<NonZeroU16>,
+    source_position: Position,
+    target_position: Position,
+}
+
+impl World {
+    pub(super) fn attack(
+        &mut self,
+        source: ActorId,
+        target: ActorId,
+    ) -> Result<AttackOutcome, ActionError> {
+        if source == target {
+            return Err(ActionError::SelfTarget);
+        }
+        let now = self.now();
+        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);
+        let attacker = attacker.ok_or(ActionError::UnknownActor)?;
+        let defender = defender.ok_or(ActionError::UnknownActor)?;
+        let target_health = check_attack(AttackFacts {
+            source_alive: attacker.life.is_alive(),
+            target_health: defender.life.living_health(),
+            source_position: attacker.position,
+            target_position: defender.position,
+        })?;
+        if !attacker.cooldown.is_ready(now) {
+            return Err(ActionError::CoolingDown);
+        }
+        let power = attacker.attack_power;
+        let facts = DamageFacts {
+            power,
+            armor: defender.armor,
+            exposed: defender.exposed,
+        };
+        let cooldown = super::Cooldown::after_attack(now).ok_or(ActionError::ClockOverflow)?;
+        let damage = damage_amount(facts, self.rolls.next()).min(target_health.get());
+        attacker.cooldown = cooldown;
+        let Some(damage) = NonZeroU16::new(damage) else {
+            return Ok(AttackOutcome::Blocked);
+        };
+        let life_after = defender.life.damaged(damage.get());
+        let target_state = match life_after {
+            ActorLife::Alive { health, .. } => PostHitState::Survived(health),
+            ActorLife::Dead { .. } => PostHitState::Defeated,
+        };
+        defender.life = life_after;
+        Ok(AttackOutcome::Applied(AppliedAttack {
+            source,
+            target,
+            damage,
+            target_state,
+        }))
+    }
+}
+
+fn check_attack(facts: AttackFacts) -> Result<NonZeroU16, ActionError> {
+    if !facts.source_alive {
+        return Err(ActionError::ActorDefeated);
+    }
+    let target_health = facts.target_health.ok_or(ActionError::TargetDefeated)?;
+    if facts.source_position.distance(facts.target_position) > 1 {
+        return Err(ActionError::OutOfRange);
+    }
+    Ok(target_health)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ClientUpdate {
-    Health { actor: ActorId, remaining: u16 },
-    Defeated { actor: ActorId },
+pub enum AttackOutcome {
+    Blocked,
+    Applied(AppliedAttack),
 }
 
-pub trait CombatProjection {
-    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AppliedAttack {
+    source: ActorId,
+    target: ActorId,
+    damage: NonZeroU16,
+    target_state: PostHitState,
 }
 
-pub struct ClientProjection;
-
-impl CombatProjection for ClientProjection {
-    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>) {
-        output.push(match event.fact() {
-            CombatFact::DamageApplied { attack } => ClientUpdate::Health {
-                actor: attack.target(),
-                remaining: match attack.target_state() {
-                    PostHitState::Survived(health) => health.get(),
-                    PostHitState::Defeated => 0,
-                },
-            },
-        });
+impl AppliedAttack {
+    pub fn source(&self) -> ActorId {
+        self.source
+    }
+    pub fn target(&self) -> ActorId {
+        self.target
+    }
+    pub fn damage(&self) -> NonZeroU16 {
+        self.damage
+    }
+    pub fn target_state(&self) -> PostHitState {
+        self.target_state
     }
 }
 
-fn project_with<P: CombatProjection>(
-    events: &[CombatConsequence],
-    projection: P,
-) -> Vec<ClientUpdate> {
-    let mut output = Vec::with_capacity(events.len());
-    for event in events {
-        projection.render(event, &mut output);
+impl World {
+    pub fn with_roll_seed(seed: u64) -> Self {
+        Self {
+            rolls: RollStream(seed),
+            ..Self::default()
+        }
     }
-    output
 }
 
-pub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {
-    project_with(events, ClientProjection)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
 }
 ```
 
 ### Completion explanation
 
-The client derives numeric display from the committed snapshot. Retaining the consequence across another attack keeps each displayed value tied to the right operation.
+The attack now captures the public history from the exact lifecycle transition it commits, without carrying corpse loot into the outcome. A delayed consumer needs neither the world nor a still-admitted target to report what happened.
 
 ### Author notes
 
 **December 25, 2026 · Capture committed state in outcomes**
 
-The first client adapter is supplied. The attack outcome already captures historical survival or defeat; this exercise protects that contract when values reach a real consumer. The delayed display test publishes two earlier hits after both commit.
+The first client adapter is supplied and cannot look up an actor. The learner edits the authoritative applied-hit branch, not the adapter: the old lifecycle conversion helper is removed so the branch captures `PostHitState` directly from the value it installs. The delayed display test checks both receipts after a second hit and after the target is removed.
 
 ---
 
@@ -66052,13 +66234,6 @@ impl ActorLife {
                 },
             },
             Self::Dead { .. } => self,
-        }
-    }
-
-    pub(crate) fn post_hit_state(self) -> PostHitState {
-        match self.living_health() {
-            Some(health) => PostHitState::Survived(health),
-            None => PostHitState::Defeated,
         }
     }
 }
@@ -66444,7 +66619,7 @@ use std::num::NonZeroU16;
 
 use super::{ActionError, World};
 use crate::combat::RollStream;
-use crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};
+use crate::{ActorId, ActorLife, DamageFacts, Position, PostHitState, damage_amount};
 
 struct AttackFacts {
     source_alive: bool,
@@ -66488,12 +66663,16 @@ impl World {
             return Ok(AttackOutcome::Blocked);
         };
         let life_after = defender.life.damaged(damage.get());
+        let target_state = match life_after {
+            ActorLife::Alive { health, .. } => PostHitState::Survived(health),
+            ActorLife::Dead { .. } => PostHitState::Defeated,
+        };
         defender.life = life_after;
         Ok(AttackOutcome::Applied(AppliedAttack {
             source,
             target,
             damage,
-            target_state: life_after.post_hit_state(),
+            target_state,
         }))
     }
 }
@@ -67526,7 +67705,7 @@ fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
 }
 
 #[test]
-fn delayed_projection_does_not_read_present_health() {
+fn each_committed_attack_owns_its_history() {
     let mut world = World::default();
     assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN)));
     assert!(world.admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR)));
@@ -67539,6 +67718,17 @@ fn delayed_projection_does_not_read_present_health() {
         panic!("expected combat");
     };
     assert_eq!(world.health(TARGET), Some(40));
+    assert!(world.remove(TARGET));
+    assert_eq!(world.health(TARGET), None);
+    for (outcome, health) in [(first, 70), (second, 40)] {
+        let AttackOutcome::Applied(hit) = outcome else {
+            panic!("expected a committed hit");
+        };
+        assert_eq!(hit.source(), PLAYER);
+        assert_eq!(hit.target(), TARGET);
+        assert_eq!(hit.damage().get(), 30);
+        assert_eq!(hit.target_state(), PostHitState::Survived(health.try_into().unwrap()));
+    }
     let events: Vec<_> = [first, second]
         .into_iter()
         .flat_map(AttackOutcome::damage_consequence)
@@ -67677,10 +67867,24 @@ impl NavigationWorker for RecordingNavigator {
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
@@ -67991,11 +68195,11 @@ Source: `lessons/authoritative-world/136-one-owner-per-consequence`
 
 ### Scenario
 
-Defeat now needs its own semantic event: the client may retire an actor, and another consumer may record a defeat. Neither should infer it from zero display health. The supplied projection understands the new Defeated fact, but only combat’s semantic mapping should derive it.
+Combat now supplies a sealed Defeated consequence derived from an applied hit. The old client adapter still generates its own defeat notification from zero display health, so a lethal hit publishes defeat twice. The canonical combat producer is supplied; remove the downstream producer, not one of the messages after the fact.
 
 ### Task
 
-Edit AttackOutcome::defeat_consequence in src/world/attack.rs. From Applied with PostHitState::Defeated, produce one CombatConsequence(CombatFact::Defeated { actor }) for the attack’s target. Return None for a surviving hit or a block. Leave the client projection unchanged and do not query World.
+Edit ClientProjection::render in src/publication.rs. Trace the two paths that can emit ClientUpdate::Defeated. Keep the Health update for every DamageApplied fact, including a lethal hit, and emit Defeated only for CombatFact::Defeated. Do not deduplicate the vector or change combat. If you need to check the authoritative producer, read AttackOutcome::defeat_consequence in src/world/attack.rs.
 
 ### Concept context
 
@@ -68006,7 +68210,62 @@ Stop duplicate notifications by mapping events from their authoritative producer
 
 ### Starter project files
 
-#### `src/world/attack.rs` — editable
+#### `src/publication.rs` — editable
+
+Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/publication.rs`
+
+```rust
+use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClientUpdate {
+    Health { actor: ActorId, remaining: u16 },
+    Defeated { actor: ActorId },
+}
+
+pub trait CombatProjection {
+    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>);
+}
+
+pub struct ClientProjection;
+
+impl CombatProjection for ClientProjection {
+    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>) {
+        // Legacy clients retired the actor locally before combat published defeats.
+        let update = match event.fact() {
+            CombatFact::DamageApplied { attack } => ClientUpdate::Health {
+                actor: attack.target(),
+                remaining: match attack.target_state() {
+                    PostHitState::Survived(health) => health.get(),
+                    PostHitState::Defeated => 0,
+                },
+            },
+            CombatFact::Defeated { actor } => ClientUpdate::Defeated { actor },
+        };
+        output.push(update);
+        if let ClientUpdate::Health { actor, remaining: 0 } = update {
+            output.push(ClientUpdate::Defeated { actor });
+        }
+    }
+}
+
+fn project_with<P: CombatProjection>(
+    events: &[CombatConsequence],
+    projection: P,
+) -> Vec<ClientUpdate> {
+    let mut output = Vec::with_capacity(events.len());
+    for event in events {
+        projection.render(event, &mut output);
+    }
+    output
+}
+
+pub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {
+    project_with(events, ClientProjection)
+}
+```
+
+#### `src/world/attack.rs` — readonly
 
 Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/world/attack.rs`
 
@@ -68015,7 +68274,7 @@ use std::num::NonZeroU16;
 
 use super::{ActionError, World};
 use crate::combat::RollStream;
-use crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};
+use crate::{ActorId, ActorLife, DamageFacts, Position, PostHitState, damage_amount};
 
 struct AttackFacts {
     source_alive: bool,
@@ -68059,12 +68318,16 @@ impl World {
             return Ok(AttackOutcome::Blocked);
         };
         let life_after = defender.life.damaged(damage.get());
+        let target_state = match life_after {
+            ActorLife::Alive { health, .. } => PostHitState::Survived(health),
+            ActorLife::Dead { .. } => PostHitState::Defeated,
+        };
         defender.life = life_after;
         Ok(AttackOutcome::Applied(AppliedAttack {
             source,
             target,
             damage,
-            target_state: life_after.post_hit_state(),
+            target_state,
         }))
     }
 }
@@ -68144,58 +68407,15 @@ impl AttackOutcome {
 
 impl AttackOutcome {
     pub fn defeat_consequence(self) -> Option<CombatConsequence> {
-        None
+        match self {
+            Self::Applied(attack) if attack.target_state == PostHitState::Defeated => {
+                Some(CombatConsequence(CombatFact::Defeated {
+                    actor: attack.target,
+                }))
+            }
+            _ => None,
+        }
     }
-}
-```
-
-#### `src/publication.rs` — readonly
-
-Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/publication.rs`
-
-```rust
-use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ClientUpdate {
-    Health { actor: ActorId, remaining: u16 },
-    Defeated { actor: ActorId },
-}
-
-pub trait CombatProjection {
-    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>);
-}
-
-pub struct ClientProjection;
-
-impl CombatProjection for ClientProjection {
-    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>) {
-        output.push(match event.fact() {
-            CombatFact::DamageApplied { attack } => ClientUpdate::Health {
-                actor: attack.target(),
-                remaining: match attack.target_state() {
-                    PostHitState::Survived(health) => health.get(),
-                    PostHitState::Defeated => 0,
-                },
-            },
-            CombatFact::Defeated { actor } => ClientUpdate::Defeated { actor },
-        });
-    }
-}
-
-fn project_with<P: CombatProjection>(
-    events: &[CombatConsequence],
-    projection: P,
-) -> Vec<ClientUpdate> {
-    let mut output = Vec::with_capacity(events.len());
-    for event in events {
-        projection.render(event, &mut output);
-    }
-    output
-}
-
-pub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {
-    project_with(events, ClientProjection)
 }
 ```
 
@@ -68326,13 +68546,6 @@ impl ActorLife {
                 },
             },
             Self::Dead { .. } => self,
-        }
-    }
-
-    pub(crate) fn post_hit_state(self) -> PostHitState {
-        match self.living_health() {
-            Some(health) => PostHitState::Survived(health),
-            None => PostHitState::Defeated,
         }
     }
 }
@@ -69713,10 +69926,15 @@ fn projection_only_renders_defeat_from_its_authoritative_event() {
         death.fact(),
         CombatFact::Defeated { actor: TARGET }
     ));
-    assert_eq!(
-        project_combat(&[death]),
-        [ClientUpdate::Defeated { actor: TARGET }]
-    );
+    let damage = lethal.damage_consequence().expect("missing damage");
+    let health = ClientUpdate::Health {
+        actor: TARGET,
+        remaining: 0,
+    };
+    let defeated = ClientUpdate::Defeated { actor: TARGET };
+    assert_eq!(project_combat(&[damage, death]), [health, defeated]);
+    assert_eq!(project_combat(&[damage]), [health]);
+    assert_eq!(project_combat(&[death]), [defeated]);
     assert_eq!(survived.defeat_consequence(), None);
     assert_eq!(AttackOutcome::Blocked.defeat_consequence(), None);
 }
@@ -69823,10 +70041,24 @@ impl NavigationWorker for RecordingNavigator {
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
@@ -69951,195 +70183,127 @@ fn a_full_queue_gives_back_an_unchanged_request_for_retry() {
 
 ### Progressive hints
 
-1. The result is historical. Only a committed applied attack can carry evidence of defeat.
-2. Use the applied result’s target_state and target fields. The other outcomes do not produce a separate defeat fact.
+1. A defeated PostHitState tells the health projection what number to display. It does not authorize another defeat notification.
+2. Remove the extra push after the match. Each consumed fact should translate to exactly one update; only the explicit Defeated fact produces the defeat update.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
 
 ```json
 {
-  "mode": "backend-cargo-test",
-  "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
+  "mode": "all",
+  "validations": [
     {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
+      "mode": "backend-cargo-test",
+      "timeoutMs": 10000,
+      "dependencySet": "std",
+      "testFiles": [
+        {
+          "path": "tests/world.rs",
+          "sourcePath": "tests/world.rs"
+        },
+        {
+          "path": "tests/combat.rs",
+          "sourcePath": "tests/combat.rs"
+        },
+        {
+          "path": "tests/navigation.rs",
+          "sourcePath": "tests/navigation.rs"
+        }
+      ]
     },
     {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
-    },
-    {
-      "path": "tests/navigation.rs",
-      "sourcePath": "tests/navigation.rs"
+      "mode": "backend-compile-fail",
+      "timeoutMs": 10000,
+      "dependencySet": "std",
+      "cases": [
+        {
+          "name": "consequence-cannot-be-fabricated",
+          "expectedDiagnostics": [
+            "private"
+          ],
+          "sourcePath": "compile_fail/consequence_cannot_be_fabricated.rs"
+        }
+      ]
     }
   ]
 }
 ```
 
-### Authored solution
+#### Compile-fail fixtures
 
-#### `src/world/attack.rs`
+##### consequence-cannot-be-fabricated
 
-Source: `lessons/authoritative-world/136-one-owner-per-consequence/solution/src/world/attack.rs`
+Source: `lessons/authoritative-world/136-one-owner-per-consequence/compile_fail/consequence_cannot_be_fabricated.rs`
 
 ```rust
-use std::num::NonZeroU16;
-
-use super::{ActionError, World};
-use crate::combat::RollStream;
-use crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};
-
-struct AttackFacts {
-    source_alive: bool,
-    target_health: Option<NonZeroU16>,
-    source_position: Position,
-    target_position: Position,
+use rust_daily_lesson::{ActorId, CombatConsequence, CombatFact};
+fn main() {
+    let _forged = CombatConsequence(CombatFact::Defeated { actor: ActorId(1) });
 }
+```
 
-impl World {
-    pub(super) fn attack(
-        &mut self,
-        source: ActorId,
-        target: ActorId,
-    ) -> Result<AttackOutcome, ActionError> {
-        if source == target {
-            return Err(ActionError::SelfTarget);
-        }
-        let now = self.now();
-        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);
-        let attacker = attacker.ok_or(ActionError::UnknownActor)?;
-        let defender = defender.ok_or(ActionError::UnknownActor)?;
-        let target_health = check_attack(AttackFacts {
-            source_alive: attacker.life.is_alive(),
-            target_health: defender.life.living_health(),
-            source_position: attacker.position,
-            target_position: defender.position,
-        })?;
-        if !attacker.cooldown.is_ready(now) {
-            return Err(ActionError::CoolingDown);
-        }
-        let power = attacker.attack_power;
-        let facts = DamageFacts {
-            power,
-            armor: defender.armor,
-            exposed: defender.exposed,
-        };
-        let cooldown = super::Cooldown::after_attack(now).ok_or(ActionError::ClockOverflow)?;
-        let damage = damage_amount(facts, self.rolls.next()).min(target_health.get());
-        attacker.cooldown = cooldown;
-        let Some(damage) = NonZeroU16::new(damage) else {
-            return Ok(AttackOutcome::Blocked);
-        };
-        let life_after = defender.life.damaged(damage.get());
-        defender.life = life_after;
-        Ok(AttackOutcome::Applied(AppliedAttack {
-            source,
-            target,
-            damage,
-            target_state: life_after.post_hit_state(),
-        }))
-    }
-}
+### Authored solution
 
-fn check_attack(facts: AttackFacts) -> Result<NonZeroU16, ActionError> {
-    if !facts.source_alive {
-        return Err(ActionError::ActorDefeated);
-    }
-    let target_health = facts.target_health.ok_or(ActionError::TargetDefeated)?;
-    if facts.source_position.distance(facts.target_position) > 1 {
-        return Err(ActionError::OutOfRange);
-    }
-    Ok(target_health)
-}
+#### `src/publication.rs`
+
+Source: `lessons/authoritative-world/136-one-owner-per-consequence/solution/src/publication.rs`
+
+```rust
+use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackOutcome {
-    Blocked,
-    Applied(AppliedAttack),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AppliedAttack {
-    source: ActorId,
-    target: ActorId,
-    damage: NonZeroU16,
-    target_state: PostHitState,
-}
-
-impl AppliedAttack {
-    pub fn source(&self) -> ActorId {
-        self.source
-    }
-    pub fn target(&self) -> ActorId {
-        self.target
-    }
-    pub fn damage(&self) -> NonZeroU16 {
-        self.damage
-    }
-    pub fn target_state(&self) -> PostHitState {
-        self.target_state
-    }
-}
-
-impl World {
-    pub fn with_roll_seed(seed: u64) -> Self {
-        Self {
-            rolls: RollStream(seed),
-            ..Self::default()
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
+pub enum ClientUpdate {
+    Health { actor: ActorId, remaining: u16 },
     Defeated { actor: ActorId },
 }
 
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
+pub trait CombatProjection {
+    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>);
+}
+
+pub struct ClientProjection;
+
+impl CombatProjection for ClientProjection {
+    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>) {
+        output.push(match event.fact() {
+            CombatFact::DamageApplied { attack } => ClientUpdate::Health {
+                actor: attack.target(),
+                remaining: match attack.target_state() {
+                    PostHitState::Survived(health) => health.get(),
+                    PostHitState::Defeated => 0,
+                },
+            },
+            CombatFact::Defeated { actor } => ClientUpdate::Defeated { actor },
+        });
     }
 }
 
-impl AttackOutcome {
-    pub fn defeat_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Applied(attack) if attack.target_state == PostHitState::Defeated => {
-                Some(CombatConsequence(CombatFact::Defeated {
-                    actor: attack.target,
-                }))
-            }
-            _ => None,
-        }
+fn project_with<P: CombatProjection>(
+    events: &[CombatConsequence],
+    projection: P,
+) -> Vec<ClientUpdate> {
+    let mut output = Vec::with_capacity(events.len());
+    for event in events {
+        projection.render(event, &mut output);
     }
+    output
+}
+
+pub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {
+    project_with(events, ClientProjection)
 }
 ```
 
 ### Completion explanation
 
-Defeat has a single owner: the mapping from committed combat. Consumers can inspect or display a fact but cannot create an authoritative consequence by wrapping a fabricated fact.
+The adapter no longer owns any defeat decision. A lethal damage fact alone still projects health, and only combat’s separate defeat fact projects a defeat notification. Removing the extra production path avoids both duplicate messages and a deduplication ledger.
 
 ### Author notes
 
 **December 27, 2026 · Single producer for semantic consequences**
 
-The new facts are still individually derived. The next lesson composes a canonical ordered stream. This exercise protects attribution and absence of defeat on a block or surviving hit.
+The starter includes a legacy client notification path alongside the new sealed defeat fact. The learner removes the legacy producer rather than making publication deduplicate its output. Test both facts together and each alone; also retain the block and survival cases. The next lesson composes the facts into one ordered stream.
 
 ---
 
@@ -70182,7 +70346,7 @@ use std::num::NonZeroU16;
 
 use super::{ActionError, World};
 use crate::combat::RollStream;
-use crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};
+use crate::{ActorId, ActorLife, DamageFacts, Position, PostHitState, damage_amount};
 
 struct AttackFacts {
     source_alive: bool,
@@ -70226,12 +70390,16 @@ impl World {
             return Ok(AttackOutcome::Blocked);
         };
         let life_after = defender.life.damaged(damage.get());
+        let target_state = match life_after {
+            ActorLife::Alive { health, .. } => PostHitState::Survived(health),
+            ActorLife::Dead { .. } => PostHitState::Defeated,
+        };
         defender.life = life_after;
         Ok(AttackOutcome::Applied(AppliedAttack {
             source,
             target,
             damage,
-            target_state: life_after.post_hit_state(),
+            target_state,
         }))
     }
 }
@@ -70456,13 +70624,6 @@ impl ActorLife {
                 },
             },
             Self::Dead { .. } => self,
-        }
-    }
-
-    pub(crate) fn post_hit_state(self) -> PostHitState {
-        match self.living_health() {
-            Some(health) => PostHitState::Survived(health),
-            None => PostHitState::Defeated,
         }
     }
 }
@@ -72028,10 +72189,24 @@ impl NavigationWorker for RecordingNavigator {
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
@@ -72227,7 +72402,7 @@ use std::num::NonZeroU16;
 
 use super::{ActionError, World};
 use crate::combat::RollStream;
-use crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};
+use crate::{ActorId, ActorLife, DamageFacts, Position, PostHitState, damage_amount};
 
 struct AttackFacts {
     source_alive: bool,
@@ -72271,12 +72446,16 @@ impl World {
             return Ok(AttackOutcome::Blocked);
         };
         let life_after = defender.life.damaged(damage.get());
+        let target_state = match life_after {
+            ActorLife::Alive { health, .. } => PostHitState::Survived(health),
+            ActorLife::Dead { .. } => PostHitState::Defeated,
+        };
         defender.life = life_after;
         Ok(AttackOutcome::Applied(AppliedAttack {
             source,
             target,
             damage,
-            target_state: life_after.post_hit_state(),
+            target_state,
         }))
     }
 }
@@ -72629,13 +72808,6 @@ impl ActorLife {
                 },
             },
             Self::Dead { .. } => self,
-        }
-    }
-
-    pub(crate) fn post_hit_state(self) -> PostHitState {
-        match self.living_health() {
-            Some(health) => PostHitState::Survived(health),
-            None => PostHitState::Defeated,
         }
     }
 }
@@ -73097,7 +73269,7 @@ use std::num::NonZeroU16;
 
 use super::{ActionError, World};
 use crate::combat::RollStream;
-use crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};
+use crate::{ActorId, ActorLife, DamageFacts, Position, PostHitState, damage_amount};
 
 struct AttackFacts {
     source_alive: bool,
@@ -73141,12 +73313,16 @@ impl World {
             return Ok(AttackOutcome::Blocked);
         };
         let life_after = defender.life.damaged(damage.get());
+        let target_state = match life_after {
+            ActorLife::Alive { health, .. } => PostHitState::Survived(health),
+            ActorLife::Dead { .. } => PostHitState::Defeated,
+        };
         defender.life = life_after;
         Ok(AttackOutcome::Applied(AppliedAttack {
             source,
             target,
             damage,
-            target_state: life_after.post_hit_state(),
+            target_state,
         }))
     }
 }
@@ -74299,10 +74475,24 @@ impl NavigationWorker for RecordingNavigator {
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
@@ -74784,13 +74974,6 @@ impl ActorLife {
             Self::Dead { .. } => self,
         }
     }
-
-    pub(crate) fn post_hit_state(self) -> PostHitState {
-        match self.living_health() {
-            Some(health) => PostHitState::Survived(health),
-            None => PostHitState::Defeated,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -75200,7 +75383,7 @@ use std::num::NonZeroU16;
 
 use super::{ActionError, World};
 use crate::combat::RollStream;
-use crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};
+use crate::{ActorId, ActorLife, DamageFacts, Position, PostHitState, damage_amount};
 
 struct AttackFacts {
     source_alive: bool,
@@ -75244,12 +75427,16 @@ impl World {
             return Ok(AttackOutcome::Blocked);
         };
         let life_after = defender.life.damaged(damage.get());
+        let target_state = match life_after {
+            ActorLife::Alive { health, .. } => PostHitState::Survived(health),
+            ActorLife::Dead { .. } => PostHitState::Defeated,
+        };
         defender.life = life_after;
         Ok(AttackOutcome::Applied(AppliedAttack {
             source,
             target,
             damage,
-            target_state: life_after.post_hit_state(),
+            target_state,
         }))
     }
 }
@@ -76487,10 +76674,24 @@ impl NavigationWorker for RecordingNavigator {
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
@@ -76947,13 +77148,6 @@ impl ActorLife {
             Self::Dead { .. } => self,
         }
     }
-
-    pub(crate) fn post_hit_state(self) -> PostHitState {
-        match self.living_health() {
-            Some(health) => PostHitState::Survived(health),
-            None => PostHitState::Defeated,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -77393,7 +77587,7 @@ use std::num::NonZeroU16;
 
 use super::{ActionError, World};
 use crate::combat::RollStream;
-use crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};
+use crate::{ActorId, ActorLife, DamageFacts, Position, PostHitState, damage_amount};
 
 struct AttackFacts {
     source_alive: bool,
@@ -77437,12 +77631,16 @@ impl World {
             return Ok(AttackOutcome::Blocked);
         };
         let life_after = defender.life.damaged(damage.get());
+        let target_state = match life_after {
+            ActorLife::Alive { health, .. } => PostHitState::Survived(health),
+            ActorLife::Dead { .. } => PostHitState::Defeated,
+        };
         defender.life = life_after;
         Ok(AttackOutcome::Applied(AppliedAttack {
             source,
             target,
             damage,
-            target_state: life_after.post_hit_state(),
+            target_state,
         }))
     }
 }
@@ -78316,6 +78514,11 @@ fn projection_preserves_historical_health_and_orders_defeat_last() {
     assert_eq!(hit.damage().get(), 11);
     assert_eq!(hit.target_state(), PostHitState::Defeated);
     assert_eq!(world.health(TARGET), Some(0));
+    assert_eq!(
+        attack(&mut world, PLAYER_CTL, TARGET),
+        Err(ActionError::TargetDefeated)
+    );
+    assert!(world.remove(TARGET));
     let events: Vec<_> = first.consequences().chain(second.consequences()).collect();
     assert_eq!(
         project_combat(&events),
@@ -78333,10 +78536,6 @@ fn projection_preserves_historical_health_and_orders_defeat_last() {
     );
     assert_eq!(project_combat(&events[..2]).len(), 2); // Damage snapshots never add a defeat notification.
     assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::TargetDefeated)
-    );
 }
 
 #[test]
@@ -78449,10 +78648,24 @@ impl NavigationWorker for RecordingNavigator {
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();

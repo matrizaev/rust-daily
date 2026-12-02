@@ -182,10 +182,15 @@ fn projection_only_renders_defeat_from_its_authoritative_event() {
         death.fact(),
         CombatFact::Defeated { actor: TARGET }
     ));
-    assert_eq!(
-        project_combat(&[death]),
-        [ClientUpdate::Defeated { actor: TARGET }]
-    );
+    let damage = lethal.damage_consequence().expect("missing damage");
+    let health = ClientUpdate::Health {
+        actor: TARGET,
+        remaining: 0,
+    };
+    let defeated = ClientUpdate::Defeated { actor: TARGET };
+    assert_eq!(project_combat(&[damage, death]), [health, defeated]);
+    assert_eq!(project_combat(&[damage]), [health]);
+    assert_eq!(project_combat(&[death]), [defeated]);
     assert_eq!(survived.defeat_consequence(), None);
     assert_eq!(AttackOutcome::Blocked.defeat_consequence(), None);
 }

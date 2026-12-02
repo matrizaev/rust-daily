@@ -159,7 +159,7 @@ fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
 }
 
 #[test]
-fn delayed_projection_does_not_read_present_health() {
+fn each_committed_attack_owns_its_history() {
     let mut world = World::default();
     assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN)));
     assert!(world.admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR)));
@@ -172,6 +172,17 @@ fn delayed_projection_does_not_read_present_health() {
         panic!("expected combat");
     };
     assert_eq!(world.health(TARGET), Some(40));
+    assert!(world.remove(TARGET));
+    assert_eq!(world.health(TARGET), None);
+    for (outcome, health) in [(first, 70), (second, 40)] {
+        let AttackOutcome::Applied(hit) = outcome else {
+            panic!("expected a committed hit");
+        };
+        assert_eq!(hit.source(), PLAYER);
+        assert_eq!(hit.target(), TARGET);
+        assert_eq!(hit.damage().get(), 30);
+        assert_eq!(hit.target_state(), PostHitState::Survived(health.try_into().unwrap()));
+    }
     let events: Vec<_> = [first, second]
         .into_iter()
         .flat_map(AttackOutcome::damage_consequence)

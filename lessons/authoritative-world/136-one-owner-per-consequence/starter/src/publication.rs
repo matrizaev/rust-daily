@@ -14,7 +14,8 @@ pub struct ClientProjection;
 
 impl CombatProjection for ClientProjection {
     fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>) {
-        output.push(match event.fact() {
+        // Legacy clients retired the actor locally before combat published defeats.
+        let update = match event.fact() {
             CombatFact::DamageApplied { attack } => ClientUpdate::Health {
                 actor: attack.target(),
                 remaining: match attack.target_state() {
@@ -23,7 +24,11 @@ impl CombatProjection for ClientProjection {
                 },
             },
             CombatFact::Defeated { actor } => ClientUpdate::Defeated { actor },
-        });
+        };
+        output.push(update);
+        if let ClientUpdate::Health { actor, remaining: 0 } = update {
+            output.push(ClientUpdate::Defeated { actor });
+        }
     }
 }
 

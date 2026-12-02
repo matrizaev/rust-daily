@@ -1,4 +1,4 @@
-use crate::{ActorId, CombatConsequence};
+use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClientUpdate {
@@ -13,8 +13,16 @@ pub trait CombatProjection {
 pub struct ClientProjection;
 
 impl CombatProjection for ClientProjection {
-    fn render(&self, _event: &CombatConsequence, _output: &mut Vec<ClientUpdate>) {
-        todo!("project the historical state, not the current actor")
+    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>) {
+        output.push(match event.fact() {
+            CombatFact::DamageApplied { attack } => ClientUpdate::Health {
+                actor: attack.target(),
+                remaining: match attack.target_state() {
+                    PostHitState::Survived(health) => health.get(),
+                    PostHitState::Defeated => 0,
+                },
+            },
+        });
     }
 }
 

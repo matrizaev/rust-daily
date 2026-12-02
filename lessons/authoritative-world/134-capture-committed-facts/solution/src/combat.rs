@@ -57,13 +57,6 @@ impl ActorLife {
             Self::Dead { .. } => self,
         }
     }
-
-    pub(crate) fn post_hit_state(self) -> PostHitState {
-        match self.living_health() {
-            Some(health) => PostHitState::Survived(health),
-            None => PostHitState::Defeated,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy)]

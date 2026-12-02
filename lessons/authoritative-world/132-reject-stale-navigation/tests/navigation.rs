@@ -94,10 +94,24 @@ impl NavigationWorker for RecordingNavigator {
 #[test]
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
+    let bot = ControllerId(2);
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            mode: ControlMode::Autonomous { target: None },
+            controller: bot,
+            ..setup()
+        },
+    ));
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&mut world, &mut worker, ControllerId(99), DESTINATION),
         Err(DispatchError::Route(RouteError::UnknownController))
+    );
+    assert!(worker.request.is_none());
+    assert_eq!(
+        queue_route(&mut world, &mut worker, bot, DESTINATION),
+        Err(DispatchError::Route(RouteError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();

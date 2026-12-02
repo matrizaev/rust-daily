@@ -10,18 +10,18 @@
   "conceptId": "semantic-consequence-ownership",
   "difficulty": "medium",
   "estimatedMinutes": 6,
-  "scenario": "Defeat now needs its own semantic event: the client may retire an actor, and another consumer may record a defeat. Neither should infer it from zero display health. The supplied projection understands the new Defeated fact, but only combat’s semantic mapping should derive it.",
-  "instructions": "Edit AttackOutcome::defeat_consequence in src/world/attack.rs. From Applied with PostHitState::Defeated, produce one CombatConsequence(CombatFact::Defeated { actor }) for the attack’s target. Return None for a surviving hit or a block. Leave the client projection unchanged and do not query World.",
+  "scenario": "Combat now supplies a sealed Defeated consequence derived from an applied hit. The old client adapter still generates its own defeat notification from zero display health, so a lethal hit publishes defeat twice. The canonical combat producer is supplied; remove the downstream producer, not one of the messages after the fact.",
+  "instructions": "Edit ClientProjection::render in src/publication.rs. Trace the two paths that can emit ClientUpdate::Defeated. Keep the Health update for every DamageApplied fact, including a lethal hit, and emit Defeated only for CombatFact::Defeated. Do not deduplicate the vector or change combat. If you need to check the authoritative producer, read AttackOutcome::defeat_consequence in src/world/attack.rs.",
   "files": [
     {
-      "path": "src/world/attack.rs",
+      "path": "src/publication.rs",
       "role": "editable",
-      "sourcePath": "starter/src/world/attack.rs"
+      "sourcePath": "starter/src/publication.rs"
     },
     {
-      "path": "src/publication.rs",
+      "path": "src/world/attack.rs",
       "role": "readonly",
-      "sourcePath": "starter/src/publication.rs"
+      "sourcePath": "starter/src/world/attack.rs"
     },
     {
       "path": "src/lib.rs",
@@ -92,35 +92,54 @@
   "hints": [
     {
       "level": 1,
-      "body": "The result is historical. Only a committed applied attack can carry evidence of defeat."
+      "body": "A defeated PostHitState tells the health projection what number to display. It does not authorize another defeat notification."
     },
     {
       "level": 2,
-      "body": "Use the applied result’s target_state and target fields. The other outcomes do not produce a separate defeat fact."
+      "body": "Remove the extra push after the match. Each consumed fact should translate to exactly one update; only the explicit Defeated fact produces the defeat update."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use std::num::NonZeroU16;\n\nuse super::{ActionError, World};\nuse crate::combat::RollStream;\nuse crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};\n\nstruct AttackFacts {\n    source_alive: bool,\n    target_health: Option<NonZeroU16>,\n    source_position: Position,\n    target_position: Position,\n}\n\nimpl World {\n    pub(super) fn attack(\n        &mut self,\n        source: ActorId,\n        target: ActorId,\n    ) -> Result<AttackOutcome, ActionError> {\n        if source == target {\n            return Err(ActionError::SelfTarget);\n        }\n        let now = self.now();\n        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);\n        let attacker = attacker.ok_or(ActionError::UnknownActor)?;\n        let defender = defender.ok_or(ActionError::UnknownActor)?;\n        let target_health = check_attack(AttackFacts {\n            source_alive: attacker.life.is_alive(),\n            target_health: defender.life.living_health(),\n            source_position: attacker.position,\n            target_position: defender.position,\n        })?;\n        if !attacker.cooldown.is_ready(now) {\n            return Err(ActionError::CoolingDown);\n        }\n        let power = attacker.attack_power;\n        let facts = DamageFacts {\n            power,\n            armor: defender.armor,\n            exposed: defender.exposed,\n        };\n        let cooldown = super::Cooldown::after_attack(now).ok_or(ActionError::ClockOverflow)?;\n        let damage = damage_amount(facts, self.rolls.next()).min(target_health.get());\n        attacker.cooldown = cooldown;\n        let Some(damage) = NonZeroU16::new(damage) else {\n            return Ok(AttackOutcome::Blocked);\n        };\n        let life_after = defender.life.damaged(damage.get());\n        defender.life = life_after;\n        Ok(AttackOutcome::Applied(AppliedAttack {\n            source,\n            target,\n            damage,\n            target_state: life_after.post_hit_state(),\n        }))\n    }\n}\n\nfn check_attack(facts: AttackFacts) -> Result<NonZeroU16, ActionError> {\n    if !facts.source_alive {\n        return Err(ActionError::ActorDefeated);\n    }\n    let target_health = facts.target_health.ok_or(ActionError::TargetDefeated)?;\n    if facts.source_position.distance(facts.target_position) > 1 {\n        return Err(ActionError::OutOfRange);\n    }\n    Ok(target_health)\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum AttackOutcome {\n    Blocked,\n    Applied(AppliedAttack),\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct AppliedAttack {\n    source: ActorId,\n    target: ActorId,\n    damage: NonZeroU16,\n    target_state: PostHitState,\n}\n\nimpl AppliedAttack {\n    pub fn source(&self) -> ActorId {\n        self.source\n    }\n    pub fn target(&self) -> ActorId {\n        self.target\n    }\n    pub fn damage(&self) -> NonZeroU16 {\n        self.damage\n    }\n    pub fn target_state(&self) -> PostHitState {\n        self.target_state\n    }\n}\n\nimpl World {\n    pub fn with_roll_seed(seed: u64) -> Self {\n        Self {\n            rolls: RollStream(seed),\n            ..Self::default()\n        }\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct CombatConsequence(CombatFact);\n\nimpl CombatConsequence {\n    pub fn fact(self) -> CombatFact {\n        self.0\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum CombatFact {\n    DamageApplied { attack: AppliedAttack },\n    Defeated { actor: ActorId },\n}\n\nimpl AttackOutcome {\n    pub fn damage_consequence(self) -> Option<CombatConsequence> {\n        match self {\n            Self::Blocked => None,\n            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),\n        }\n    }\n}\n\nimpl AttackOutcome {\n    pub fn defeat_consequence(self) -> Option<CombatConsequence> {\n        match self {\n            Self::Applied(attack) if attack.target_state == PostHitState::Defeated => {\n                Some(CombatConsequence(CombatFact::Defeated {\n                    actor: attack.target,\n                }))\n            }\n            _ => None,\n        }\n    }\n}\n"
+      "solutionCode": "use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ClientUpdate {\n    Health { actor: ActorId, remaining: u16 },\n    Defeated { actor: ActorId },\n}\n\npub trait CombatProjection {\n    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>);\n}\n\npub struct ClientProjection;\n\nimpl CombatProjection for ClientProjection {\n    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>) {\n        output.push(match event.fact() {\n            CombatFact::DamageApplied { attack } => ClientUpdate::Health {\n                actor: attack.target(),\n                remaining: match attack.target_state() {\n                    PostHitState::Survived(health) => health.get(),\n                    PostHitState::Defeated => 0,\n                },\n            },\n            CombatFact::Defeated { actor } => ClientUpdate::Defeated { actor },\n        });\n    }\n}\n\nfn project_with<P: CombatProjection>(\n    events: &[CombatConsequence],\n    projection: P,\n) -> Vec<ClientUpdate> {\n    let mut output = Vec::with_capacity(events.len());\n    for event in events {\n        projection.render(event, &mut output);\n    }\n    output\n}\n\npub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {\n    project_with(events, ClientProjection)\n}\n"
     }
   ],
-  "completionExplanation": "Defeat has a single owner: the mapping from committed combat. Consumers can inspect or display a fact but cannot create an authoritative consequence by wrapping a fabricated fact.",
+  "completionExplanation": "The adapter no longer owns any defeat decision. A lethal damage fact alone still projects health, and only combat’s separate defeat fact projects a defeat notification. Removing the extra production path avoids both duplicate messages and a deduplication ledger.",
   "validation": {
-    "mode": "backend-cargo-test",
-    "timeoutMs": 10000,
-    "dependencySet": "std",
-    "testFiles": [
+    "mode": "all",
+    "validations": [
       {
-        "path": "tests/world.rs",
-        "sourcePath": "tests/world.rs"
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/world.rs",
+            "sourcePath": "tests/world.rs"
+          },
+          {
+            "path": "tests/combat.rs",
+            "sourcePath": "tests/combat.rs"
+          },
+          {
+            "path": "tests/navigation.rs",
+            "sourcePath": "tests/navigation.rs"
+          }
+        ]
       },
       {
-        "path": "tests/combat.rs",
-        "sourcePath": "tests/combat.rs"
-      },
-      {
-        "path": "tests/navigation.rs",
-        "sourcePath": "tests/navigation.rs"
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "consequence-cannot-be-fabricated",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/consequence_cannot_be_fabricated.rs"
+          }
+        ]
       }
     ]
   },
