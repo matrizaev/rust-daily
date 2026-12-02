@@ -877,16 +877,16 @@ The first outcome must retain the facts belonging to the first committed operati
 
 #### Task
 
-Map an already captured `PostHitState` to the health displayed for that hit.
-The adapter must not look up the current actor or infer a defeat notification.
-
-The output consumer must no longer require access to mutable world state to reconstruct the historical result.
+Complete the applied-hit branch in `World::attack`. Use the same lifecycle
+transition to update the defender and capture the attack's `PostHitState`.
+The supplied adapter displays those committed facts without looking up the
+current actor.
 
 #### Required behavior
 
 - The first outcome captures a living actor with 70 health.
 - The second outcome captures a living actor with 50 health.
-- Later state changes do not alter previously produced outcomes.
+- Later hits and even actor removal do not alter previously produced outcomes.
 
 These examples are illustrative. Adapt exact APIs to the cumulative project's actual design.
 

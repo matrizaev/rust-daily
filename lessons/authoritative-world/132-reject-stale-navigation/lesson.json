@@ -11,7 +11,7 @@
   "difficulty": "advanced",
   "estimatedMinutes": 9,
   "scenario": "An actor can move away and back or request a different destination within one lifetime. The supplied Actor::relocate now updates a navigation revision only on actual movement and returns the same typed result for direct moves and routes. Use that revision to supersede older requests while keeping unchanged moves and combat from invalidating them.",
-  "instructions": "Edit src/world/navigation.rs. Make request_route take &mut self. After its existing checks, use Actor::bump_route_revision and record the value on the request and result via finish. In apply_route, validate lifetime and liveness, then compare revisions instead of origins. Use the supplied Actor::relocate to apply a valid path. Replace StaleOrigin with StaleRevision and add RevisionExhausted when a bump fails.",
+  "instructions": "Edit only src/world/navigation.rs. Start with RouteError, RouteRequest::finish and the two route structs: carry revision beside generation and keep origin for path geometry. In World::request_route, take &mut self and call the supplied Actor::bump_route_revision after the existing checks. In World::apply_route, check lifetime and liveness, then compare revisions instead of origins. Apply a valid path through Actor::relocate. Replace StaleOrigin with StaleRevision and use RevisionExhausted for a failed bump or relocation. Leave straight_legs and the overflow test unchanged.",
   "files": [
     {
       "path": "src/world/navigation.rs",

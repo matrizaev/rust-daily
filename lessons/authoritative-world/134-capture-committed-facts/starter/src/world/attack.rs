@@ -2,7 +2,7 @@ use std::num::NonZeroU16;
 
 use super::{ActionError, World};
 use crate::combat::RollStream;
-use crate::{ActorId, DamageFacts, Position, PostHitState, damage_amount};
+use crate::{ActorId, ActorLife, DamageFacts, Position, PostHitState, damage_amount};
 
 struct AttackFacts {
     source_alive: bool,
@@ -45,14 +45,7 @@ impl World {
         let Some(damage) = NonZeroU16::new(damage) else {
             return Ok(AttackOutcome::Blocked);
         };
-        let life_after = defender.life.damaged(damage.get());
-        defender.life = life_after;
-        Ok(AttackOutcome::Applied(AppliedAttack {
-            source,
-            target,
-            damage,
-            target_state: life_after.post_hit_state(),
-        }))
+        todo!("commit the new life and capture this hit's historical outcome")
     }
 }
 

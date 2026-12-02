@@ -242,6 +242,11 @@ fn projection_preserves_historical_health_and_orders_defeat_last() {
     assert_eq!(hit.damage().get(), 11);
     assert_eq!(hit.target_state(), PostHitState::Defeated);
     assert_eq!(world.health(TARGET), Some(0));
+    assert_eq!(
+        attack(&mut world, PLAYER_CTL, TARGET),
+        Err(ActionError::TargetDefeated)
+    );
+    assert!(world.remove(TARGET));
     let events: Vec<_> = first.consequences().chain(second.consequences()).collect();
     assert_eq!(
         project_combat(&events),
@@ -259,10 +264,6 @@ fn projection_preserves_historical_health_and_orders_defeat_last() {
     );
     assert_eq!(project_combat(&events[..2]).len(), 2); // Damage snapshots never add a defeat notification.
     assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::TargetDefeated)
-    );
 }
 
 #[test]

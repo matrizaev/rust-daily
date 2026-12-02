@@ -74,9 +74,9 @@ commits.
 | Host entry point | Contract |
 | --- | --- |
 | `World::admit`, `World::remove` | Manage active lifetimes and their assignments. |
-| `World::submit`, `World::collect_loot` | Authorize and commit independent actions. |
+| `World::submit`, `World::collect_loot` | Authorize external controllers and commit independent actions. |
 | `World::observe`, `World::set_autonomous_target` | Capture scoped facts and configure policy targets. |
-| `World::request_route`, `queue_route`, `World::apply_route` | Capture work, offer it to a worker, and readmit a result. |
+| `World::request_route`, `queue_route`, `World::apply_route` | Authorize external controllers before capturing or offering work; readmit results only when their stamps are valid. |
 | `World::advance`, `run_turn` | Drive monotonic gameplay time and coordinate a full turn. |
 | `AttackOutcome::consequences`, `project_combat` | Derive ordered facts and project them without access to the world. |
 
@@ -107,8 +107,10 @@ The lifecycle transition is supplied context. It starts in `world/life.rs`,
 expands to include loot in lesson 120, and moves to pure `combat.rs` in lesson
 125. Movement, scoped observations and exclusive control enter at their first
 use (lessons 112, 113 and 115). Lesson 118 introduces the structured attack
-result. The publication chapter derives consequences from that result without
-changing how attacks commit.
+result. In lesson 134 the learner captures the public history from the same
+lifecycle transition the attack commits. In lesson 136 the learner removes the
+client's legacy defeat inference so only the combat-derived consequence can
+produce that notification.
 As the runtime grows, `world.rs` keeps the actor registry and lifecycle;
 controller execution, attacks, loot, time, and navigation use separate world
 modules. Pure combat math, observations, worker composition, publication, and
@@ -182,9 +184,9 @@ by keeping a request across world mutation and drop.
 
 | Dec | Order | Lesson | Primary concept | Editable artifact | Level | Min |
 | --: | --: | --- | --- | --- | --- | --: |
-| 25 | 134 | Capture committed facts | `historical-combat-facts` | `src/publication.rs` | medium | 7 |
+| 25 | 134 | Capture committed facts | `historical-combat-facts` | `src/world/attack.rs` | medium | 7 |
 | 26 | 135 | Scope observations to their consumers | `consumer-scoped-observation` | `src/observation.rs` | medium | 8 |
-| 27 | 136 | One owner per consequence | `semantic-consequence-ownership` | `src/world/attack.rs` | medium | 6 |
+| 27 | 136 | One owner per consequence | `semantic-consequence-ownership` | `src/publication.rs` | medium | 6 |
 | 28 | 137 | Preserve semantic output order | `ordered-semantic-consequences` | `src/world/attack.rs` | easy | 5 |
 | 29 | 138 | Test through production APIs | `production-api-regression` | `src/world/combat_regression.rs` | medium | 7 |
 | 30 | 139 | Remove speculative abstractions | `concrete-over-speculative` | `src/publication.rs` | medium | 7 |

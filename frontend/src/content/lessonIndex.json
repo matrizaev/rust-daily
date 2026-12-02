@@ -1873,7 +1873,7 @@
     "conceptId": "historical-combat-facts",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The client adapter needs historical health after each hit. If it reads the actor during delayed publication, several hits appear to report the same current health. The damage consequence already holds a committed AppliedAttack; implement the display mapping without borrowing World."
+    "scenario": "A client may publish two hits after both have committed, or after the target has left the world. Earlier attacks returned a structured result; the new, supplied client adapter makes it a publication contract. Replace the old ActorLife conversion helper at the attack’s commit site so the persistent life and the historical result come from the same transition."
   },
   {
     "schemaVersion": 2,
@@ -1901,7 +1901,7 @@
     "conceptId": "semantic-consequence-ownership",
     "difficulty": "medium",
     "estimatedMinutes": 6,
-    "scenario": "Defeat now needs its own semantic event: the client may retire an actor, and another consumer may record a defeat. Neither should infer it from zero display health. The supplied projection understands the new Defeated fact, but only combat’s semantic mapping should derive it."
+    "scenario": "Combat now supplies a sealed Defeated consequence derived from an applied hit. The old client adapter still generates its own defeat notification from zero display health, so a lethal hit publishes defeat twice. The canonical combat producer is supplied; remove the downstream producer, not one of the messages after the fact."
   },
   {
     "schemaVersion": 2,
