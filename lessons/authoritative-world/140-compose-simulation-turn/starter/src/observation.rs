@@ -1,16 +1,24 @@
-use crate::{ActionError, ActorId, ControllerId, Position, World};
+use std::num::NonZeroU16;
+
+use crate::{ActionError, ActorId, ActorLife, ControllerId, Position, World};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Observation {
-    pub own: OwnActor,
-    pub target: VisibleActor,
+pub enum ObservedLife {
+    Alive(NonZeroU16),
+    Dead,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Liveness {
+    Alive,
+    Dead,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OwnActor {
     pub id: ActorId,
     pub position: Position,
-    pub health: u16,
+    pub life: ObservedLife,
     pub inventory_items: usize,
 }
 
@@ -18,7 +26,13 @@ pub struct OwnActor {
 pub struct VisibleActor {
     pub id: ActorId,
     pub position: Position,
-    pub alive: bool,
+    pub liveness: Liveness,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Observation {
+    pub own: OwnActor,
+    pub target: VisibleActor,
 }
 
 impl World {
@@ -28,20 +42,27 @@ impl World {
         target: ActorId,
     ) -> Result<Observation, ActionError> {
         let source = self.actor_for(controller)?;
-        let own = OwnActor {
-            id: source,
-            position: self.position(source).ok_or(ActionError::UnknownActor)?,
-            health: self.health(source).ok_or(ActionError::UnknownActor)?,
-            inventory_items: self
-                .inventory(source)
-                .ok_or(ActionError::UnknownActor)?
-                .len(),
-        };
-        let target = VisibleActor {
-            id: target,
-            position: self.position(target).ok_or(ActionError::UnknownActor)?,
-            alive: self.health(target).ok_or(ActionError::UnknownActor)? != 0,
-        };
-        Ok(Observation { own, target })
+        let own = self.actor_view(source).ok_or(ActionError::UnknownActor)?;
+        let seen = self.actor_view(target).ok_or(ActionError::UnknownActor)?;
+        Ok(Observation {
+            own: OwnActor {
+                id: source,
+                position: own.position,
+                inventory_items: own.inventory.len(),
+                life: match own.life {
+                    ActorLife::Alive { health, .. } => ObservedLife::Alive(health),
+                    ActorLife::Dead { .. } => ObservedLife::Dead,
+                },
+            },
+            target: VisibleActor {
+                id: target,
+                position: seen.position,
+                liveness: if seen.life.is_alive() {
+                    Liveness::Alive
+                } else {
+                    Liveness::Dead
+                },
+            },
+        })
     }
 }

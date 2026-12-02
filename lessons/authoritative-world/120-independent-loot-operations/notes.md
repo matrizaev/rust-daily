@@ -2,4 +2,4 @@
 
 **December 11, 2026 · Independent gameplay commits**
 
-Loot is deliberately public to living adjacent actors; there is no kill-ownership policy. A corpse stores at most one item. Tests reject early, remote and repeated claims without undoing health changes.
+The existing attack still calls the same transition. Only its supporting lifecycle expands to carry the optional item; PostHitState remains independent of loot. The collection fixture checks living, out-of-range and repeated requests.

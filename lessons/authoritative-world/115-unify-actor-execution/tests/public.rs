@@ -15,6 +15,7 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
+        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -40,11 +41,15 @@ fn world_applies_hits_and_handles_missing_targets() {
         world.submit(PLAYER_CTL, Intent::Attack { target: TARGET }),
         Ok(())
     );
-    assert_eq!(world.health(TARGET), Some(10));
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Alive(10.try_into().unwrap()))
+    );
     assert_eq!(
         world.submit(PLAYER_CTL, Intent::Attack { target: TARGET }),
         Ok(())
     );
+    assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead));
     assert_eq!(world.health(TARGET), Some(0));
     assert_eq!(
         world.submit(
@@ -85,16 +90,30 @@ fn only_the_assigned_living_actor_can_move() {
         Err(ActionError::UnknownController)
     );
     assert_eq!(
-        world.submit(PLAYER_CTL, Intent::Attack { target: TARGET }),
-        Ok(())
+        world.move_actor(PLAYER_CTL, ORIGIN),
+        Ok(MovementOutcome::Unchanged { actor: PLAYER })
+    );
+    assert!(
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .is_ok()
     );
     assert_eq!(
         world.move_actor(TARGET_CTL, FAR),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(world.position(TARGET), Some(NEAR));
-    assert_eq!(world.move_actor(PLAYER_CTL, FAR), Ok(()));
-    assert_eq!(world.position(PLAYER), Some(FAR));
+    let first = world.move_actor(PLAYER_CTL, FAR);
+    world.move_actor(PLAYER_CTL, ORIGIN).unwrap();
+    assert_eq!(
+        first,
+        Ok(MovementOutcome::Moved {
+            actor: PLAYER,
+            from: ORIGIN,
+            to: FAR
+        })
+    );
+    assert_eq!(world.position(PLAYER), Some(ORIGIN));
 }
 
 #[test]
@@ -105,24 +124,24 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
     let mut snapshot = world.observe(PLAYER_CTL, TARGET).unwrap();
     assert_eq!(
         snapshot.own,
-        ObservedActor {
+        OwnActor {
             id: PLAYER,
             position: ORIGIN,
-            health: 100
+            life: ObservedLife::Alive(100.try_into().unwrap())
         }
     );
     assert_eq!(
         snapshot.target,
-        ObservedActor {
+        VisibleActor {
             id: TARGET,
             position: NEAR,
-            health: 80
+            liveness: Liveness::Alive
         }
     );
-    assert_eq!(world.move_actor(TARGET_CTL, FAR), Ok(()));
-    snapshot.target.health = 1;
+    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    snapshot.target.liveness = Liveness::Dead;
     assert_eq!(snapshot.target.position, NEAR);
-    assert_eq!(snapshot.target.health, 1);
+    assert_eq!(snapshot.target.liveness, Liveness::Dead);
     assert_eq!(world.health(TARGET), Some(80));
     assert_eq!(
         world.observe(PLAYER_CTL, TARGET).unwrap().target.position,
@@ -152,7 +171,7 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
         decide_attack(&world.observe(PLAYER_CTL, PLAYER).unwrap()),
         None
     );
-    assert_eq!(world.move_actor(TARGET_CTL, FAR), Ok(()));
+    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
     assert_eq!(
         decide_attack(&world.observe(PLAYER_CTL, TARGET).unwrap()),
         None
@@ -163,13 +182,66 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
     let mut world = World::default();
     assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+    assert!(world.admit(
+        TARGET,
+        ActorSetup {
+            mode: ControlMode::Autonomous {
+                target: Some(PLAYER)
+            },
+            ..actor(TARGET_CTL, 80, 13, NEAR)
+        }
+    ));
     let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.submit(TARGET_CTL, proposal), Ok(()));
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(
+        world.submit(TARGET_CTL, proposal),
+        Err(ActionError::NotExternal)
+    );
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(
+        world.run_autonomous_controller(PLAYER_CTL),
+        Err(ActionError::NotAutonomous)
+    );
+    assert!(
+        world
+            .run_autonomous_controller(TARGET_CTL)
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .is_ok()
+    );
+    assert_eq!(world.health(PLAYER), Some(87));
+    assert_eq!(world.health(TARGET), Some(60));
+}
+
+#[test]
+fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
+    let mut world = World::default();
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR)));
+    assert_eq!(
+        world.submit(PLAYER_CTL, Intent::Attack { target: PLAYER }),
+        Err(ActionError::SelfTarget)
+    );
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(world.health(TARGET), Some(20));
+
     assert_eq!(
         world.submit(PLAYER_CTL, Intent::Attack { target: TARGET }),
         Ok(())
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(
+        world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
+        Err(ActionError::ActorDefeated)
+    );
+    assert_eq!(
+        world.submit(PLAYER_CTL, Intent::Attack { target: TARGET }),
+        Err(ActionError::TargetDefeated)
+    );
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead));
+    assert_eq!(world.health(TARGET), Some(0));
 }

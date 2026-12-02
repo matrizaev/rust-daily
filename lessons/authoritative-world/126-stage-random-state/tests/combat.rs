@@ -16,6 +16,7 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
+        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -167,4 +168,38 @@ fn critical_rolls_are_explicit_and_reproducible() {
     let first = first_attack(8);
     assert_eq!(first.1, 40);
     assert_eq!(first, first_attack(8));
+}
+
+#[test]
+fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
+    let mut world = World::with_roll_seed(1); // Normal, then critical.
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    assert!(world.admit(
+        TARGET,
+        ActorSetup {
+            armor: 20,
+            ..actor(TARGET_CTL, 100, 10, NEAR)
+        }
+    ));
+    let other = ActorId(3);
+    assert!(world.admit(other, actor(ControllerId(30), 100, 10, NEAR)));
+    assert_eq!(
+        attack(&mut world, PLAYER_CTL, TARGET),
+        Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
+    );
+    let follow_up = Intent::Attack { target: other };
+    assert_eq!(
+        world.submit(PLAYER_CTL, follow_up),
+        Err(ActionError::CoolingDown)
+    );
+    world.advance(ATTACK_COOLDOWN).unwrap();
+    assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
+    assert_eq!(world.health(other), Some(60));
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Alive {
+            health: 100.try_into().unwrap(),
+            potential_drop: None
+        })
+    );
 }

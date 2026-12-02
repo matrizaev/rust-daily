@@ -1,24 +1,25 @@
 use std::collections::{HashMap, hash_map::Entry};
 
-use crate::{ActorId, ActorSetup, ControllerId, Item, Position};
+use crate::{ActorId, ActorSetup, ControlMode, ControllerId, Item, Position};
 use std::time::Duration;
 use time::Cooldown;
 
-struct Actor {
-    health: u16,
-    position: Position,
+pub(super) struct Actor {
+    pub(super) life: ActorLife,
+    pub(super) position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    drop: Option<Item>,
-    inventory: Vec<Item>,
+    pub(super) inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor,
     UnknownController,
+    NotExternal,
+    NotAutonomous,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -27,10 +28,15 @@ pub enum ActionError {
     ClockOverflow,
 }
 
+struct ControllerAssignment {
+    actor: ActorId,
+    mode: ControlMode,
+}
+
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ActorId>,
+    controllers: HashMap<ControllerId, ControllerAssignment>,
     time: Option<Duration>,
 }
 
@@ -39,44 +45,92 @@ impl World {
         if self.controllers.contains_key(&setup.controller) {
             return false;
         }
+        if let ControlMode::Autonomous {
+            target: Some(target),
+        } = setup.mode
+            && !self.actors.contains_key(&target)
+        {
+            return false;
+        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return false;
         };
         slot.insert(Actor {
-            health: setup.health.get(),
+            life: ActorLife::Alive {
+                health: setup.health,
+                potential_drop: setup.drop,
+            },
             position: setup.position,
             attack_power: setup.attack_power,
             armor: setup.armor,
             cooldown: Cooldown::default(),
             exposed: setup.exposed,
-            drop: setup.drop,
             inventory: Vec::new(),
         });
-        self.controllers.insert(setup.controller, id);
+        self.controllers.insert(
+            setup.controller,
+            ControllerAssignment {
+                actor: id,
+                mode: setup.mode,
+            },
+        );
         true
     }
 
+    pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
+        self.actor_view(id).map(|actor| actor.life)
+    }
+
     pub fn health(&self, id: ActorId) -> Option<u16> {
-        self.actors.get(&id).map(|actor| actor.health)
+        self.life_of(id).map(ActorLife::projected_health)
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actors.get(&id).map(|actor| actor.position)
+        self.actor_view(id).map(|actor| actor.position)
+    }
+
+    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+        self.actors.get(&id)
     }
 
     pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {
+        self.assignment(controller)
+            .map(|assignment| assignment.actor)
+    }
+
+    fn assignment(&self, controller: ControllerId) -> Result<&ControllerAssignment, ActionError> {
         self.controllers
             .get(&controller)
-            .copied()
             .ok_or(ActionError::UnknownController)
     }
-    fn move_actor(&mut self, id: ActorId, position: Position) -> Result<(), ActionError> {
+
+    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, ActionError> {
+        let assignment = self.assignment(controller)?;
+        match assignment.mode {
+            ControlMode::External => Ok(assignment.actor),
+            ControlMode::Autonomous { .. } => Err(ActionError::NotExternal),
+        }
+    }
+    fn move_actor(
+        &mut self,
+        id: ActorId,
+        position: Position,
+    ) -> Result<MovementOutcome, ActionError> {
         let actor = self.actors.get_mut(&id).ok_or(ActionError::UnknownActor)?;
-        if actor.health == 0 {
+        if !actor.life.is_alive() {
             return Err(ActionError::ActorDefeated);
         }
+
+        let from = actor.position;
+        if position == from {
+            return Ok(MovementOutcome::Unchanged { actor: id });
+        }
         actor.position = position;
-        Ok(())
+        Ok(MovementOutcome::Moved {
+            actor: id,
+            from,
+            to: position,
+        })
     }
 }
 
@@ -84,15 +138,14 @@ mod control;
 
 mod attack;
 
-pub use attack::{AttackOutcome, CombatEvent, DamageFacts, damage_amount};
+pub use attack::{
+    AppliedAttack, AttackOutcome, CombatConsequence, CombatFact, DamageFacts, damage_amount,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionOutcome {
     Attack(AttackOutcome),
-    Moved {
-        actor: ActorId,
-        destination: Position,
-    },
+    Movement(MovementOutcome),
 }
 
 mod loot;
@@ -102,3 +155,18 @@ pub use loot::{LootCollected, LootError};
 mod time;
 
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
+
+mod life;
+pub use life::{ActorLife, PostHitState};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MovementOutcome {
+    Unchanged {
+        actor: ActorId,
+    },
+    Moved {
+        actor: ActorId,
+        from: Position,
+        to: Position,
+    },
+}

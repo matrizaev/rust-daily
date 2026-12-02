@@ -10,8 +10,8 @@
   "conceptId": "semantic-no-change",
   "difficulty": "medium",
   "estimatedMinutes": 7,
-  "scenario": "Blocked attacks are legal, but a caller cannot distinguish one from an attack that removed health. The intent adapter already expects a typed outcome rather than (). It also now accepts relocation as a Move intent, so it needs to wrap the combat-specific outcome separately.",
-  "instructions": "Edit src/world/attack.rs. Change World::attack to return Result<AttackOutcome, ActionError> for the supplied intent adapter. Keep existing eligibility errors. Return Ok(Blocked) for zero effective damage; otherwise cap damage at current health, subtract it, and return Ok(Damage { damage }) with the actual health loss. Use the supplied enum.",
+  "scenario": "The host needs to distinguish a rejected attack, an armored block and an applied hit. The supplied data model uses Blocked and a private AppliedAttack with positive actual damage and PostHitState. The intent adapter now wraps MovementOutcome for moves, rather than inferring whether they happened.",
+  "instructions": "Edit src/world/attack.rs. Return Result<AttackOutcome, ActionError>. Keep existing rejections. Cap damage at the target’s living health and use NonZeroU16::new to separate Blocked from an applied hit. For an applied hit commit ActorLife::damaged, then build the supplied AppliedAttack from source, target, the positive amount, and the transition result’s post_hit_state(). Leave its fields private.",
   "files": [
     {
       "path": "src/world/attack.rs",
@@ -44,6 +44,11 @@
       "sourcePath": "starter/src/world/control.rs"
     },
     {
+      "path": "src/world/life.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/life.rs"
+    },
+    {
       "path": "tests/world.rs",
       "role": "test",
       "sourcePath": "tests/world.rs"
@@ -57,31 +62,50 @@
   "hints": [
     {
       "level": 1,
-      "body": "A fully absorbed hit and a rejected request both preserve health, but only one was eligible."
+      "body": "Rejection belongs in Err. Within successful execution, actual health loss distinguishes a block from a hit."
     },
     {
       "level": 2,
-      "body": "Compute the amount capped by current health before changing the target. A zero result selects Blocked, not Err."
+      "body": "Clamp to target_health.get(), then match NonZeroU16::new. Build the applied result from the newly installed life, not from a second lookup."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use super::{ActionError, World};\nuse crate::{ActorId, Position};\n\nstruct AttackFacts {\n    source_alive: bool,\n    target_alive: bool,\n    source_position: Position,\n    target_position: Position,\n}\n\nimpl World {\n    pub(super) fn attack(\n        &mut self,\n        source: ActorId,\n        target: ActorId,\n    ) -> Result<AttackOutcome, ActionError> {\n        if source == target {\n            return Err(ActionError::SelfTarget);\n        }\n        let attacker = self.actors.get(&source).ok_or(ActionError::UnknownActor)?;\n        let source_alive = attacker.health != 0;\n        let source_position = attacker.position;\n        let power = attacker.attack_power;\n        let defender = self\n            .actors\n            .get_mut(&target)\n            .ok_or(ActionError::UnknownActor)?;\n        check_attack(AttackFacts {\n            source_alive,\n            target_alive: defender.health != 0,\n            source_position,\n            target_position: defender.position,\n        })?;\n        let damage = damage_amount(power, defender.armor).min(defender.health);\n        if damage == 0 {\n            return Ok(AttackOutcome::Blocked);\n        }\n        defender.health -= damage;\n        Ok(AttackOutcome::Damage { damage })\n    }\n}\n\nfn check_attack(facts: AttackFacts) -> Result<(), ActionError> {\n    if !facts.source_alive {\n        return Err(ActionError::ActorDefeated);\n    }\n    if !facts.target_alive {\n        return Err(ActionError::TargetDefeated);\n    }\n    if facts.source_position.distance(facts.target_position) > 1 {\n        return Err(ActionError::OutOfRange);\n    }\n    Ok(())\n}\n\n/// Compute nominal damage before clamping at the target's remaining health.\npub fn damage_amount(power: u16, armor: u16) -> u16 {\n    power.saturating_sub(armor)\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub enum AttackOutcome {\n    Blocked,\n    Damage { damage: u16 },\n}\n"
+      "solutionCode": "use std::num::NonZeroU16;\n\nuse super::{ActionError, World};\nuse crate::{ActorId, Position, PostHitState};\n\nstruct AttackFacts {\n    source_alive: bool,\n    target_health: Option<NonZeroU16>,\n    source_position: Position,\n    target_position: Position,\n}\n\nimpl World {\n    pub(super) fn attack(\n        &mut self,\n        source: ActorId,\n        target: ActorId,\n    ) -> Result<AttackOutcome, ActionError> {\n        if source == target {\n            return Err(ActionError::SelfTarget);\n        }\n        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);\n        let attacker = attacker.ok_or(ActionError::UnknownActor)?;\n        let defender = defender.ok_or(ActionError::UnknownActor)?;\n        let power = attacker.attack_power;\n        let target_health = check_attack(AttackFacts {\n            source_alive: attacker.life.is_alive(),\n            target_health: defender.life.living_health(),\n            source_position: attacker.position,\n            target_position: defender.position,\n        })?;\n        let damage = damage_amount(power, defender.armor).min(target_health.get());\n        let Some(damage) = NonZeroU16::new(damage) else {\n            return Ok(AttackOutcome::Blocked);\n        };\n        let life_after = defender.life.damaged(damage.get());\n        defender.life = life_after;\n        Ok(AttackOutcome::Applied(AppliedAttack {\n            source,\n            target,\n            damage,\n            target_state: life_after.post_hit_state(),\n        }))\n    }\n}\n\nfn check_attack(facts: AttackFacts) -> Result<NonZeroU16, ActionError> {\n    if !facts.source_alive {\n        return Err(ActionError::ActorDefeated);\n    }\n    let target_health = facts.target_health.ok_or(ActionError::TargetDefeated)?;\n    if facts.source_position.distance(facts.target_position) > 1 {\n        return Err(ActionError::OutOfRange);\n    }\n    Ok(target_health)\n}\n\n/// Compute nominal damage before clamping at the target's remaining health.\npub fn damage_amount(power: u16, armor: u16) -> u16 {\n    power.saturating_sub(armor)\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum AttackOutcome {\n    Blocked,\n    Applied(AppliedAttack),\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct AppliedAttack {\n    source: ActorId,\n    target: ActorId,\n    damage: NonZeroU16,\n    target_state: PostHitState,\n}\n\nimpl AppliedAttack {\n    pub fn source(&self) -> ActorId {\n        self.source\n    }\n    pub fn target(&self) -> ActorId {\n        self.target\n    }\n    pub fn damage(&self) -> NonZeroU16 {\n        self.damage\n    }\n    pub fn target_state(&self) -> PostHitState {\n        self.target_state\n    }\n}\n"
     }
   ],
-  "completionExplanation": "Result distinguishes rule rejection from a completed operation; the successful variants distinguish zero from actual change. Callers no longer have to infer missing effects from health or guess why damage was zero.",
+  "completionExplanation": "Only the world can construct an AppliedAttack. Its positive loss and explicit historical survival or defeat cannot be confused with a block. Movement keeps its own outcome; it does not borrow combat’s semantics.",
   "validation": {
-    "mode": "backend-cargo-test",
-    "timeoutMs": 10000,
-    "dependencySet": "std",
-    "testFiles": [
+    "mode": "all",
+    "validations": [
       {
-        "path": "tests/world.rs",
-        "sourcePath": "tests/world.rs"
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/world.rs",
+            "sourcePath": "tests/world.rs"
+          },
+          {
+            "path": "tests/combat.rs",
+            "sourcePath": "tests/combat.rs"
+          }
+        ]
       },
       {
-        "path": "tests/combat.rs",
-        "sourcePath": "tests/combat.rs"
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "applied-attack-is-private",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/applied_attack_is_private.rs"
+          }
+        ]
       }
     ]
   },

@@ -29,6 +29,11 @@ fn fixture() -> World {
             id,
             ActorSetup {
                 controller,
+                mode: if id == BOT {
+                    ControlMode::Autonomous { target: None }
+                } else {
+                    ControlMode::External
+                },
                 position,
                 health: 40.try_into().unwrap(),
                 attack_power: 20,
@@ -53,7 +58,7 @@ fn turn_applies_routes_then_explicit_inputs_then_autonomous_policy() {
     world
         .submit(PLAYER_CTL, Intent::Move { destination: FAR })
         .unwrap();
-    world.set_autonomous_target(BOT_CTL, PLAYER).unwrap();
+    world.set_autonomous_target(BOT_CTL, Some(PLAYER)).unwrap();
     let old = world
         .request_route(PLAYER_CTL, ORIGIN)
         .unwrap()
@@ -85,47 +90,49 @@ fn turn_applies_routes_then_explicit_inputs_then_autonomous_policy() {
         result.routes,
         [
             Err(RouteError::StaleRevision),
-            Ok(RouteApplied {
+            Ok(MovementOutcome::Moved {
                 actor: PLAYER,
-                destination: NEAR
+                from: FAR,
+                to: NEAR
             })
         ]
     );
+    let [
+        InputReport::Action(rejected),
+        InputReport::Action(attack),
+        InputReport::Loot {
+            controller,
+            outcome,
+        },
+        InputReport::Action(movement),
+    ] = result.inputs.as_slice()
+    else {
+        panic!("expected four ordered input reports");
+    };
+    assert_eq!(rejected.outcome, Err(ActionError::UnknownController));
+    assert_eq!(attack.controller, PLAYER_CTL);
+    let Ok(ActionOutcome::Attack(AttackOutcome::Applied(hit))) = &attack.outcome else {
+        panic!("expected applied attack");
+    };
+    assert_eq!(hit.target(), TARGET);
+    assert_eq!(hit.damage().get(), 20);
+    assert_eq!(hit.target_state(), PostHitState::Defeated);
+    assert_eq!(*controller, PLAYER_CTL);
     assert_eq!(
-        result.inputs,
-        [
-            InputReport::Action(ActionReport {
-                controller: ControllerId(99),
-                outcome: Err(ActionError::UnknownController)
-            }),
-            InputReport::Action(ActionReport {
-                controller: PLAYER_CTL,
-                outcome: Ok(ActionOutcome::Attack(AttackOutcome::Applied(vec![
-                    CombatEvent::DamageApplied {
-                        source: PLAYER,
-                        target: TARGET,
-                        damage: 20,
-                        remaining_health: 0
-                    },
-                    CombatEvent::Defeated { actor: TARGET },
-                ])))
-            }),
-            InputReport::Loot {
-                controller: PLAYER_CTL,
-                outcome: Ok(LootCollected {
-                    collector: PLAYER,
-                    defeated: TARGET,
-                    item: Item::Hide
-                })
-            },
-            InputReport::Action(ActionReport {
-                controller: PLAYER_CTL,
-                outcome: Ok(ActionOutcome::Moved {
-                    actor: PLAYER,
-                    destination: FAR
-                })
-            }),
-        ]
+        *outcome,
+        Ok(LootCollected {
+            collector: PLAYER,
+            defeated: TARGET,
+            item: Item::Hide
+        })
+    );
+    assert_eq!(
+        movement.outcome,
+        Ok(ActionOutcome::Movement(MovementOutcome::Moved {
+            actor: PLAYER,
+            from: NEAR,
+            to: FAR
+        }))
     );
     assert!(result.autonomous.is_empty()); // Observe after the player moves out of range.
     assert_eq!(world.health(PLAYER), Some(40));
@@ -160,4 +167,150 @@ fn overflow_stops_the_turn_before_routes_or_inputs_change_the_world() {
     assert_eq!(world.now(), Duration::MAX);
     assert_eq!(world.position(PLAYER), Some(FAR));
     assert_eq!(world.health(TARGET), Some(40));
+}
+
+#[test]
+fn autonomous_actions_are_ordered_and_use_fresh_observations() {
+    const TARGET_ID: ActorId = ActorId(9);
+
+    fn scenario(admission: [u32; 4], bots: bool) -> World {
+        let mut world = World::default();
+        for id in admission {
+            // Controller order deliberately differs from actor order.
+            let (controller, health): (u32, u16) = if id == 9 { (9, 35) } else { (4 - id, 100) };
+            assert!(world.admit(
+                ActorId(id),
+                ActorSetup {
+                    controller: ControllerId(controller),
+                    mode: if bots && id != 9 {
+                        ControlMode::Autonomous { target: None }
+                    } else {
+                        ControlMode::External
+                    },
+                    position: ORIGIN,
+                    health: health.try_into().unwrap(),
+                    attack_power: 20,
+                    armor: 0,
+                    exposed: false,
+                    drop: None,
+                }
+            ));
+        }
+        world
+    }
+
+    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<ActionReport>, Option<u16>) {
+        let mut world = scenario(admission, true);
+        assert!(world.run_autonomous().is_empty());
+        assert_eq!(
+            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
+            Err(ActionError::NotExternal)
+        );
+        for id in roster {
+            world
+                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
+                .unwrap();
+        }
+        let reports = run_turn(&mut world, Duration::ZERO, [], [])
+            .unwrap()
+            .autonomous;
+        (reports, world.health(TARGET_ID))
+    }
+
+    let mut manual = scenario([1, 2, 3, 9], false);
+    let intended = Intent::Attack { target: TARGET_ID };
+    let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
+        .into_iter()
+        .map(|controller| {
+            let outcome = manual.submit(controller, intended);
+            assert!(outcome.is_ok());
+            ActionReport {
+                controller,
+                outcome,
+            }
+        })
+        .collect();
+    assert_eq!(manual.health(TARGET_ID), Some(0));
+
+    for (admission, roster) in [
+        ([1, 2, 3, 9], [3, 1, 2]),
+        ([9, 3, 2, 1], [2, 3, 1]),
+        ([3, 9, 1, 2], [1, 2, 3]),
+        ([2, 1, 9, 3], [3, 2, 1]),
+    ] {
+        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
+        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+    }
+}
+
+#[test]
+fn removal_clears_assignment_and_autonomous_target_references() {
+    let mut world = World::default();
+    let target = actor(TARGET_CTL, NEAR, 80, 20);
+    let controller = ActorSetup {
+        mode: ControlMode::Autonomous { target: None },
+        ..actor(PLAYER_CTL, ORIGIN, 100, 15)
+    };
+    assert!(world.admit(TARGET, target));
+    assert!(world.admit(PLAYER, controller));
+    assert!(world.run_autonomous().is_empty());
+    assert_eq!(
+        world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
+        Err(ActionError::NotExternal)
+    );
+    assert_eq!(
+        world.request_route(PLAYER_CTL, FAR),
+        Err(RouteError::NotExternal)
+    );
+    assert_eq!(
+        world.collect_loot(PLAYER_CTL, TARGET),
+        Err(LootError::NotExternal)
+    );
+    assert_eq!(
+        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
+        Err(ActionError::NotAutonomous)
+    );
+    assert_eq!(
+        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
+        Err(ActionError::UnknownActor)
+    );
+    world
+        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .unwrap();
+    assert!(world.remove(TARGET));
+    assert_eq!(
+        world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
+        Err(ActionError::UnknownController)
+    );
+    assert!(world.admit(TARGET, target));
+    assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
+    assert!(world.remove(PLAYER));
+    assert_eq!(
+        world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
+        Err(ActionError::UnknownController)
+    );
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, ORIGIN, 100, 15)));
+    assert!(
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .is_ok()
+    );
+}
+
+fn actor(
+    controller: ControllerId,
+    position: Position,
+    health: u16,
+    attack_power: u16,
+) -> ActorSetup {
+    ActorSetup {
+        mode: ControlMode::External,
+        controller,
+        position,
+        health: health.try_into().unwrap(),
+        attack_power,
+        armor: 0,
+        exposed: false,
+        drop: None,
+    }
 }

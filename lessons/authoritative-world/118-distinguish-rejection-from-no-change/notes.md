@@ -2,4 +2,4 @@
 
 **December 9, 2026 · Successful no-op outcomes**
 
-This signature migration leaves the starter’s adapter expecting the new outcome. Tests also cover overkill: report actual loss rather than nominal damage. Movement itself is unchanged, now routed through submit.
+The starter retains the previous attack body; the supplied dispatcher now expects AttackOutcome. Tests verify positive capped damage and historical survival, and a compile-fail fixture rejects direct construction of the private result.

@@ -16,6 +16,7 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
+        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -89,39 +90,23 @@ fn rejection_block_and_capped_damage_are_distinct() {
         Err(ActionError::SelfTarget)
     );
     assert!(world.admit(ActorId(3), actor(ControllerId(30), 12, 25, ORIGIN)));
-    assert_eq!(
-        attack(&mut world, ControllerId(30), TARGET),
-        Ok(ActionOutcome::Attack(AttackOutcome::Applied(
-            CombatEvent::DamageApplied {
-                source: ActorId(3),
-                target: TARGET,
-                damage: 5
-            }
-        )))
-    );
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    assert_eq!(
-        attack(&mut world, ControllerId(30), TARGET),
-        Ok(ActionOutcome::Attack(AttackOutcome::Applied(
-            CombatEvent::DamageApplied {
-                source: ActorId(3),
-                target: TARGET,
-                damage: 5
-            }
-        )))
-    );
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    assert_eq!(
-        attack(&mut world, ControllerId(30), TARGET),
-        Ok(ActionOutcome::Attack(AttackOutcome::Applied(
-            CombatEvent::DamageApplied {
-                source: ActorId(3),
-                target: TARGET,
-                damage: 2
-            }
-        )))
-    );
-    assert_eq!(world.health(TARGET), Some(0));
+    for (amount, target_state) in [
+        (5, PostHitState::Survived(7.try_into().unwrap())),
+        (5, PostHitState::Survived(2.try_into().unwrap())),
+        (2, PostHitState::Defeated),
+    ] {
+        let ActionOutcome::Attack(AttackOutcome::Applied(hit)) =
+            attack(&mut world, ControllerId(30), TARGET).unwrap()
+        else {
+            panic!("expected an applied attack");
+        };
+        assert_eq!(hit.source(), ActorId(3));
+        assert_eq!(hit.target(), TARGET);
+        assert_eq!(hit.damage().get(), amount);
+        assert_eq!(hit.target_state(), target_state);
+        world.advance(ATTACK_COOLDOWN).unwrap();
+    }
+    assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead { loot: None }));
 }
 
 #[test]

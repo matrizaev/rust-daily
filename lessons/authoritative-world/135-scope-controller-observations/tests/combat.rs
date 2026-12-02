@@ -16,6 +16,7 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
+        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -148,7 +149,13 @@ fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
     world.advance(ATTACK_COOLDOWN).unwrap();
     assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
     assert_eq!(world.health(other), Some(60));
-    assert_eq!(world.health(TARGET), Some(100));
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Alive {
+            health: 100.try_into().unwrap(),
+            potential_drop: None
+        })
+    );
 }
 
 #[test]
@@ -156,18 +163,21 @@ fn delayed_projection_does_not_read_present_health() {
     let mut world = World::default();
     assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN)));
     assert!(world.admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR)));
-    assert!(world.admit(ActorId(3), actor(ControllerId(30), 100, 20, ORIGIN)));
-    let first = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
-    let second = attack(&mut world, ControllerId(30), TARGET).unwrap();
-    assert_eq!(world.health(TARGET), Some(50));
-    let ActionOutcome::Attack(AttackOutcome::Applied(first)) = first else {
-        panic!("expected damage");
+    let hit = Intent::Attack { target: TARGET };
+    let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
+        panic!("expected combat");
     };
-    let ActionOutcome::Attack(AttackOutcome::Applied(second)) = second else {
-        panic!("expected damage");
+    world.advance(ATTACK_COOLDOWN).unwrap();
+    let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
+        panic!("expected combat");
     };
+    assert_eq!(world.health(TARGET), Some(40));
+    let events: Vec<_> = [first, second]
+        .into_iter()
+        .flat_map(AttackOutcome::damage_consequence)
+        .collect();
     assert_eq!(
-        project_combat(&[first, second]),
+        project_combat(&events),
         [
             ClientUpdate::Health {
                 actor: TARGET,
@@ -175,8 +185,25 @@ fn delayed_projection_does_not_read_present_health() {
             },
             ClientUpdate::Health {
                 actor: TARGET,
-                remaining: 50
+                remaining: 40
             },
         ]
     );
+}
+
+#[test]
+fn a_cooldown_is_ready_at_the_exact_deadline_but_not_one_nanosecond_before() {
+    let mut world = World::default();
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+    let start = Duration::from_nanos(67);
+    let hit = Intent::Attack { target: TARGET };
+    world.advance(start).unwrap();
+    assert!(world.submit(PLAYER_CTL, hit).is_ok());
+    world
+        .advance(ATTACK_COOLDOWN - Duration::from_nanos(1))
+        .unwrap();
+    assert_eq!(world.submit(PLAYER_CTL, hit), Err(ActionError::CoolingDown));
+    world.advance(Duration::from_nanos(1)).unwrap();
+    assert!(world.submit(PLAYER_CTL, hit).is_ok());
 }

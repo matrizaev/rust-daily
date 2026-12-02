@@ -1,9 +1,11 @@
+use std::num::NonZeroU16;
+
 use super::{ActionError, World};
-use crate::{ActorId, Position};
+use crate::{ActorId, Position, PostHitState};
 
 struct AttackFacts {
     source_alive: bool,
-    target_alive: bool,
+    target_health: Option<NonZeroU16>,
     source_position: Position,
     target_position: Position,
 }
@@ -17,18 +19,14 @@ impl World {
         if source == target {
             return Err(ActionError::SelfTarget);
         }
-        let attacker = self.actors.get(&source).ok_or(ActionError::UnknownActor)?;
-        let source_alive = attacker.health != 0;
-        let source_position = attacker.position;
+        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);
+        let attacker = attacker.ok_or(ActionError::UnknownActor)?;
+        let defender = defender.ok_or(ActionError::UnknownActor)?;
         let power = attacker.attack_power;
-        let defender = self
-            .actors
-            .get_mut(&target)
-            .ok_or(ActionError::UnknownActor)?;
-        check_attack(AttackFacts {
-            source_alive,
-            target_alive: defender.health != 0,
-            source_position,
+        let target_health = check_attack(AttackFacts {
+            source_alive: attacker.life.is_alive(),
+            target_health: defender.life.living_health(),
+            source_position: attacker.position,
             target_position: defender.position,
         })?;
         let facts = DamageFacts {
@@ -36,26 +34,30 @@ impl World {
             armor: defender.armor,
             exposed: defender.exposed,
         };
-        let damage = damage_amount(facts).min(defender.health);
-        if damage == 0 {
+        let damage = damage_amount(facts).min(target_health.get());
+        let Some(damage) = NonZeroU16::new(damage) else {
             return Ok(AttackOutcome::Blocked);
-        }
-        defender.health -= damage;
-        Ok(AttackOutcome::Damage { damage })
+        };
+        let life_after = defender.life.damaged(damage.get());
+        defender.life = life_after;
+        Ok(AttackOutcome::Applied(AppliedAttack {
+            source,
+            target,
+            damage,
+            target_state: life_after.post_hit_state(),
+        }))
     }
 }
 
-fn check_attack(facts: AttackFacts) -> Result<(), ActionError> {
+fn check_attack(facts: AttackFacts) -> Result<NonZeroU16, ActionError> {
     if !facts.source_alive {
         return Err(ActionError::ActorDefeated);
     }
-    if !facts.target_alive {
-        return Err(ActionError::TargetDefeated);
-    }
+    let target_health = facts.target_health.ok_or(ActionError::TargetDefeated)?;
     if facts.source_position.distance(facts.target_position) > 1 {
         return Err(ActionError::OutOfRange);
     }
-    Ok(())
+    Ok(target_health)
 }
 
 /// Compute nominal damage before clamping at the target's remaining health.
@@ -68,10 +70,33 @@ pub fn damage_amount(facts: DamageFacts) -> u16 {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttackOutcome {
     Blocked,
-    Damage { damage: u16 },
+    Applied(AppliedAttack),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AppliedAttack {
+    source: ActorId,
+    target: ActorId,
+    damage: NonZeroU16,
+    target_state: PostHitState,
+}
+
+impl AppliedAttack {
+    pub fn source(&self) -> ActorId {
+        self.source
+    }
+    pub fn target(&self) -> ActorId {
+        self.target
+    }
+    pub fn damage(&self) -> NonZeroU16 {
+        self.damage
+    }
+    pub fn target_state(&self) -> PostHitState {
+        self.target_state
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

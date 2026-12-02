@@ -8,6 +8,7 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
+        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -28,10 +29,11 @@ fn move_to(world: &mut World, destination: Position) -> Result<ActionOutcome, Ac
     world.submit(CONTROLLER, Intent::Move { destination })
 }
 
-fn applied(destination: Position) -> RouteApplied {
-    RouteApplied {
+fn applied(to: Position) -> MovementOutcome {
+    MovementOutcome::Moved {
         actor: ACTOR,
-        destination,
+        from: ORIGIN,
+        to,
     }
 }
 
@@ -138,4 +140,28 @@ fn deferred_results_cannot_cross_actor_admissions_even_at_the_same_position() {
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
     let current = route_to(&mut world, DESTINATION);
     assert!(world.apply_route(current).is_ok());
+}
+
+#[test]
+fn a_defeated_actor_cannot_request_or_apply_a_route() {
+    let mut world = scenario();
+    assert!(world.admit(
+        ActorId(2),
+        ActorSetup {
+            controller: ControllerId(2),
+            attack_power: 100,
+            ..setup()
+        }
+    ));
+    let result = route_to(&mut world, DESTINATION);
+    world
+        .submit(ControllerId(2), Intent::Attack { target: ACTOR })
+        .unwrap();
+    assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
+    assert_eq!(
+        world.request_route(CONTROLLER, DESTINATION),
+        Err(RouteError::ActorDefeated)
+    );
+    assert_eq!(world.apply_route(result), Err(RouteError::ActorDefeated));
+    assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }

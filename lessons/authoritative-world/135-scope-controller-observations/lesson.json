@@ -10,8 +10,8 @@
   "conceptId": "consumer-scoped-observation",
   "difficulty": "medium",
   "estimatedMinutes": 8,
-  "scenario": "The controller DTO currently uses the same actor snapshot for self and target, so it reveals exact opponent health. A controller needs its own health and inventory count, but only the target’s identity, position, and liveness to decide whether to engage.",
-  "instructions": "Edit src/observation.rs. Use the supplied OwnActor and VisibleActor for Observation.own and Observation.target, respectively. In World::observe, resolve the controller before gathering facts. Get the assigned actor’s health and inventory count from World, but expose only liveness to describe the target’s health. Remove the unused ObservedActor type and preserve owned snapshots and errors.",
+  "scenario": "An autonomous controller can already read its own life and an opponent’s liveness. A new inventory policy needs to know how many items the controlled actor holds. Extend only the owning view; a target’s exact health, corpse loot and potential drops are not policy inputs.",
+  "instructions": "Edit src/observation.rs. Add inventory_items: usize to OwnActor and derive it from the assigned actor’s inventory length in observe. Use the same borrowed actor already fetched by actor_view; do not add a second lookup or expose an item list. Keep the detached ObservedLife and target Liveness unchanged.",
   "files": [
     {
       "path": "src/observation.rs",
@@ -92,19 +92,19 @@
   "hints": [
     {
       "level": 1,
-      "body": "The consumers of the two halves are the same controller, but they have different privileges over the represented actors."
+      "body": "The count belongs to the owning view. The target still needs only identity, position and liveness."
     },
     {
       "level": 2,
-      "body": "Build the two structs from existing read-only queries. VisibleActor’s alive is health != 0; it does not need a health field."
+      "body": "Use own.inventory.len() with the actor you already looked up. Neither DTO should carry ActorLife or an inventory reference."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use crate::{ActionError, ActorId, ControllerId, Position, World};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Observation {\n    pub own: OwnActor,\n    pub target: VisibleActor,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct OwnActor {\n    pub id: ActorId,\n    pub position: Position,\n    pub health: u16,\n    pub inventory_items: usize,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct VisibleActor {\n    pub id: ActorId,\n    pub position: Position,\n    pub alive: bool,\n}\n\nimpl World {\n    pub fn observe(\n        &self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<Observation, ActionError> {\n        let source = self.actor_for(controller)?;\n        let own = OwnActor {\n            id: source,\n            position: self.position(source).ok_or(ActionError::UnknownActor)?,\n            health: self.health(source).ok_or(ActionError::UnknownActor)?,\n            inventory_items: self\n                .inventory(source)\n                .ok_or(ActionError::UnknownActor)?\n                .len(),\n        };\n        let target = VisibleActor {\n            id: target,\n            position: self.position(target).ok_or(ActionError::UnknownActor)?,\n            alive: self.health(target).ok_or(ActionError::UnknownActor)? != 0,\n        };\n        Ok(Observation { own, target })\n    }\n}\n"
+      "solutionCode": "use std::num::NonZeroU16;\n\nuse crate::{ActionError, ActorId, ActorLife, ControllerId, Position, World};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ObservedLife {\n    Alive(NonZeroU16),\n    Dead,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Liveness {\n    Alive,\n    Dead,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct OwnActor {\n    pub id: ActorId,\n    pub position: Position,\n    pub life: ObservedLife,\n    pub inventory_items: usize,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct VisibleActor {\n    pub id: ActorId,\n    pub position: Position,\n    pub liveness: Liveness,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Observation {\n    pub own: OwnActor,\n    pub target: VisibleActor,\n}\n\nimpl World {\n    pub fn observe(\n        &self,\n        controller: ControllerId,\n        target: ActorId,\n    ) -> Result<Observation, ActionError> {\n        let source = self.actor_for(controller)?;\n        let own = self.actor_view(source).ok_or(ActionError::UnknownActor)?;\n        let seen = self.actor_view(target).ok_or(ActionError::UnknownActor)?;\n        Ok(Observation {\n            own: OwnActor {\n                id: source,\n                position: own.position,\n                inventory_items: own.inventory.len(),\n                life: match own.life {\n                    ActorLife::Alive { health, .. } => ObservedLife::Alive(health),\n                    ActorLife::Dead { .. } => ObservedLife::Dead,\n                },\n            },\n            target: VisibleActor {\n                id: target,\n                position: seen.position,\n                liveness: if seen.life.is_alive() {\n                    Liveness::Alive\n                } else {\n                    Liveness::Dead\n                },\n            },\n        })\n    }\n}\n"
     }
   ],
-  "completionExplanation": "One shared struct would either leak information or undersupply the owner view. Separate value types express the actual scope. The host still has trusted world queries; a controller policy receives only Observation.",
+  "completionExplanation": "The owning view conveys exactly one additional fact without widening the opponent view. Building both views from one borrowed lookup each keeps the snapshot detached without repeatedly querying authoritative state.",
   "validation": {
     "mode": "all",
     "validations": [
@@ -135,9 +135,16 @@
           {
             "name": "opponent-health-not-visible",
             "expectedDiagnostics": [
-              "no field `health`"
+              "no field `life`"
             ],
             "sourcePath": "compile_fail/opponent_health_not_visible.rs"
+          },
+          {
+            "name": "observation-does-not-expose-corpse-loot",
+            "expectedDiagnostics": [
+              "no field `loot`"
+            ],
+            "sourcePath": "compile_fail/observation_does_not_expose_corpse_loot.rs"
           }
         ]
       }

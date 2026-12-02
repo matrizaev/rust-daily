@@ -1,5 +1,7 @@
-use rust_daily_lesson::Observation;
-fn exact_opponent_health(view: Observation) -> u16 {
-    view.target.health
+use rust_daily_lesson::{ActorLife, Observation};
+
+fn exact_opponent_life(view: Observation) -> ActorLife {
+    view.target.life
 }
+
 fn main() {}

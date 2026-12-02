@@ -1,3 +1,4 @@
+use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -11,6 +12,7 @@ fn rejected_preparation_preserves_installed_random_state() {
         assert!(world.admit(
             ActorId(id),
             ActorSetup {
+                mode: ControlMode::External,
                 controller: ControllerId(id),
                 position: Position { x: 0, y: 0 },
                 health: NonZeroU16::new(100).unwrap(),

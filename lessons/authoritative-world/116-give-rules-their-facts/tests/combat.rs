@@ -15,6 +15,7 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
+        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -55,7 +56,7 @@ fn attack_eligibility_uses_current_living_participants_and_range() {
         Err(ActionError::OutOfRange)
     );
     assert_eq!(world.health(TARGET), Some(20));
-    assert_eq!(world.move_actor(TARGET_CTL, NEAR), Ok(()));
+    assert!(world.move_actor(TARGET_CTL, NEAR).is_ok());
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
     assert_eq!(
         attack(&mut world, PLAYER_CTL, TARGET),

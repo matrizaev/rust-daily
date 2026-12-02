@@ -37,8 +37,12 @@ fn world_applies_hits_and_handles_missing_targets() {
     assert!(world.admit(TARGET, actor(TARGET_CTL, 30, 10, NEAR)));
     assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
     assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
-    assert_eq!(world.health(TARGET), Some(10));
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Alive(10.try_into().unwrap()))
+    );
     assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead));
     assert_eq!(world.health(TARGET), Some(0));
     assert_eq!(
         world.player_attack(PLAYER_CTL, ActorId(99)),
@@ -70,14 +74,27 @@ fn only_the_assigned_living_actor_can_move() {
         world.move_actor(ControllerId(99), FAR),
         Err(ActionError::UnknownController)
     );
-    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(
+        world.move_actor(PLAYER_CTL, ORIGIN),
+        Ok(MovementOutcome::Unchanged { actor: PLAYER })
+    );
+    assert!(world.player_attack(PLAYER_CTL, TARGET).is_ok());
     assert_eq!(
         world.move_actor(TARGET_CTL, FAR),
         Err(ActionError::ActorDefeated)
     );
     assert_eq!(world.position(TARGET), Some(NEAR));
-    assert_eq!(world.move_actor(PLAYER_CTL, FAR), Ok(()));
-    assert_eq!(world.position(PLAYER), Some(FAR));
+    let first = world.move_actor(PLAYER_CTL, FAR);
+    world.move_actor(PLAYER_CTL, ORIGIN).unwrap();
+    assert_eq!(
+        first,
+        Ok(MovementOutcome::Moved {
+            actor: PLAYER,
+            from: ORIGIN,
+            to: FAR
+        })
+    );
+    assert_eq!(world.position(PLAYER), Some(ORIGIN));
 }
 
 #[test]
@@ -88,24 +105,24 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
     let mut snapshot = world.observe(PLAYER_CTL, TARGET).unwrap();
     assert_eq!(
         snapshot.own,
-        ObservedActor {
+        OwnActor {
             id: PLAYER,
             position: ORIGIN,
-            health: 100
+            life: ObservedLife::Alive(100.try_into().unwrap())
         }
     );
     assert_eq!(
         snapshot.target,
-        ObservedActor {
+        VisibleActor {
             id: TARGET,
             position: NEAR,
-            health: 80
+            liveness: Liveness::Alive
         }
     );
-    assert_eq!(world.move_actor(TARGET_CTL, FAR), Ok(()));
-    snapshot.target.health = 1;
+    assert!(world.move_actor(TARGET_CTL, FAR).is_ok());
+    snapshot.target.liveness = Liveness::Dead;
     assert_eq!(snapshot.target.position, NEAR);
-    assert_eq!(snapshot.target.health, 1);
+    assert_eq!(snapshot.target.liveness, Liveness::Dead);
     assert_eq!(world.health(TARGET), Some(80));
     assert_eq!(
         world.observe(PLAYER_CTL, TARGET).unwrap().target.position,
@@ -119,4 +136,30 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
         world.observe(PLAYER_CTL, ActorId(99)),
         Err(ActionError::UnknownActor)
     );
+}
+
+#[test]
+fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
+    let mut world = World::default();
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
+    assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR)));
+    assert_eq!(
+        world.player_attack(PLAYER_CTL, PLAYER),
+        Err(ActionError::SelfTarget)
+    );
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(world.health(TARGET), Some(20));
+
+    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(
+        world.player_attack(TARGET_CTL, PLAYER),
+        Err(ActionError::ActorDefeated)
+    );
+    assert_eq!(
+        world.player_attack(PLAYER_CTL, TARGET),
+        Err(ActionError::TargetDefeated)
+    );
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead));
+    assert_eq!(world.health(TARGET), Some(0));
 }

@@ -1,4 +1,4 @@
-use crate::{ActorId, CombatEvent};
+use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClientUpdate {
@@ -6,19 +6,18 @@ pub enum ClientUpdate {
     Defeated { actor: ActorId },
 }
 
-pub fn project_combat(events: &[CombatEvent]) -> Vec<ClientUpdate> {
+pub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {
     events
         .iter()
-        .map(|event| match *event {
-            CombatEvent::DamageApplied {
-                target,
-                remaining_health,
-                ..
-            } => ClientUpdate::Health {
-                actor: target,
-                remaining: remaining_health,
+        .map(|event| match event.fact() {
+            CombatFact::DamageApplied { attack } => ClientUpdate::Health {
+                actor: attack.target(),
+                remaining: match attack.target_state() {
+                    PostHitState::Survived(health) => health.get(),
+                    PostHitState::Defeated => 0,
+                },
             },
-            CombatEvent::Defeated { actor } => ClientUpdate::Defeated { actor },
+            CombatFact::Defeated { actor } => ClientUpdate::Defeated { actor },
         })
         .collect()
 }

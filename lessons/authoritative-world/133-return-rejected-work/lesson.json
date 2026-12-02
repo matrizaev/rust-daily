@@ -11,7 +11,7 @@
   "difficulty": "medium",
   "estimatedMinutes": 7,
   "scenario": "The deferred navigator has one slot. A full slot currently returns WorkerBusy but drops the request, forcing the driver to ask the world to create another revision just to retry. A refusal should return the same request without replacing the queued one.",
-  "instructions": "Edit src/worker.rs. Replace WorkerBusy with RouteRequest as the Err value of NavigationWorker::submit and the payload of DispatchError::Busy. Return Err(request) from DeferredNavigator when its slot is occupied. Update the inline implementation and keep queue_route’s error mapping. Do not clone, regenerate, or replace the queued request.",
+  "instructions": "Edit src/worker.rs. Change NavigationWorker::submit and DispatchError::Busy to return the original RouteRequest on refusal instead of WorkerBusy. In DeferredNavigator, return it before touching the occupied slot; update the inline signature and keep queue_route’s error mapping. Do not call World::request_route again on retry: that would issue a new navigation revision.",
   "files": [
     {
       "path": "src/worker.rs",

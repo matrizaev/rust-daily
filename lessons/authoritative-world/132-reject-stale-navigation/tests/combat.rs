@@ -16,6 +16,7 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
+        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -165,5 +166,11 @@ fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
     world.advance(ATTACK_COOLDOWN).unwrap();
     assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
     assert_eq!(world.health(other), Some(60));
-    assert_eq!(world.health(TARGET), Some(100));
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Alive {
+            health: 100.try_into().unwrap(),
+            potential_drop: None
+        })
+    );
 }

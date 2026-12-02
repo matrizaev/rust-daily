@@ -10,8 +10,8 @@
   "conceptId": "shared-intent-execution",
   "difficulty": "medium",
   "estimatedMinutes": 8,
-  "scenario": "Creature policy now returns an attack intent, while the player input adapter still calls player_attack. The host should not have to choose a mechanics path based on who requested the attack. Both input sources can now submit the same intent to the existing attack operation.",
-  "instructions": "Edit src/world/control.rs. Implement World::submit(controller, intent) by resolving the controller through actor_for and dispatching Intent::Attack to the supplied internal attack(source, target). Retire the player_attack entry point so players and creatures both use submit. Keep the existing fixed damage and error behavior.",
+  "scenario": "The host now admits controllers in one fixed mode: External or Autonomous, with a possibly idle target. An autonomous controller can propose an attack but must never accept an externally submitted intent. The supplied mode lookup and single-controller policy pass need to converge at the same internal execution method.",
+  "instructions": "Edit src/world/control.rs. Implement the private-to-World execute(source, intent) by dispatching Intent::Attack to the supplied attack(source, target). Keep submit on the supplied external_actor check. The supplied run_autonomous_controller reads its configured target, observes and proposes through policy, and must reach the same execute method. Remove the old player_attack adapter.",
   "files": [
     {
       "path": "src/world/control.rs",
@@ -44,6 +44,11 @@
       "sourcePath": "starter/src/world/attack.rs"
     },
     {
+      "path": "src/world/life.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/life.rs"
+    },
+    {
       "path": "tests/public.rs",
       "role": "test",
       "sourcePath": "tests/public.rs"
@@ -52,19 +57,19 @@
   "hints": [
     {
       "level": 1,
-      "body": "Both input sources should cross the same assignment check before entering combat."
+      "body": "Resolve who may act at the input boundary; do not make the combat operation decide whether a controller is a player or a bot."
     },
     {
       "level": 2,
-      "body": "Reuse the assignment lookup from player_attack, then match on the intent and call the supplied attack method. No combat rules belong in this adapter."
+      "body": "The two adapters already share execute. Match on Intent there and pass the resolved source and requested target to attack."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use super::{ActionError, World};\nuse crate::{ControllerId, Intent};\n\nimpl World {\n    pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {\n        let source = self.actor_for(controller)?;\n        match intent {\n            Intent::Attack { target } => self.attack(source, target),\n        }\n    }\n}\n"
+      "solutionCode": "use super::{ActionError, World};\nuse crate::{ActorId, ControlMode, ControllerId, Intent, decide_attack};\n\nimpl World {\n    pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {\n        let source = self.external_actor(controller)?;\n        self.execute(source, intent)\n    }\n\n    pub(super) fn execute(&mut self, source: ActorId, intent: Intent) -> Result<(), ActionError> {\n        match intent {\n            Intent::Attack { target } => self.attack(source, target),\n        }\n    }\n\n    pub fn run_autonomous_controller(\n        &mut self,\n        controller: ControllerId,\n    ) -> Result<Option<()>, ActionError> {\n        let assignment = self.assignment(controller)?;\n        let ControlMode::Autonomous { target } = assignment.mode else {\n            return Err(ActionError::NotAutonomous);\n        };\n        let source = assignment.actor;\n        let Some(target) = target else {\n            return Ok(None);\n        };\n        let observation = self.observe(controller, target)?;\n        decide_attack(&observation)\n            .map(|intent| self.execute(source, intent))\n            .transpose()\n    }\n}\n"
     }
   ],
-  "completionExplanation": "Both intent producers now reach the same world operation. The adapter resolves which actor may act, and the internal attack retains ownership of mechanics. There is no second combat implementation for the autonomous policy to keep in sync.",
+  "completionExplanation": "External input and autonomous policy are mutually exclusive authorities. The two paths share mechanics without allowing an external caller to impersonate an autonomous controller.",
   "validation": {
     "mode": "all",
     "validations": [

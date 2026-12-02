@@ -1,9 +1,10 @@
-use super::World;
-use crate::{ActorId, ControllerId, Position};
+use super::{ActionError, World};
+use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteError {
     UnknownController,
+    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -55,12 +56,6 @@ pub struct RouteResult {
     waypoints: Vec<Position>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RouteApplied {
-    pub actor: ActorId,
-    pub destination: Position,
-}
-
 impl World {
     pub fn request_route(
         &mut self,
@@ -68,10 +63,13 @@ impl World {
         destination: Position,
     ) -> Result<RouteRequest, RouteError> {
         let id = self
-            .actor_for(controller)
-            .map_err(|_| RouteError::UnknownController)?;
+            .external_actor(controller)
+            .map_err(|error| match error {
+                ActionError::NotExternal => RouteError::NotExternal,
+                _ => RouteError::UnknownController,
+            })?;
         let actor = self.actors.get_mut(&id).ok_or(RouteError::UnknownActor)?;
-        if actor.health == 0 {
+        if !actor.life.is_alive() {
             return Err(RouteError::ActorDefeated);
         }
         if actor.position == destination {
@@ -89,7 +87,7 @@ impl World {
         })
     }
 
-    pub fn apply_route(&mut self, result: RouteResult) -> Result<RouteApplied, RouteError> {
+    pub fn apply_route(&mut self, result: RouteResult) -> Result<MovementOutcome, RouteError> {
         let actor = self
             .actors
             .get_mut(&result.actor)
@@ -97,7 +95,7 @@ impl World {
         if actor.generation != result.generation {
             return Err(RouteError::StaleLifetime);
         }
-        if actor.health == 0 {
+        if !actor.life.is_alive() {
             return Err(RouteError::ActorDefeated);
         }
         if actor.route_revision != result.revision {
@@ -107,12 +105,8 @@ impl World {
             return Err(RouteError::InvalidPath);
         }
         actor
-            .relocate(result.destination)
-            .ok_or(RouteError::RevisionExhausted)?;
-        Ok(RouteApplied {
-            actor: result.actor,
-            destination: result.destination,
-        })
+            .relocate(result.actor, result.destination)
+            .ok_or(RouteError::RevisionExhausted)
     }
 }
 
@@ -125,4 +119,43 @@ fn straight_legs(origin: Position, destination: Position, waypoints: &[Position]
         previous = point;
     }
     previous == destination
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ActorSetup, ControlMode, Intent};
+
+    #[test]
+    fn exhausted_revision_rejects_actual_movement_without_changing_position_or_revision() {
+        let id = ActorId(1);
+        let controller = ControllerId(1);
+        let from = Position { x: 0, y: 0 };
+        let mut world = World::default();
+        assert!(world.admit(
+            id,
+            ActorSetup {
+                controller,
+                mode: ControlMode::External,
+                position: from,
+                health: 10.try_into().unwrap(),
+                attack_power: 2,
+                armor: 0,
+                exposed: false,
+                drop: None,
+            }
+        ));
+        world.actors.get_mut(&id).unwrap().route_revision = u64::MAX;
+        assert_eq!(
+            world.submit(
+                controller,
+                Intent::Move {
+                    destination: Position { x: 1, y: 0 }
+                }
+            ),
+            Err(ActionError::RevisionExhausted)
+        );
+        assert_eq!(world.position(id), Some(from));
+        assert_eq!(world.actors[&id].route_revision, u64::MAX);
+    }
 }

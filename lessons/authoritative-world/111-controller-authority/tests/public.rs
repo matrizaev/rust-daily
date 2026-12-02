@@ -1,4 +1,4 @@
-use rust_daily_lesson::{ActionError, ActorId, ActorSetup, ControllerId, World};
+use rust_daily_lesson::{ActionError, ActorId, ActorLife, ActorSetup, ControllerId, World};
 
 const PLAYER: ActorId = ActorId(1);
 const TARGET: ActorId = ActorId(2);
@@ -28,7 +28,10 @@ fn duplicate_admission_never_replaces_an_actor_or_leaks_an_assignment() {
         Err(ActionError::UnknownController)
     );
     assert!(world.admit(TARGET, actor(TARGET_CTL, 30, 13)));
-    assert_eq!(world.health(TARGET), Some(30));
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Alive(30.try_into().unwrap()))
+    );
 }
 
 #[test]
@@ -48,7 +51,37 @@ fn an_attack_uses_the_assigned_actors_power_and_saturates_at_zero() {
     assert_eq!(world.player_attack(TARGET_CTL, PLAYER), Ok(()));
     assert_eq!(world.health(PLAYER), Some(87));
     assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
-    assert_eq!(world.health(TARGET), Some(10));
+    assert_eq!(
+        world.life_of(TARGET),
+        Some(ActorLife::Alive(10.try_into().unwrap()))
+    );
     assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead));
+    assert_eq!(world.health(TARGET), Some(0));
+}
+
+#[test]
+fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
+    let mut world = World::default();
+    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20)));
+    assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 13)));
+    assert_eq!(
+        world.player_attack(PLAYER_CTL, PLAYER),
+        Err(ActionError::SelfTarget)
+    );
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(world.health(TARGET), Some(20));
+
+    assert_eq!(world.player_attack(PLAYER_CTL, TARGET), Ok(()));
+    assert_eq!(
+        world.player_attack(TARGET_CTL, PLAYER),
+        Err(ActionError::ActorDefeated)
+    );
+    assert_eq!(
+        world.player_attack(PLAYER_CTL, TARGET),
+        Err(ActionError::TargetDefeated)
+    );
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead));
     assert_eq!(world.health(TARGET), Some(0));
 }

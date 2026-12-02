@@ -2,4 +2,4 @@
 
 **December 31, 2026 · Deterministic turn composition**
 
-Integration starts with an active cooldown, two deferred results, and explicit attack/loot/move inputs. It tests rejection retention, ordering between phases, fresh policy observation, and a separate turn that rejects clock overflow before any mutation.
+No mechanics change in this snapshot. A short entry-point list in the task replaces a project-wide read. The integration suite covers phase ordering and clock overflow, and compares a multi-controller turn with the same ordered explicit submissions across independently permuted actor and roster insertion orders.

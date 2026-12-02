@@ -1,6 +1,6 @@
 use crate::AttackRoll;
 
-#[derive(Default, Clone, Copy)]
+#[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
 impl RollStream {
