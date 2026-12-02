@@ -91,7 +91,7 @@ impl World {
             controller: setup.controller,
             life: ActorLife::Alive {
                 health: setup.health,
-                potential_drop: setup.drop,
+                potential_drop: setup.potential_drop,
             },
             position: setup.position,
             attack_power: setup.attack_power,
@@ -109,7 +109,7 @@ impl World {
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
-        self.actor_view(id).map(|actor| actor.life)
+        self.actor(id).map(|actor| actor.life)
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -117,10 +117,10 @@ impl World {
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
-        self.actor_view(id).map(|actor| actor.position)
+        self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor_view(&self, id: ActorId) -> Option<&Actor> {
+    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
@@ -133,7 +133,10 @@ impl World {
         self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+    fn authorize_external_controller(
+        &self,
+        controller: ControllerId,
+    ) -> Result<ActorId, AuthorityError> {
         let assignment = self
             .assignment(controller)
             .ok_or(AuthorityError::UnknownController)?;
@@ -207,7 +210,7 @@ mod domain_regression {
             attack_power: 5,
             armor: 0,
             exposed: false,
-            drop: None,
+            potential_drop: None,
         }
     }
 
@@ -301,11 +304,11 @@ mod domain_regression {
         let destination = Position { x: 1, y: 0 };
         world.actors.get_mut(&id).unwrap().route_revision = u64::MAX - 1;
         let result = world
-            .request_route(controller, destination)
+            .create_route_request(controller, destination)
             .unwrap()
             .finish(vec![destination]);
         assert_eq!(
-            world.request_route(controller, destination),
+            world.create_route_request(controller, destination),
             Err(RouteRequestError::RevisionExhausted)
         );
         assert_eq!(

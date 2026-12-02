@@ -34,7 +34,7 @@ pub struct TurnReport {
 }
 
 impl TurnInput {
-    fn execute(self, world: &mut World) -> InputReport {
+    fn submit_to(self, world: &mut World) -> InputReport {
         match self {
             Self::Intent { controller, intent } => InputReport::Action(ActionReport {
                 controller,
@@ -64,7 +64,7 @@ pub fn run_turn(
         .collect();
     let inputs = inputs
         .into_iter()
-        .map(|input| input.execute(world))
+        .map(|input| input.submit_to(world))
         .collect();
     let autonomous = world.run_autonomous();
     Ok(TurnReport {

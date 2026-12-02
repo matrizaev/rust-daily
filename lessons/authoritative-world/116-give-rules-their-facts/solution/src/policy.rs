@@ -11,6 +11,6 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }

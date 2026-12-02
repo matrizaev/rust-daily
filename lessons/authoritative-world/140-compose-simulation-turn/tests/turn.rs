@@ -40,7 +40,7 @@ fn fixture() -> World {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: (id == TARGET).then_some(Item::Hide),
+                    potential_drop: (id == TARGET).then_some(Item::Hide),
                 },
             )
             .unwrap();
@@ -62,11 +62,11 @@ fn turn_applies_routes_then_explicit_inputs_then_autonomous_policy() {
         .unwrap();
     world.set_autonomous_target(BOT_CTL, Some(PLAYER)).unwrap();
     let old = world
-        .request_route(PLAYER_CTL, ORIGIN)
+        .create_route_request(PLAYER_CTL, ORIGIN)
         .unwrap()
         .finish(vec![ORIGIN]);
     let next = world
-        .request_route(PLAYER_CTL, NEAR)
+        .create_route_request(PLAYER_CTL, NEAR)
         .unwrap()
         .finish(vec![NEAR]);
     let result = run_turn(
@@ -141,7 +141,7 @@ fn turn_applies_routes_then_explicit_inputs_then_autonomous_policy() {
     assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
 
     let next = world
-        .request_route(PLAYER_CTL, NEAR)
+        .create_route_request(PLAYER_CTL, NEAR)
         .unwrap()
         .finish(vec![NEAR]);
     let turn = run_turn(&mut world, Duration::ZERO, [next], []).unwrap();
@@ -159,7 +159,7 @@ fn overflow_stops_the_turn_before_routes_or_inputs_change_the_world() {
     let mut world = fixture();
     world.advance(Duration::MAX).unwrap();
     let route = world
-        .request_route(PLAYER_CTL, NEAR)
+        .create_route_request(PLAYER_CTL, NEAR)
         .unwrap()
         .finish(vec![NEAR]);
     let result = run_turn(
@@ -198,7 +198,7 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
                         attack_power: 20,
                         armor: 0,
                         exposed: false,
-                        drop: None,
+                        potential_drop: None,
                     },
                 )
                 .unwrap();
@@ -266,7 +266,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         Err(ActionError::NotExternal)
     );
     assert_eq!(
-        world.request_route(PLAYER_CTL, FAR),
+        world.create_route_request(PLAYER_CTL, FAR),
         Err(RouteRequestError::NotExternal)
     );
     assert_eq!(
@@ -320,7 +320,7 @@ fn actor(
         attack_power,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 

@@ -13,7 +13,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -49,7 +49,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -58,7 +58,7 @@ impl World {
         if !actor.life.is_alive() {
             return Err(ActionError::ActorDefeated);
         }
-        Ok(actor.relocate(id, position))
+        Ok(actor.relocate(id, destination))
     }
 
     pub fn submit(
@@ -66,11 +66,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,

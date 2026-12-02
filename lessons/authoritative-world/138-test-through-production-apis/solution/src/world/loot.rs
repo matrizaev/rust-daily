@@ -40,20 +40,20 @@ impl World {
                 None => Err(LootError::UnknownCollector(collector)),
             };
         }
-        let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
-        if !looter.life.is_alive() {
+        let [collector_actor, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
+        let collector_actor = collector_actor.ok_or(LootError::UnknownCollector(collector))?;
+        if !collector_actor.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
         let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
-        if looter.position.distance(corpse.position) > 1 {
+        if collector_actor.position.manhattan_distance(corpse.position) > 1 {
             return Err(LootError::OutOfRange);
         }
         let item = loot.take().ok_or(LootError::NoLoot)?;
-        looter.inventory.push(item);
+        collector_actor.inventory.push(item);
         Ok(LootCollected {
             collector,
             defeated,
@@ -68,7 +68,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.external_actor(controller)?;
+        let collector = self.authorize_external_controller(controller)?;
         self.claim_loot(collector, defeated)
     }
 }

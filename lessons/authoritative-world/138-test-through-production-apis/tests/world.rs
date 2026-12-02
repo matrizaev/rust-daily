@@ -22,7 +22,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -125,7 +125,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )
@@ -250,7 +250,7 @@ fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::IronOre),
+                potential_drop: Some(Item::IronOre),
                 ..actor(TARGET_CTL, 17, 13, NEAR)
             },
         )
@@ -286,7 +286,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         Err(ActionError::NotExternal)
     );
     assert_eq!(
-        world.request_route(PLAYER_CTL, FAR),
+        world.create_route_request(PLAYER_CTL, FAR),
         Err(RouteRequestError::NotExternal)
     );
     assert_eq!(

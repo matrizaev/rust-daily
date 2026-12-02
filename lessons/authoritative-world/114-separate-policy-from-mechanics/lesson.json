@@ -10,7 +10,7 @@
   "conceptId": "intent-pure-policy",
   "difficulty": "medium",
   "estimatedMinutes": 7,
-  "scenario": "A creature controller is the first autonomous input source. It can read the observation from Day 4, but still needs a policy. Position::distance is supplied so it can prefer a nearby target. Its decision is a proposal only; the world still decides whether an attack can commit.",
+  "scenario": "A creature controller is the first autonomous input source. It can read the observation from Day 4, but still needs a policy. Position::manhattan_distance is supplied so it can prefer a nearby target. Its decision is a proposal only; the world still decides whether an attack can commit.",
   "instructions": "Edit src/policy.rs. Implement decide_attack(&Observation) -> Option<Intent>. Propose Intent::Attack for a distinct living target within Manhattan distance one, only if the observing actor is also alive. Return None otherwise. Decide only from the observation, without gaining access to World or executing the intent.",
   "files": [
     {
@@ -56,12 +56,12 @@
     },
     {
       "level": 2,
-      "body": "Match own.life against ObservedLife::Alive and require target.liveness to be Liveness::Alive. Then check identity and Position::distance. Return a target-only intent rather than executing it."
+      "body": "Match own.life against ObservedLife::Alive and require target.liveness to be Liveness::Alive. Then check identity and Position::manhattan_distance. Return a target-only intent rather than executing it."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use crate::{ActorId, Liveness, Observation, ObservedLife};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Intent {\n    Attack { target: ActorId },\n}\n\npub fn decide_attack(observation: &Observation) -> Option<Intent> {\n    let own = observation.own;\n    let target = observation.target;\n    (matches!(own.life, ObservedLife::Alive(_))\n        && target.liveness == Liveness::Alive\n        && own.id != target.id\n        && own.position.distance(target.position) <= 1)\n        .then_some(Intent::Attack { target: target.id })\n}\n"
+      "solutionCode": "use crate::{ActorId, Liveness, Observation, ObservedLife};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Intent {\n    Attack { target: ActorId },\n}\n\npub fn decide_attack(observation: &Observation) -> Option<Intent> {\n    let own = observation.own;\n    let target = observation.target;\n    (matches!(own.life, ObservedLife::Alive(_))\n        && target.liveness == Liveness::Alive\n        && own.id != target.id\n        && own.position.manhattan_distance(target.position) <= 1)\n        .then_some(Intent::Attack { target: target.id })\n}\n"
     }
   ],
   "completionExplanation": "The policy can run and be tested without executing mechanics. Its result is only a proposal based on an observation. The next lesson supplies a shared execution boundary for the creature and the player.",

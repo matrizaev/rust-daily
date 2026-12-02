@@ -81,9 +81,9 @@ commits.
 | Host entry point | Contract |
 | --- | --- |
 | `World::admit`, `World::remove` | `AdmissionError` and `RemovalError` report strict command rejections. Admission prepares vacant entries and, when applicable, a checked generation before committing either registry write. |
-| `World::submit`, `World::collect_loot` | Convert the narrow internal `AuthorityError` exhaustively into `ActionError` or `LootError`; commit the two operations independently. |
+| `World::submit`, `World::collect_loot` | Use `authorize_external_controller` and convert `AuthorityError` exhaustively into `ActionError` or `LootError`; commit the two operations independently. |
 | `World::observe`, `World::set_autonomous_target` | Read scoped facts via `ObservationError`; configure policy targets via `ControllerConfigurationError`. |
-| `World::request_route`, `queue_route`, `World::apply_route` | Distinguish creation (`RouteRequestError`), dispatch (`DispatchError`, including the owned request if busy), and application (`RouteApplyError`). |
+| `World::create_route_request`, `dispatch_route`, `World::apply_route` | Capture owned work and advance its revision, offer it to a worker, and validate and apply the result, respectively. `RequestRejected` carries the creation error; `WorkerRejected` carries the original request. |
 | `World::advance`, `run_turn` | Drive monotonic gameplay time and coordinate a full turn. |
 | `AttackOutcome::consequences`, `project_combat` | Derive ordered facts and project them without access to the world. |
 
@@ -110,6 +110,13 @@ observations, and autonomous policy. Day 31 composes the completed turn; it
 does not supply a separate finished project.
 
 Each day ships one editable Rust file, supporting modules and public tests.
+Lessons 111 and 112 introduce `submit_attack` and `submit_move`. Lesson 115
+replaces attack-specific submission with `submit`, and lesson 118 folds in
+movement. Both external and autonomous input reach the same `execute_intent`;
+`attack` and `move_actor` take actor IDs, not controller IDs. `actor_for` looks
+up an assignment without authorizing it, and the internal `actor` lookup
+borrows stored state rather than building a detached observation.
+
 The lifecycle transition is supplied context. It starts in `world/life.rs`,
 expands to include loot in lesson 120, and moves to pure `combat.rs` in lesson
 125. Movement, scoped observations and exclusive control enter at their first

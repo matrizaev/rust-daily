@@ -13,7 +13,7 @@ pub struct Position {
 }
 
 impl Position {
-    pub fn distance(self, other: Self) -> u32 {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
         u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
     }
 }

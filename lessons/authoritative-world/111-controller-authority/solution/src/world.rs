@@ -55,7 +55,7 @@ impl World {
         self.life_of(id).map(ActorLife::projected_health)
     }
 
-    pub fn player_attack(
+    pub fn submit_attack(
         &mut self,
         controller: ControllerId,
         target: ActorId,

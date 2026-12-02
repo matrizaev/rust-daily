@@ -73,7 +73,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }

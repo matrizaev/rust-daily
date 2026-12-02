@@ -24,7 +24,7 @@ fn setup(
         attack_power,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 
@@ -164,7 +164,7 @@ fn blocked_attacks_spend_the_roll_and_cooldown() {
 #[test]
 fn loot_commit_is_independent_from_defeat_and_transfers_an_item_once() {
     let mut world = pair(ActorSetup {
-        drop: Some(Item::Hide),
+        potential_drop: Some(Item::Hide),
         ..setup(TARGET_CTL, NEAR, 31, 13)
     });
     assert_eq!(

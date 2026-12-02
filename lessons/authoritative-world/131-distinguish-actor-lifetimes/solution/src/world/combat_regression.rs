@@ -20,7 +20,7 @@ fn rejected_preparation_preserves_installed_random_state() {
                     attack_power: 20,
                     armor: 0,
                     exposed: false,
-                    drop: None,
+                    potential_drop: None,
                 },
             )
             .unwrap();

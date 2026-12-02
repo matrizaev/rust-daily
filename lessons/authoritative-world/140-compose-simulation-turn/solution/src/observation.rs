@@ -51,10 +51,10 @@ impl World {
             .actor_for(controller)
             .ok_or(ObservationError::UnknownController)?;
         let own = self
-            .actor_view(source)
+            .actor(source)
             .ok_or(ObservationError::UnknownActor(source))?;
         let seen = self
-            .actor_view(target)
+            .actor(target)
             .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {

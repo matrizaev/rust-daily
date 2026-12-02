@@ -16,7 +16,7 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     (matches!(own.life, ObservedLife::Alive(_))
         && target.liveness == Liveness::Alive
         && own.id != target.id
-        && own.position.distance(target.position) <= 1)
+        && own.position.manhattan_distance(target.position) <= 1)
         .then_some(Intent::Attack { target: target.id })
 }
 
@@ -53,7 +53,7 @@ impl World {
     fn move_actor(
         &mut self,
         id: ActorId,
-        position: Position,
+        destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let actor = self
             .actors
@@ -63,7 +63,7 @@ impl World {
             return Err(ActionError::ActorDefeated);
         }
         actor
-            .relocate(id, position)
+            .relocate(id, destination)
             .ok_or(ActionError::RevisionExhausted)
     }
 
@@ -72,11 +72,11 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.external_actor(controller)?;
-        self.execute(source, intent)
+        let source = self.authorize_external_controller(controller)?;
+        self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute(
+    pub(super) fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -157,7 +157,7 @@ impl World {
             if let Some(intent) = decide_attack(&observation) {
                 reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(observation.own.id, intent),
+                    outcome: self.execute_intent(observation.own.id, intent),
                 }));
             }
         }

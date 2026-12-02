@@ -24,13 +24,13 @@ impl InlineNavigator {
     }
 }
 
-pub fn queue_route(
+pub fn dispatch_route(
     world: &World,
     worker: &mut InlineNavigator,
     controller: ControllerId,
     destination: Position,
 ) -> Result<(), RouteRequestError> {
-    let request = world.request_route(controller, destination)?;
+    let request = world.create_route_request(controller, destination)?;
     worker.submit(request);
     Ok(())
 }

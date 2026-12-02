@@ -22,7 +22,7 @@ fn actor(
         position,
         armor: 0,
         exposed: false,
-        drop: None,
+        potential_drop: None,
     }
 }
 fn attack(
@@ -213,7 +213,7 @@ fn loot_is_an_independent_authorized_transfer() {
         .admit(
             TARGET,
             ActorSetup {
-                drop: Some(Item::Hide),
+                potential_drop: Some(Item::Hide),
                 ..actor(TARGET_CTL, 20, 13, NEAR)
             },
         )

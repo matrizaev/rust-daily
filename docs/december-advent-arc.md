@@ -244,7 +244,7 @@ impl World {
         target: ActorId,
     ) -> Result<Observation, ObservationError>;
 
-    pub fn request_route(
+    pub fn create_route_request(
         &mut self,
         controller: ControllerId,
         destination: Position,
@@ -260,8 +260,10 @@ impl World {
 An absent health value or policy proposal is normal and uses `Option`. A
 rejected command uses a typed error. Moving directly to the current position
 returns `Unchanged`; asking for a route there returns `AlreadyThere` because
-there is no work to submit. Worker refusal returns the original request, not
-an error that discards it.
+there is no work to submit. `create_route_request` captures owned work and
+advances its revision; `dispatch_route` offers it to a worker. A worker can
+complete it inline or retain it. If the worker refuses, `WorkerRejected`
+contains the original request; `RequestRejected` means no request was created.
 
 The driver uses `run_turn` to coordinate these phases and receive a `TurnReport`.
 Each report retains its operation-specific outcome or rejection. Projection is
@@ -448,9 +450,11 @@ Do not silently remove or replace primary learning objectives.
 
 #### Engineering scenario
 
-Start from an empty runtime. Establish authoritative ownership, bind player
-requests to controller assignments, and expose narrow movement and observation
-APIs. Autonomous creatures then propose intents and share the same execution path.
+Start from an empty runtime. Establish authoritative ownership, bind command
+submission to controller assignments, and expose narrow movement and observation
+APIs. Lesson 115 replaces `submit_attack` with `submit` and shares
+`execute_intent` with autonomous policy. Lesson 118 folds `submit_move` into
+`submit` as well. These are synchronous commands, not queued work.
 
 #### Lessons
 
