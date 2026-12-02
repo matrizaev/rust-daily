@@ -1,5 +1,8 @@
-use super::{AttackOutcome, MovementOutcome, World};
-use crate::{ActorId, ControlMode, ControllerId, Liveness, Observation, ObservedLife, Position};
+use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
+use crate::{
+    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
+    Position,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -19,10 +22,9 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
-    UnknownActor,
+    UnknownActor(ActorId),
     UnknownController,
     NotExternal,
-    NotAutonomous,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -30,6 +32,15 @@ pub enum ActionError {
     CoolingDown,
     ClockOverflow,
     RevisionExhausted,
+}
+
+impl From<AuthorityError> for ActionError {
+    fn from(error: AuthorityError) -> Self {
+        match error {
+            AuthorityError::UnknownController => Self::UnknownController,
+            AuthorityError::NotExternal => Self::NotExternal,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,7 +55,10 @@ impl World {
         id: ActorId,
         position: Position,
     ) -> Result<MovementOutcome, ActionError> {
-        let actor = self.actors.get_mut(&id).ok_or(ActionError::UnknownActor)?;
+        let actor = self
+            .actors
+            .get_mut(&id)
+            .ok_or(ActionError::UnknownActor(id))?;
         if !actor.life.is_alive() {
             return Err(ActionError::ActorDefeated);
         }
@@ -76,10 +90,26 @@ impl World {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ControllerConfigurationError {
+    UnknownController,
+    NotAutonomous,
+    UnknownTarget,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionReport {
     pub controller: ControllerId,
     pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
 }
 
 impl World {
@@ -87,44 +117,48 @@ impl World {
         &mut self,
         controller: ControllerId,
         target: Option<ActorId>,
-    ) -> Result<(), ActionError> {
+    ) -> Result<(), ControllerConfigurationError> {
         let assignment = self
             .controllers
             .get_mut(&controller)
-            .ok_or(ActionError::UnknownController)?;
+            .ok_or(ControllerConfigurationError::UnknownController)?;
         let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ActionError::NotAutonomous);
+            return Err(ControllerConfigurationError::NotAutonomous);
         };
         if let Some(id) = target
             && !self.actors.contains_key(&id)
         {
-            return Err(ActionError::UnknownActor);
+            return Err(ControllerConfigurationError::UnknownTarget);
         }
         *configured = target;
         Ok(())
     }
 
-    pub fn run_autonomous(&mut self) -> Vec<ActionReport> {
+    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
         let candidates: Vec<_> = self
             .controllers
             .iter()
             .filter_map(|(&controller, assignment)| match assignment.mode {
                 ControlMode::Autonomous {
                     target: Some(target),
-                } => Some((controller, assignment.actor, target)),
-                _ => None,
+                } => Some((controller, target)),
+                ControlMode::External | ControlMode::Autonomous { target: None } => None,
             })
             .collect();
         let mut reports = Vec::new();
-        for (controller, source, target) in candidates {
-            let Ok(observation) = self.observe(controller, target) else {
-                continue;
+        for (controller, target) in candidates {
+            let observation = match self.observe(controller, target) {
+                Ok(observation) => observation,
+                Err(error) => {
+                    reports.push(AutonomousReport::ObservationRejected { controller, error });
+                    continue;
+                }
             };
             if let Some(intent) = decide_attack(&observation) {
-                reports.push(ActionReport {
+                reports.push(AutonomousReport::Action(ActionReport {
                     controller,
-                    outcome: self.execute(source, intent),
-                });
+                    outcome: self.execute(observation.own.id, intent),
+                }));
             }
         }
         reports

@@ -1,4 +1,6 @@
-use rust_daily_lesson::{ActionError, ActorId, ActorLife, ActorSetup, ControllerId, World};
+use rust_daily_lesson::{
+    ActionError, ActorId, ActorLife, ActorSetup, AdmissionError, ControllerId, World,
+};
 
 const PLAYER: ActorId = ActorId(1);
 const TARGET: ActorId = ActorId(2);
@@ -18,16 +20,22 @@ fn actor(controller: ControllerId, health: u16, attack_power: u16) -> ActorSetup
 fn duplicate_admission_never_replaces_an_actor_or_leaks_an_assignment() {
     let mut world = World::default();
     assert_eq!(world.health(PLAYER), None);
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20)));
-    assert!(!world.admit(PLAYER, actor(UNASSIGNED, 40, 99)));
-    assert!(!world.admit(TARGET, actor(PLAYER_CTL, 30, 13)));
+    world.admit(PLAYER, actor(PLAYER_CTL, 100, 20)).unwrap();
+    assert_eq!(
+        world.admit(PLAYER, actor(UNASSIGNED, 40, 99)),
+        Err(AdmissionError::ActorAlreadyExists)
+    );
+    assert_eq!(
+        world.admit(TARGET, actor(PLAYER_CTL, 30, 13)),
+        Err(AdmissionError::ControllerAlreadyAssigned)
+    );
     assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(world.health(TARGET), None);
     assert_eq!(
         world.player_attack(UNASSIGNED, PLAYER),
         Err(ActionError::UnknownController)
     );
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 30, 13)));
+    world.admit(TARGET, actor(TARGET_CTL, 30, 13)).unwrap();
     assert_eq!(
         world.life_of(TARGET),
         Some(ActorLife::Alive(30.try_into().unwrap()))
@@ -37,15 +45,15 @@ fn duplicate_admission_never_replaces_an_actor_or_leaks_an_assignment() {
 #[test]
 fn an_attack_uses_the_assigned_actors_power_and_saturates_at_zero() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 30, 13)));
+    world.admit(PLAYER, actor(PLAYER_CTL, 100, 20)).unwrap();
+    world.admit(TARGET, actor(TARGET_CTL, 30, 13)).unwrap();
     assert_eq!(
         world.player_attack(UNASSIGNED, TARGET),
         Err(ActionError::UnknownController)
     );
     assert_eq!(
         world.player_attack(PLAYER_CTL, ActorId(99)),
-        Err(ActionError::UnknownActor)
+        Err(ActionError::UnknownActor(ActorId(99)))
     );
     assert_eq!(world.health(TARGET), Some(30));
     assert_eq!(world.player_attack(TARGET_CTL, PLAYER), Ok(()));
@@ -63,8 +71,8 @@ fn an_attack_uses_the_assigned_actors_power_and_saturates_at_zero() {
 #[test]
 fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 13)));
+    world.admit(PLAYER, actor(PLAYER_CTL, 100, 20)).unwrap();
+    world.admit(TARGET, actor(TARGET_CTL, 20, 13)).unwrap();
     assert_eq!(
         world.player_attack(PLAYER_CTL, PLAYER),
         Err(ActionError::SelfTarget)

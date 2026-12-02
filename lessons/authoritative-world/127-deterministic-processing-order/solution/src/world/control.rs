@@ -31,9 +31,7 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self
-            .external_actor(controller)
-            .map_err(LootError::from_authority)?;
+        let collector = self.external_actor(controller)?;
         self.claim_loot(collector, defeated)
     }
 }

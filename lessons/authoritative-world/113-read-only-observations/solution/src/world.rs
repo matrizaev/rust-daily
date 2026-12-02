@@ -13,11 +13,17 @@ pub(super) struct Actor {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
-    UnknownActor,
+    UnknownActor(ActorId),
     UnknownController,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdmissionError {
+    ActorAlreadyExists,
+    ControllerAlreadyAssigned,
 }
 
 #[derive(Default)]
@@ -27,20 +33,20 @@ pub struct World {
 }
 
 impl World {
-    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> bool {
-        if self.controllers.contains_key(&setup.controller) {
-            return false;
-        }
+    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
         let Entry::Vacant(slot) = self.actors.entry(id) else {
-            return false;
+            return Err(AdmissionError::ActorAlreadyExists);
+        };
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
+            return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         slot.insert(Actor {
             life: ActorLife::Alive(setup.health),
             attack_power: setup.attack_power,
             position: setup.position,
         });
-        self.controllers.insert(setup.controller, id);
-        true
+        controller_slot.insert(id);
+        Ok(())
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
@@ -56,7 +62,9 @@ impl World {
         controller: ControllerId,
         target: ActorId,
     ) -> Result<(), ActionError> {
-        let source = self.actor_for(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.attack(source, target)
     }
 
@@ -64,11 +72,8 @@ impl World {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {
-        self.controllers
-            .get(&controller)
-            .copied()
-            .ok_or(ActionError::UnknownController)
+    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
     pub fn position(&self, id: ActorId) -> Option<Position> {
@@ -80,8 +85,13 @@ impl World {
         controller: ControllerId,
         position: Position,
     ) -> Result<MovementOutcome, ActionError> {
-        let id = self.actor_for(controller)?;
-        let actor = self.actors.get_mut(&id).ok_or(ActionError::UnknownActor)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
+        let actor = self
+            .actors
+            .get_mut(&id)
+            .ok_or(ActionError::UnknownActor(id))?;
         if !actor.life.is_alive() {
             return Err(ActionError::ActorDefeated);
         }

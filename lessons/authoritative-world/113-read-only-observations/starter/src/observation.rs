@@ -1,6 +1,12 @@
 use std::num::NonZeroU16;
 
-use crate::{ActionError, ActorId, ControllerId, Position, World};
+use crate::{ActorId, ControllerId, Position, World};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ObservationError {
+    UnknownController,
+    UnknownActor(ActorId),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ObservedLife {
@@ -39,7 +45,7 @@ impl World {
         &self,
         controller: ControllerId,
         target: ActorId,
-    ) -> Result<Observation, ActionError> {
+    ) -> Result<Observation, ObservationError> {
         todo!("capture the detached facts")
     }
 }

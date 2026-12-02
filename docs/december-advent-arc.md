@@ -229,6 +229,9 @@ The runtime exposes separate command, observation, and route boundaries:
 
 ```rust
 impl World {
+    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError>;
+    pub fn remove(&mut self, id: ActorId) -> Result<(), RemovalError>;
+
     pub fn submit(
         &mut self,
         controller: ControllerId,
@@ -239,14 +242,26 @@ impl World {
         &self,
         controller: ControllerId,
         target: ActorId,
-    ) -> Result<Observation, ActionError>;
+    ) -> Result<Observation, ObservationError>;
+
+    pub fn request_route(
+        &mut self,
+        controller: ControllerId,
+        destination: Position,
+    ) -> Result<RouteRequest, RouteRequestError>;
 
     pub fn apply_route(
         &mut self,
         result: RouteResult,
-    ) -> Result<MovementOutcome, RouteError>;
+    ) -> Result<MovementOutcome, RouteApplyError>;
 }
 ```
+
+An absent health value or policy proposal is normal and uses `Option`. A
+rejected command uses a typed error. Moving directly to the current position
+returns `Unchanged`; asking for a route there returns `AlreadyThere` because
+there is no work to submit. Worker refusal returns the original request, not
+an error that discards it.
 
 The driver uses `run_turn` to coordinate these phases and receive a `TurnReport`.
 Each report retains its operation-specific outcome or rejection. Projection is
@@ -441,8 +456,8 @@ APIs. Autonomous creatures then propose intents and share the same execution pat
 
 | Date | Order | Title | Primary task |
 |---|---:|---|---|
-| Dec 1 | 110 | One authoritative owner | Build a world-owned actor registry with narrow admission and health APIs. |
-| Dec 2 | 111 | Commands without self-appointed authority | Bind controller requests to assigned actors rather than trusting independently supplied source actor IDs. |
+| Dec 1 | 110 | One authoritative owner | Build a world-owned actor registry with typed admission rejection and an optional health query. |
+| Dec 2 | 111 | Commands without self-appointed authority | Prepare both registry entries before committing an assignment; resolve the attacker from that assignment. |
 | Dec 3 | 112 | Expose capabilities, not internals | Introduce controller-bound movement without exposing mutable actor access. |
 | Dec 4 | 113 | Read-only observations | Introduce a focused observation containing only facts required by a controller. |
 | Dec 5 | 114 | Separate policy from mechanics | Implement a policy that returns an intent instead of applying damage. |

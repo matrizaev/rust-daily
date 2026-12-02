@@ -19,7 +19,7 @@ impl ActorLife {
         }
     }
 
-    pub(crate) fn after_damage(health: NonZeroU16, damage: u16) -> Self {
-        NonZeroU16::new(health.get().saturating_sub(damage)).map_or(Self::Dead, Self::Alive)
+    pub(crate) fn after_damage(health: NonZeroU16, damage: NonZeroU16) -> Self {
+        NonZeroU16::new(health.get().saturating_sub(damage.get())).map_or(Self::Dead, Self::Alive)
     }
 }

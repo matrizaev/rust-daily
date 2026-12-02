@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use crate::{
-    ActionReport, ActorId, ClockOverflow, ControllerId, Intent, LootCollected, LootError,
-    MovementOutcome, RouteError, RouteResult, World,
+    ActionReport, ActorId, AutonomousReport, ClockOverflow, ControllerId, Intent, LootCollected,
+    LootError, MovementOutcome, RouteApplyError, RouteResult, World,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,9 +28,9 @@ pub enum InputReport {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct TurnReport {
-    pub routes: Vec<Result<MovementOutcome, RouteError>>,
+    pub routes: Vec<Result<MovementOutcome, RouteApplyError>>,
     pub inputs: Vec<InputReport>,
-    pub autonomous: Vec<ActionReport>,
+    pub autonomous: Vec<AutonomousReport>,
 }
 
 impl TurnInput {

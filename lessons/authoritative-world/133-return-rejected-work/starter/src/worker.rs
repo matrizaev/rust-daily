@@ -1,14 +1,11 @@
 use std::collections::VecDeque;
 
-use crate::{ControllerId, Position, RouteError, RouteRequest, RouteResult, World};
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct WorkerBusy;
+use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult, World};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteError),
-    Busy(WorkerBusy),
+    Route(RouteRequestError),
+    Busy(RouteRequest),
 }
 
 #[derive(Default)]
@@ -23,11 +20,11 @@ impl InlineNavigator {
 }
 
 pub trait NavigationWorker {
-    fn submit(&mut self, request: RouteRequest) -> Result<(), WorkerBusy>;
+    fn submit(&mut self, request: RouteRequest) -> Result<(), RouteRequest>;
 }
 
 impl NavigationWorker for InlineNavigator {
-    fn submit(&mut self, request: RouteRequest) -> Result<(), WorkerBusy> {
+    fn submit(&mut self, request: RouteRequest) -> Result<(), RouteRequest> {
         let from = request.origin();
         let to = request.destination();
         let mut waypoints = Vec::new();
@@ -64,9 +61,9 @@ impl DeferredNavigator {
 }
 
 impl NavigationWorker for DeferredNavigator {
-    fn submit(&mut self, request: RouteRequest) -> Result<(), WorkerBusy> {
+    fn submit(&mut self, request: RouteRequest) -> Result<(), RouteRequest> {
         if self.pending.is_some() {
-            return Err(WorkerBusy);
+            todo!("return the original request without replacing pending work");
         }
         self.pending = Some(request);
         Ok(())

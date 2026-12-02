@@ -1,10 +1,10 @@
 use std::collections::VecDeque;
 
-use crate::{ControllerId, Position, RouteError, RouteRequest, RouteResult, World};
+use crate::{ControllerId, Position, RouteRequest, RouteRequestError, RouteResult, World};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DispatchError {
-    Route(RouteError),
+    Route(RouteRequestError),
     Busy(RouteRequest),
 }
 

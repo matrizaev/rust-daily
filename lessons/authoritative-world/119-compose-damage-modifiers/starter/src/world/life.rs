@@ -13,16 +13,32 @@ pub enum PostHitState {
     Defeated,
 }
 
-impl ActorLife {
-    pub fn is_alive(self) -> bool {
-        matches!(self, Self::Alive(_))
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LivingTarget {
+    health: NonZeroU16,
+}
+
+impl LivingTarget {
+    pub(crate) fn health(self) -> NonZeroU16 {
+        self.health
     }
 
-    pub(crate) fn living_health(self) -> Option<NonZeroU16> {
+    pub(crate) fn after_damage(self, damage: NonZeroU16) -> ActorLife {
+        NonZeroU16::new(self.health.get().saturating_sub(damage.get()))
+            .map_or(ActorLife::Dead, ActorLife::Alive)
+    }
+}
+
+impl ActorLife {
+    pub(crate) fn living_target(self) -> Option<LivingTarget> {
         match self {
-            Self::Alive(health) => Some(health),
+            Self::Alive(health) => Some(LivingTarget { health }),
             Self::Dead => None,
         }
+    }
+
+    pub fn is_alive(self) -> bool {
+        matches!(self, Self::Alive(_))
     }
 
     /// Numeric health for readers of the compatibility query or client view.
@@ -33,21 +49,10 @@ impl ActorLife {
         }
     }
 
-    pub(crate) fn damaged(self, damage: u16) -> Self {
-        match self {
-            Self::Alive(health) => Self::after_damage(health, damage),
-            Self::Dead => self,
-        }
-    }
-
     pub(crate) fn post_hit_state(self) -> PostHitState {
-        match self.living_health() {
-            Some(health) => PostHitState::Survived(health),
-            None => PostHitState::Defeated,
+        match self {
+            Self::Alive(health) => PostHitState::Survived(health),
+            Self::Dead => PostHitState::Defeated,
         }
-    }
-
-    pub(crate) fn after_damage(health: NonZeroU16, damage: u16) -> Self {
-        NonZeroU16::new(health.get().saturating_sub(damage)).map_or(Self::Dead, Self::Alive)
     }
 }

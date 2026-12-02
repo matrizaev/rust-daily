@@ -1,11 +1,12 @@
-use super::{ActionError, World};
+use super::{AuthorityError, World};
 use crate::{ActorId, ActorLife, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
     NotExternal,
-    UnknownTarget,
+    UnknownCollector(ActorId),
+    UnknownTarget(ActorId),
     CollectorDefeated,
     TargetAlive,
     OutOfRange,
@@ -36,15 +37,15 @@ impl World {
             return match self.actors.get(&collector) {
                 Some(actor) if !actor.life.is_alive() => Err(LootError::CollectorDefeated),
                 Some(_) => Err(LootError::TargetAlive),
-                None => Err(LootError::UnknownController),
+                None => Err(LootError::UnknownCollector(collector)),
             };
         }
         let [looter, corpse] = self.actors.get_disjoint_mut([&collector, &defeated]);
-        let looter = looter.ok_or(LootError::UnknownController)?;
+        let looter = looter.ok_or(LootError::UnknownCollector(collector))?;
         if !looter.life.is_alive() {
             return Err(LootError::CollectorDefeated);
         }
-        let corpse = corpse.ok_or(LootError::UnknownTarget)?;
+        let corpse = corpse.ok_or(LootError::UnknownTarget(defeated))?;
         let ActorLife::Dead { loot } = &mut corpse.life else {
             return Err(LootError::TargetAlive);
         };
@@ -61,11 +62,11 @@ impl World {
     }
 }
 
-impl LootError {
-    pub(super) fn from_authority(error: ActionError) -> Self {
+impl From<AuthorityError> for LootError {
+    fn from(error: AuthorityError) -> Self {
         match error {
-            ActionError::NotExternal => Self::NotExternal,
-            _ => Self::UnknownController,
+            AuthorityError::UnknownController => Self::UnknownController,
+            AuthorityError::NotExternal => Self::NotExternal,
         }
     }
 }

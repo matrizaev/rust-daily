@@ -1,4 +1,4 @@
-use super::{AttackOutcome, MovementOutcome, World};
+use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
 use crate::{ActorId, ControllerId, Liveness, Observation, ObservedLife, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,16 +19,24 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
-    UnknownActor,
+    UnknownActor(ActorId),
     UnknownController,
     NotExternal,
-    NotAutonomous,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
     OutOfRange,
     CoolingDown,
     ClockOverflow,
+}
+
+impl From<AuthorityError> for ActionError {
+    fn from(error: AuthorityError) -> Self {
+        match error {
+            AuthorityError::UnknownController => Self::UnknownController,
+            AuthorityError::NotExternal => Self::NotExternal,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,7 +51,10 @@ impl World {
         id: ActorId,
         position: Position,
     ) -> Result<MovementOutcome, ActionError> {
-        let actor = self.actors.get_mut(&id).ok_or(ActionError::UnknownActor)?;
+        let actor = self
+            .actors
+            .get_mut(&id)
+            .ok_or(ActionError::UnknownActor(id))?;
         if !actor.life.is_alive() {
             return Err(ActionError::ActorDefeated);
         }

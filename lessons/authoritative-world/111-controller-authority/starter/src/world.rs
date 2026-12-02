@@ -8,20 +8,25 @@ struct Actor {
     health: NonZeroU16,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdmissionError {
+    ActorAlreadyExists,
+}
+
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
 }
 
 impl World {
-    pub fn admit(&mut self, id: ActorId, initial_health: NonZeroU16) -> bool {
+    pub fn admit(&mut self, id: ActorId, initial_health: NonZeroU16) -> Result<(), AdmissionError> {
         let Entry::Vacant(slot) = self.actors.entry(id) else {
-            return false;
+            return Err(AdmissionError::ActorAlreadyExists);
         };
         slot.insert(Actor {
             health: initial_health,
         });
-        true
+        Ok(())
     }
 
     pub fn health(&self, id: ActorId) -> Option<u16> {
@@ -31,7 +36,7 @@ impl World {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
-    UnknownActor,
+    UnknownActor(ActorId),
     UnknownController,
     ActorDefeated,
     TargetDefeated,

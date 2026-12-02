@@ -11,19 +11,40 @@ pub(super) struct Actor {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
-    UnknownActor,
+    UnknownActor(ActorId),
     UnknownController,
     NotExternal,
-    NotAutonomous,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
     OutOfRange,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AuthorityError {
+    UnknownController,
+    NotExternal,
+}
+
+impl From<AuthorityError> for ActionError {
+    fn from(error: AuthorityError) -> Self {
+        match error {
+            AuthorityError::UnknownController => Self::UnknownController,
+            AuthorityError::NotExternal => Self::NotExternal,
+        }
+    }
+}
+
 struct ControllerAssignment {
     actor: ActorId,
     mode: ControlMode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdmissionError {
+    ActorAlreadyExists,
+    ControllerAlreadyAssigned,
+    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
@@ -33,19 +54,19 @@ pub struct World {
 }
 
 impl World {
-    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> bool {
-        if self.controllers.contains_key(&setup.controller) {
-            return false;
-        }
+    pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
         if let ControlMode::Autonomous {
             target: Some(target),
         } = setup.mode
             && !self.actors.contains_key(&target)
         {
-            return false;
+            return Err(AdmissionError::UnknownAutonomousTarget);
         }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
-            return false;
+            return Err(AdmissionError::ActorAlreadyExists);
+        };
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
+            return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         slot.insert(Actor {
             life: ActorLife::Alive(setup.health),
@@ -53,14 +74,11 @@ impl World {
             attack_power: setup.attack_power,
             armor: setup.armor,
         });
-        self.controllers.insert(
-            setup.controller,
-            ControllerAssignment {
-                actor: id,
-                mode: setup.mode,
-            },
-        );
-        true
+        controller_slot.insert(ControllerAssignment {
+            actor: id,
+            mode: setup.mode,
+        });
+        Ok(())
     }
 
     pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
@@ -79,22 +97,22 @@ impl World {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Result<ActorId, ActionError> {
+    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
         self.assignment(controller)
             .map(|assignment| assignment.actor)
     }
 
-    fn assignment(&self, controller: ControllerId) -> Result<&ControllerAssignment, ActionError> {
-        self.controllers
-            .get(&controller)
-            .ok_or(ActionError::UnknownController)
+    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
+        self.controllers.get(&controller)
     }
 
-    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, ActionError> {
-        let assignment = self.assignment(controller)?;
+    fn external_actor(&self, controller: ControllerId) -> Result<ActorId, AuthorityError> {
+        let assignment = self
+            .assignment(controller)
+            .ok_or(AuthorityError::UnknownController)?;
         match assignment.mode {
             ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(ActionError::NotExternal),
+            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
         }
     }
     pub fn move_actor(
@@ -103,7 +121,10 @@ impl World {
         position: Position,
     ) -> Result<MovementOutcome, ActionError> {
         let id = self.external_actor(controller)?;
-        let actor = self.actors.get_mut(&id).ok_or(ActionError::UnknownActor)?;
+        let actor = self
+            .actors
+            .get_mut(&id)
+            .ok_or(ActionError::UnknownActor(id))?;
         if !actor.life.is_alive() {
             return Err(ActionError::ActorDefeated);
         }
@@ -121,6 +142,7 @@ impl World {
     }
 }
 
+pub use control::AutonomousControllerError;
 mod control;
 
 mod attack;

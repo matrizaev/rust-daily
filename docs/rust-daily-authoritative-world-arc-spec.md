@@ -38,6 +38,9 @@ deadline. Base damage minus armor (floor zero) is increased by half if exposed
 living health. Prepare the deadline before drawing, since it does not depend
 on the roll. Rejected attacks change neither gameplay state nor the stream;
 a legal block preserves life but still consumes a roll and installs cooldown.
+Eligibility extracts a `LivingTarget` before the draw. Its pure transition
+takes positive damage and carries the potential drop into the resulting life;
+there is no damage operation on `Dead`.
 The seeded stream is deterministic, not cryptographic.
 
 An attack returns `Err`, `Blocked`, or a private-field `AppliedAttack` with
@@ -54,7 +57,9 @@ count. `VisibleActor` contains identity, position and `Liveness` only. Neither
 contains authoritative loot state. The assignment table is a `BTreeMap` keyed
 by controller ID, with actor IDs indexed separately for lookup. The autonomous
 pass snapshots only the relevant IDs, then observes each controller just
-before its decision so preceding actions are visible.
+before its decision so preceding actions are visible. It reports an observation
+rejection separately from an attempted action; a policy that proposes nothing
+does not produce a report.
 
 Direct movement and accepted route results use the same authority-owned
 relocation. `Unchanged { actor }` preserves position and navigation revision;
@@ -63,6 +68,8 @@ older work. Rejection does not change either position or revision. External
 route requests pass owned origin, destination and stamp to a worker. The
 one-slot deferred mailbox returns the original request on refusal. The world
 checks lifetime, life, revision and route shape before applying a result.
+Asking for a route to the current position is `AlreadyThere`: there is no work
+to submit, even though a direct move to that position succeeds unchanged.
 Routes are immediate relocations, not continuous travel or real pathfinding.
 
 The final turn advances time once by a checked nonnegative duration, applies
@@ -73,10 +80,10 @@ commits.
 
 | Host entry point | Contract |
 | --- | --- |
-| `World::admit`, `World::remove` | Manage active lifetimes and their assignments. |
-| `World::submit`, `World::collect_loot` | Authorize external controllers and commit independent actions. |
-| `World::observe`, `World::set_autonomous_target` | Capture scoped facts and configure policy targets. |
-| `World::request_route`, `queue_route`, `World::apply_route` | Authorize external controllers before capturing or offering work; readmit results only when their stamps are valid. |
+| `World::admit`, `World::remove` | `AdmissionError` and `RemovalError` report strict command rejections. Admission prepares vacant entries and, when applicable, a checked generation before committing either registry write. |
+| `World::submit`, `World::collect_loot` | Convert the narrow internal `AuthorityError` exhaustively into `ActionError` or `LootError`; commit the two operations independently. |
+| `World::observe`, `World::set_autonomous_target` | Read scoped facts via `ObservationError`; configure policy targets via `ControllerConfigurationError`. |
+| `World::request_route`, `queue_route`, `World::apply_route` | Distinguish creation (`RouteRequestError`), dispatch (`DispatchError`, including the owned request if busy), and application (`RouteApplyError`). |
 | `World::advance`, `run_turn` | Drive monotonic gameplay time and coordinate a full turn. |
 | `AttackOutcome::consequences`, `project_combat` | Derive ordered facts and project them without access to the world. |
 

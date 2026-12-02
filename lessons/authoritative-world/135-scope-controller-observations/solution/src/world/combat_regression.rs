@@ -9,19 +9,21 @@ use crate::{ActorId, ActorSetup, ControllerId, Intent, Position};
 fn rejected_preparation_preserves_installed_random_state() {
     let mut world = World::with_roll_seed(8);
     for id in [1, 2] {
-        assert!(world.admit(
-            ActorId(id),
-            ActorSetup {
-                mode: ControlMode::External,
-                controller: ControllerId(id),
-                position: Position { x: 0, y: 0 },
-                health: NonZeroU16::new(100).unwrap(),
-                attack_power: 20,
-                armor: 0,
-                exposed: false,
-                drop: None,
-            }
-        ));
+        world
+            .admit(
+                ActorId(id),
+                ActorSetup {
+                    mode: ControlMode::External,
+                    controller: ControllerId(id),
+                    position: Position { x: 0, y: 0 },
+                    health: NonZeroU16::new(100).unwrap(),
+                    attack_power: 20,
+                    armor: 0,
+                    exposed: false,
+                    drop: None,
+                },
+            )
+            .unwrap();
     }
     world.advance(Duration::MAX).unwrap();
     let before = world.rolls.0;

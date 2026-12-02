@@ -13,19 +13,21 @@ fn a_second_attack_waits_for_the_first_attacks_cooldown() {
     let target = ActorId(2);
     let controller = ControllerId(1);
     for (id, controller) in [(attacker, controller), (target, ControllerId(2))] {
-        assert!(world.admit(
-            id,
-            ActorSetup {
-                mode: ControlMode::External,
-                controller,
-                position: Position { x: 0, y: 0 },
-                health: NonZeroU16::new(100).unwrap(),
-                attack_power: 20,
-                armor: 0,
-                exposed: false,
-                drop: None,
-            }
-        ));
+        world
+            .admit(
+                id,
+                ActorSetup {
+                    mode: ControlMode::External,
+                    controller,
+                    position: Position { x: 0, y: 0 },
+                    health: NonZeroU16::new(100).unwrap(),
+                    attack_power: 20,
+                    armor: 0,
+                    exposed: false,
+                    drop: None,
+                },
+            )
+            .unwrap();
     }
     let cooldown = super::Cooldown::after_attack(world.now()).unwrap();
     world.actors.get_mut(&attacker).unwrap().cooldown = cooldown;
@@ -51,19 +53,21 @@ fn a_second_attack_waits_for_the_first_attacks_cooldown() {
 fn rejected_preparation_preserves_installed_random_state() {
     let mut world = World::with_roll_seed(8);
     for id in [1, 2] {
-        assert!(world.admit(
-            ActorId(id),
-            ActorSetup {
-                mode: ControlMode::External,
-                controller: ControllerId(id),
-                position: Position { x: 0, y: 0 },
-                health: NonZeroU16::new(100).unwrap(),
-                attack_power: 20,
-                armor: 0,
-                exposed: false,
-                drop: None,
-            }
-        ));
+        world
+            .admit(
+                ActorId(id),
+                ActorSetup {
+                    mode: ControlMode::External,
+                    controller: ControllerId(id),
+                    position: Position { x: 0, y: 0 },
+                    health: NonZeroU16::new(100).unwrap(),
+                    attack_power: 20,
+                    armor: 0,
+                    exposed: false,
+                    drop: None,
+                },
+            )
+            .unwrap();
     }
     world.advance(Duration::MAX).unwrap();
     let before = world.rolls.0;

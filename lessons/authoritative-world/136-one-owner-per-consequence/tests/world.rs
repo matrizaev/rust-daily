@@ -44,8 +44,13 @@ fn relocate(
 #[test]
 fn duplicate_admission_preserves_the_live_actor() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(!world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    assert_eq!(
+        world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
+        Err(AdmissionError::ActorAlreadyExists)
+    );
     assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(world.position(PLAYER), Some(ORIGIN));
 }
@@ -53,9 +58,16 @@ fn duplicate_admission_preserves_the_live_actor() {
 #[test]
 fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
-    assert!(!world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    assert_eq!(
+        world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
+        Err(AdmissionError::ControllerAlreadyAssigned)
+    );
     assert_eq!(
         attack(&mut world, ControllerId(99), PLAYER),
         Err(ActionError::UnknownController)
@@ -68,8 +80,12 @@ fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
 #[test]
 fn only_the_assigned_living_actor_can_move() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
+        .unwrap();
     assert_eq!(
         relocate(&mut world, ControllerId(99), FAR),
         Err(ActionError::UnknownController)
@@ -102,14 +118,18 @@ fn only_the_assigned_living_actor_can_move() {
 #[test]
 fn loot_is_an_independent_authorized_transfer() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(
-        TARGET,
-        ActorSetup {
-            drop: Some(Item::Hide),
-            ..actor(TARGET_CTL, 20, 13, NEAR)
-        }
-    ));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                drop: Some(Item::Hide),
+                ..actor(TARGET_CTL, 20, 13, NEAR)
+            },
+        )
+        .unwrap();
     assert_eq!(
         world.collect_loot(PLAYER_CTL, TARGET),
         Err(LootError::TargetAlive)
@@ -161,22 +181,24 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
         for id in admission {
             // Controller order deliberately differs from actor order.
             let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
-            assert!(world.admit(
-                ActorId(id),
-                ActorSetup {
-                    mode: if bots && id != 9 {
-                        ControlMode::Autonomous { target: None }
-                    } else {
-                        ControlMode::External
+            world
+                .admit(
+                    ActorId(id),
+                    ActorSetup {
+                        mode: if bots && id != 9 {
+                            ControlMode::Autonomous { target: None }
+                        } else {
+                            ControlMode::External
+                        },
+                        ..actor(ControllerId(controller), health, 20, ORIGIN)
                     },
-                    ..actor(ControllerId(controller), health, 20, ORIGIN)
-                }
-            ));
+                )
+                .unwrap();
         }
         world
     }
 
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<ActionReport>, Option<u16>) {
+    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
         let mut world = scenario(admission, true);
         assert!(world.run_autonomous().is_empty());
         assert_eq!(
@@ -199,10 +221,10 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
         .map(|controller| {
             let outcome = manual.submit(controller, intended);
             assert!(outcome.is_ok());
-            ActionReport {
+            AutonomousReport::Action(ActionReport {
                 controller,
                 outcome,
-            }
+            })
         })
         .collect();
     assert_eq!(manual.health(TARGET_ID), Some(0));
@@ -221,14 +243,18 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
 #[test]
 fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(
-        TARGET,
-        ActorSetup {
-            drop: Some(Item::IronOre),
-            ..actor(TARGET_CTL, 17, 13, NEAR)
-        }
-    ));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                drop: Some(Item::IronOre),
+                ..actor(TARGET_CTL, 17, 13, NEAR)
+            },
+        )
+        .unwrap();
     assert_eq!(
         world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
         ObservedLife::Alive(17.try_into().unwrap())
@@ -252,8 +278,8 @@ fn removal_clears_assignment_and_autonomous_target_references() {
         mode: ControlMode::Autonomous { target: None },
         ..actor(PLAYER_CTL, 100, 15, ORIGIN)
     };
-    assert!(world.admit(TARGET, target));
-    assert!(world.admit(PLAYER, controller));
+    world.admit(TARGET, target).unwrap();
+    world.admit(PLAYER, controller).unwrap();
     assert!(world.run_autonomous().is_empty());
     assert_eq!(
         world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
@@ -261,7 +287,7 @@ fn removal_clears_assignment_and_autonomous_target_references() {
     );
     assert_eq!(
         world.request_route(PLAYER_CTL, FAR),
-        Err(RouteError::NotExternal)
+        Err(RouteRequestError::NotExternal)
     );
     assert_eq!(
         world.collect_loot(PLAYER_CTL, TARGET),
@@ -269,31 +295,89 @@ fn removal_clears_assignment_and_autonomous_target_references() {
     );
     assert_eq!(
         world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ActionError::NotAutonomous)
+        Err(ControllerConfigurationError::NotAutonomous)
     );
     assert_eq!(
         world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ActionError::UnknownActor)
+        Err(ControllerConfigurationError::UnknownTarget)
     );
     world
         .set_autonomous_target(PLAYER_CTL, Some(TARGET))
         .unwrap();
-    assert!(world.remove(TARGET));
+    world.remove(TARGET).unwrap();
     assert_eq!(
         world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
         Err(ActionError::UnknownController)
     );
-    assert!(world.admit(TARGET, target));
+    world.admit(TARGET, target).unwrap();
     assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
-    assert!(world.remove(PLAYER));
+    world.remove(PLAYER).unwrap();
     assert_eq!(
         world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
-        Err(ActionError::UnknownController)
+        Err(ControllerConfigurationError::UnknownController)
     );
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 15, ORIGIN)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 15, ORIGIN))
+        .unwrap();
     assert!(
         world
             .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
             .is_ok()
     );
+}
+
+#[test]
+fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+    let mut world = World::default();
+    let bot = |target| ActorSetup {
+        mode: ControlMode::Autonomous {
+            target: Some(target),
+        },
+        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
+    };
+    assert_eq!(
+        world.admit(PLAYER, bot(TARGET)),
+        Err(AdmissionError::UnknownAutonomousTarget)
+    );
+    assert_eq!(world.life_of(PLAYER), None);
+    assert_eq!(
+        world.observe(PLAYER_CTL, TARGET),
+        Err(ObservationError::UnknownController)
+    );
+    world
+        .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
+        .unwrap();
+    world.admit(PLAYER, bot(TARGET)).unwrap();
+    assert_eq!(
+        world.observe(PLAYER_CTL, ActorId(99)),
+        Err(ObservationError::UnknownActor(ActorId(99)))
+    );
+    assert_eq!(
+        world.set_autonomous_target(ControllerId(99), None),
+        Err(ControllerConfigurationError::UnknownController)
+    );
+    assert_eq!(
+        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
+        Err(ControllerConfigurationError::NotAutonomous)
+    );
+    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
+    assert!(world.run_autonomous().is_empty());
+    world
+        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .unwrap();
+    world
+        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .unwrap();
+    assert_eq!(
+        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
+        Err(ControllerConfigurationError::UnknownTarget)
+    );
+    assert!(matches!(
+        world.run_autonomous().as_slice(),
+        [AutonomousReport::Action(_)]
+    ));
+    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
+    assert_eq!(seen.target.liveness, Liveness::Dead);
+    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
+    assert_eq!(own.own.life, ObservedLife::Dead);
 }

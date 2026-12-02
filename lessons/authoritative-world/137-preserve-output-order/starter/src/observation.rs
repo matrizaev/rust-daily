@@ -1,6 +1,12 @@
 use std::num::NonZeroU16;
 
-use crate::{ActionError, ActorId, ActorLife, ControllerId, Position, World};
+use crate::{ActorId, ActorLife, ControllerId, Position, World};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ObservationError {
+    UnknownController,
+    UnknownActor(ActorId),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ObservedLife {
@@ -40,10 +46,16 @@ impl World {
         &self,
         controller: ControllerId,
         target: ActorId,
-    ) -> Result<Observation, ActionError> {
-        let source = self.actor_for(controller)?;
-        let own = self.actor_view(source).ok_or(ActionError::UnknownActor)?;
-        let seen = self.actor_view(target).ok_or(ActionError::UnknownActor)?;
+    ) -> Result<Observation, ObservationError> {
+        let source = self
+            .actor_for(controller)
+            .ok_or(ObservationError::UnknownController)?;
+        let own = self
+            .actor_view(source)
+            .ok_or(ObservationError::UnknownActor(source))?;
+        let seen = self
+            .actor_view(target)
+            .ok_or(ObservationError::UnknownActor(target))?;
         Ok(Observation {
             own: OwnActor {
                 id: source,

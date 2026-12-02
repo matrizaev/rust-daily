@@ -30,8 +30,10 @@ fn setup(
 
 fn pair(target: ActorSetup) -> World {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, setup(PLAYER_CTL, ORIGIN, 100, 20)));
-    assert!(world.admit(TARGET, target));
+    world
+        .admit(PLAYER, setup(PLAYER_CTL, ORIGIN, 100, 20))
+        .unwrap();
+    world.admit(TARGET, target).unwrap();
     world
 }
 
@@ -55,15 +57,21 @@ fn move_to(
 fn admission_and_requests_stay_bound_to_the_right_actor() {
     let target = setup(TARGET_CTL, NEAR, 80, 13);
     let mut world = pair(target);
-    assert!(!world.admit(PLAYER, setup(ControllerId(99), FAR, 1, 99)));
-    assert!(!world.admit(ActorId(99), target));
+    assert_eq!(
+        world.admit(PLAYER, setup(ControllerId(99), FAR, 1, 99)),
+        Err(AdmissionError::ActorAlreadyExists)
+    );
+    assert_eq!(
+        world.admit(ActorId(99), target),
+        Err(AdmissionError::ControllerAlreadyAssigned)
+    );
     assert_eq!(
         attack(&mut world, ControllerId(99), PLAYER),
         Err(ActionError::UnknownController)
     );
     assert_eq!(
         attack(&mut world, PLAYER_CTL, ActorId(99)),
-        Err(ActionError::UnknownActor)
+        Err(ActionError::UnknownActor(ActorId(99)))
     );
     assert_eq!(
         attack(&mut world, PLAYER_CTL, PLAYER),
@@ -121,14 +129,18 @@ fn armor_then_exposure_then_critical_compose_without_wrap() {
 #[test]
 fn blocked_attacks_spend_the_roll_and_cooldown() {
     let mut world = World::with_roll_seed(1); // Normal, then critical.
-    assert!(world.admit(PLAYER, setup(PLAYER_CTL, ORIGIN, 100, 20)));
+    world
+        .admit(PLAYER, setup(PLAYER_CTL, ORIGIN, 100, 20))
+        .unwrap();
     let armored = ActorSetup {
         armor: 20,
         ..setup(TARGET_CTL, NEAR, 100, 13)
     };
-    assert!(world.admit(TARGET, armored));
+    world.admit(TARGET, armored).unwrap();
     let other = ActorId(3);
-    assert!(world.admit(other, setup(ControllerId(30), NEAR, 100, 13)));
+    world
+        .admit(other, setup(ControllerId(30), NEAR, 100, 13))
+        .unwrap();
     assert_eq!(
         attack(&mut world, PLAYER_CTL, TARGET),
         Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
@@ -246,7 +258,7 @@ fn projection_preserves_historical_health_and_orders_defeat_last() {
         attack(&mut world, PLAYER_CTL, TARGET),
         Err(ActionError::TargetDefeated)
     );
-    assert!(world.remove(TARGET));
+    world.remove(TARGET).unwrap();
     let events: Vec<_> = first.consequences().chain(second.consequences()).collect();
     assert_eq!(
         project_combat(&events),

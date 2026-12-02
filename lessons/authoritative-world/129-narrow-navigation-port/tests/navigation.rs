@@ -21,7 +21,7 @@ fn setup() -> ActorSetup {
 
 fn scenario() -> World {
     let mut world = World::default();
-    assert!(world.admit(ACTOR, setup()));
+    world.admit(ACTOR, setup()).unwrap();
     world
 }
 
@@ -61,17 +61,26 @@ fn only_world_can_apply_a_well_formed_current_route() {
     let mut world = scenario();
     assert_eq!(
         world.request_route(ControllerId(99), DESTINATION),
-        Err(RouteError::UnknownController)
+        Err(RouteRequestError::UnknownController)
+    );
+    assert_eq!(
+        move_to(&mut world, ORIGIN),
+        Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
+            actor: ACTOR
+        }))
     );
     assert_eq!(
         world.request_route(CONTROLLER, ORIGIN),
-        Err(RouteError::AlreadyThere)
+        Err(RouteRequestError::AlreadyThere)
     );
     let invalid = world
         .request_route(CONTROLLER, DESTINATION)
         .unwrap()
         .finish(vec![ALTERNATIVE, DESTINATION]);
-    assert_eq!(world.apply_route(invalid), Err(RouteError::InvalidPath));
+    assert_eq!(
+        world.apply_route(invalid),
+        Err(RouteApplyError::InvalidPath)
+    );
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
     let valid = route_to(&mut world, DESTINATION);
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
@@ -85,7 +94,7 @@ struct RecordingNavigator {
 }
 
 impl NavigationWorker for RecordingNavigator {
-    fn submit(&mut self, request: RouteRequest) -> Result<(), WorkerBusy> {
+    fn submit(&mut self, request: RouteRequest) -> Result<(), RouteRequest> {
         self.request = Some(request);
         Ok(())
     }
@@ -95,23 +104,25 @@ impl NavigationWorker for RecordingNavigator {
 fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
     let mut world = scenario();
     let bot = ControllerId(2);
-    assert!(world.admit(
-        ActorId(2),
-        ActorSetup {
-            mode: ControlMode::Autonomous { target: None },
-            controller: bot,
-            ..setup()
-        },
-    ));
+    world
+        .admit(
+            ActorId(2),
+            ActorSetup {
+                mode: ControlMode::Autonomous { target: None },
+                controller: bot,
+                ..setup()
+            },
+        )
+        .unwrap();
     let mut worker = RecordingNavigator::default();
     assert_eq!(
         queue_route(&world, &mut worker, ControllerId(99), DESTINATION),
-        Err(DispatchError::Route(RouteError::UnknownController))
+        Err(DispatchError::Route(RouteRequestError::UnknownController))
     );
     assert!(worker.request.is_none());
     assert_eq!(
         queue_route(&world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::Route(RouteError::NotExternal))
+        Err(DispatchError::Route(RouteRequestError::NotExternal))
     );
     assert!(worker.request.is_none());
     queue_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
@@ -122,14 +133,16 @@ fn queue_accepts_an_alternative_worker_without_giving_it_world_access() {
 #[test]
 fn a_defeated_actor_cannot_request_or_apply_a_route() {
     let mut world = scenario();
-    assert!(world.admit(
-        ActorId(2),
-        ActorSetup {
-            controller: ControllerId(2),
-            attack_power: 100,
-            ..setup()
-        }
-    ));
+    world
+        .admit(
+            ActorId(2),
+            ActorSetup {
+                controller: ControllerId(2),
+                attack_power: 100,
+                ..setup()
+            },
+        )
+        .unwrap();
     let result = route_to(&mut world, DESTINATION);
     world
         .submit(ControllerId(2), Intent::Attack { target: ACTOR })
@@ -137,8 +150,11 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
     assert_eq!(world.life_of(ACTOR), Some(ActorLife::Dead { loot: None }));
     assert_eq!(
         world.request_route(CONTROLLER, DESTINATION),
-        Err(RouteError::ActorDefeated)
+        Err(RouteRequestError::ActorDefeated)
     );
-    assert_eq!(world.apply_route(result), Err(RouteError::ActorDefeated));
+    assert_eq!(
+        world.apply_route(result),
+        Err(RouteApplyError::ActorDefeated)
+    );
     assert_eq!(world.position(ACTOR), Some(ORIGIN));
 }

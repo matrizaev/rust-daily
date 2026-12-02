@@ -46,8 +46,10 @@ fn relocate(
 fn attack_eligibility_uses_current_living_participants_and_range() {
     let mut world = World::default();
     world.set_time(Duration::ZERO);
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
     assert_eq!(
         attack(&mut world, PLAYER_CTL, PLAYER),
         Err(ActionError::SelfTarget)
@@ -73,14 +75,18 @@ fn attack_eligibility_uses_current_living_participants_and_range() {
 #[test]
 fn rejection_block_and_capped_damage_are_distinct() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(
-        TARGET,
-        ActorSetup {
-            armor: 20,
-            ..actor(TARGET_CTL, 12, 13, NEAR)
-        }
-    ));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                armor: 20,
+                ..actor(TARGET_CTL, 12, 13, NEAR)
+            },
+        )
+        .unwrap();
     assert_eq!(
         attack(&mut world, PLAYER_CTL, TARGET),
         Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
@@ -90,7 +96,9 @@ fn rejection_block_and_capped_damage_are_distinct() {
         attack(&mut world, PLAYER_CTL, PLAYER),
         Err(ActionError::SelfTarget)
     );
-    assert!(world.admit(ActorId(3), actor(ControllerId(30), 12, 25, ORIGIN)));
+    world
+        .admit(ActorId(3), actor(ControllerId(30), 12, 25, ORIGIN))
+        .unwrap();
     for (amount, target_state) in [
         (5, PostHitState::Survived(7.try_into().unwrap())),
         (5, PostHitState::Survived(2.try_into().unwrap())),
@@ -124,15 +132,19 @@ fn exposure_adds_half_only_after_armor_and_cannot_wrap() {
     }
     let mut world = World::default();
     world.set_time(Duration::ZERO);
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 21, ORIGIN)));
-    assert!(world.admit(
-        TARGET,
-        ActorSetup {
-            armor: 8,
-            exposed: true,
-            ..actor(TARGET_CTL, 80, 13, NEAR)
-        }
-    ));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 21, ORIGIN))
+        .unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                armor: 8,
+                exposed: true,
+                ..actor(TARGET_CTL, 80, 13, NEAR)
+            },
+        )
+        .unwrap();
     assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
     assert_eq!(world.health(TARGET), Some(61));
 }
@@ -140,8 +152,12 @@ fn exposure_adds_half_only_after_armor_and_cannot_wrap() {
 #[test]
 fn ordinary_submit_returns_applied_facts_without_a_listener() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
     let ActionOutcome::Attack(outcome) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
         panic!("expected an attack");
     };
@@ -162,8 +178,12 @@ fn ordinary_submit_returns_applied_facts_without_a_listener() {
 #[test]
 fn a_cooldown_is_ready_at_the_exact_deadline_but_not_one_nanosecond_before() {
     let mut world = World::default();
-    assert!(world.admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN)));
-    assert!(world.admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR)));
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
     let start = Duration::from_nanos(67);
     let hit = Intent::Attack { target: TARGET };
     world.set_time(start);

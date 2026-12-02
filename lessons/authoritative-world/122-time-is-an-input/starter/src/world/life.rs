@@ -1,6 +1,6 @@
-use crate::Item;
-
 use std::num::NonZeroU16;
+
+use crate::Item;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -20,16 +20,50 @@ pub enum PostHitState {
     Defeated,
 }
 
-impl ActorLife {
-    pub fn is_alive(self) -> bool {
-        matches!(self, Self::Alive { .. })
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LivingTarget {
+    health: NonZeroU16,
+    potential_drop: Option<Item>,
+}
+
+impl LivingTarget {
+    pub(crate) fn health(self) -> NonZeroU16 {
+        self.health
     }
 
-    pub(crate) fn living_health(self) -> Option<NonZeroU16> {
+    pub(crate) fn after_damage(self, damage: NonZeroU16) -> ActorLife {
+        let Self {
+            health,
+            potential_drop,
+        } = self;
+        match NonZeroU16::new(health.get().saturating_sub(damage.get())) {
+            Some(health) => ActorLife::Alive {
+                health,
+                potential_drop,
+            },
+            None => ActorLife::Dead {
+                loot: potential_drop,
+            },
+        }
+    }
+}
+
+impl ActorLife {
+    pub(crate) fn living_target(self) -> Option<LivingTarget> {
         match self {
-            Self::Alive { health, .. } => Some(health),
+            Self::Alive {
+                health,
+                potential_drop,
+            } => Some(LivingTarget {
+                health,
+                potential_drop,
+            }),
             Self::Dead { .. } => None,
         }
+    }
+
+    pub fn is_alive(self) -> bool {
+        matches!(self, Self::Alive { .. })
     }
 
     /// Numeric health for readers of the compatibility query or client view.
@@ -40,28 +74,10 @@ impl ActorLife {
         }
     }
 
-    pub(crate) fn damaged(self, damage: u16) -> Self {
-        match self {
-            Self::Alive {
-                health,
-                potential_drop,
-            } => match NonZeroU16::new(health.get().saturating_sub(damage)) {
-                Some(health) => Self::Alive {
-                    health,
-                    potential_drop,
-                },
-                None => Self::Dead {
-                    loot: potential_drop,
-                },
-            },
-            Self::Dead { .. } => self,
-        }
-    }
-
     pub(crate) fn post_hit_state(self) -> PostHitState {
-        match self.living_health() {
-            Some(health) => PostHitState::Survived(health),
-            None => PostHitState::Defeated,
+        match self {
+            Self::Alive { health, .. } => PostHitState::Survived(health),
+            Self::Dead { .. } => PostHitState::Defeated,
         }
     }
 }
