@@ -1,7 +1,8 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Lesson } from "../types/lesson";
-import { LessonCompletion } from "../components/LessonScreen";
+import type { Concept, Lesson } from "../types/lesson";
+import { LessonCompletion, LessonScreen } from "../components/LessonScreen";
+import { loadProgress, recordLessonCompletion } from "../progress/progressStore";
 
 const lesson: Lesson = {
     schemaVersion: 2,
@@ -33,7 +34,21 @@ const lessonProgress = {
     completion: null,
 } as ReturnType<typeof import("../components/lesson/useLessonProgress").useLessonProgress>;
 
-afterEach(cleanup);
+const concept: Concept = {
+    id: "newtypes",
+    name: "Newtypes",
+    description: "Define distinct types.",
+    prerequisites: [],
+    difficulty: ["easy"],
+    lessonIds: [lesson.id],
+    tags: [],
+    masteryThreshold: 2,
+};
+
+afterEach(() => {
+    cleanup();
+    window.localStorage.clear();
+});
 
 describe("LessonCompletion", () => {
     it("shows Playground success and explanation without a stored completion", () => {
@@ -65,5 +80,34 @@ describe("LessonCompletion", () => {
         );
 
         expect(screen.queryByText(lesson.completionExplanation)).toBeNull();
+    });
+});
+
+describe("LessonScreen completion navigation", () => {
+    it("uses the current lesson's stored completion to show next lesson navigation", () => {
+        expect(recordLessonCompletion(lesson, concept).completedNow).toBe(true);
+        const progress = loadProgress();
+        const onOpenLesson = vi.fn();
+        const props = {
+            lesson,
+            concept,
+            progress,
+            editorFontSize: 14,
+            nextLessonId: "next-lesson",
+            onOpenLesson,
+            onOpenSettings: vi.fn(),
+            onProgressChange: vi.fn(),
+            onReturnHome: vi.fn(),
+        };
+        const { rerender } = render(<LessonScreen {...props} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Go to next lesson" }));
+        expect(onOpenLesson).toHaveBeenCalledWith("next-lesson");
+
+        rerender(<LessonScreen {...props} lesson={{ ...lesson, id: "other-lesson" }} />);
+        expect(screen.queryByRole("button", { name: "Go to next lesson" })).toBeNull();
+
+        rerender(<LessonScreen {...props} isPlayground />);
+        expect(screen.queryByRole("button", { name: "Go to next lesson" })).toBeNull();
     });
 });

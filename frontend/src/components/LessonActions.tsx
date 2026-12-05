@@ -6,6 +6,7 @@ type LessonActionsProps = {
   canCheck: boolean;
   checkStatus: ValidationStatus | null;
   isChecking: boolean;
+  isCompleted: boolean;
   nextLessonId: string | null;
   onCheck: () => void;
   onOpenLesson: (lessonId: string) => void;
@@ -55,6 +56,7 @@ function LessonActions({
   canRevealHint,
   checkStatus,
   isChecking,
+  isCompleted,
   nextLessonId,
   onCheck,
   onOpenLesson,
@@ -98,7 +100,7 @@ function LessonActions({
           ) : null}
         </button>
 
-        {checkTone === "success" && nextLessonId ? (
+        {(isCompleted || checkTone === "success") && nextLessonId ? (
           <button
             className="next-lesson-button"
             type="button"

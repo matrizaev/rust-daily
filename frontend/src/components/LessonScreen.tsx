@@ -246,6 +246,7 @@ export function LessonScreen(props: LessonScreenProps) {
             canRevealHint={draft.revealedHints < lesson.hints.length}
             checkStatus={checkStatus}
             isChecking={validation.isChecking}
+            isCompleted={lessonProgress.completion !== null}
             nextLessonId={isPlayground ? null : nextLessonId}
             onCheck={validation.handleCheck}
             onOpenLesson={onOpenLesson}
