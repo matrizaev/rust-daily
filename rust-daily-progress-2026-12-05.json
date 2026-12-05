@@ -1,0 +1,51 @@
+{
+  "kind": "rust-daily-progress-export",
+  "version": 1,
+  "exportedAt": "2026-12-05T05:27:47.000Z",
+  "progress": {
+    "version": 1,
+    "createdAt": "2026-11-11T08:20:21.293Z",
+    "updatedAt": "2026-12-05T05:27:47.000Z",
+    "attempts": [
+      {
+        "id": "config-struct-fields-001:2026-11-11T08:20:21.293Z",
+        "lessonId": "config-struct-fields-001",
+        "startedAt": "2026-11-11T08:20:21.293Z",
+        "completedAt": null,
+        "status": "in_progress",
+        "validationAttempts": 0,
+        "hintsRevealed": 0,
+        "durationSeconds": 0
+      },
+      {
+        "id": "one-authoritative-owner-110:2026-12-02T06:55:36.500Z",
+        "lessonId": "one-authoritative-owner-110",
+        "startedAt": "2026-12-02T06:55:36.500Z",
+        "completedAt": "2026-12-05T05:27:47.000Z",
+        "status": "completed",
+        "validationAttempts": 0,
+        "hintsRevealed": 3,
+        "durationSeconds": 253931
+      }
+    ],
+    "completions": [
+      {
+        "lessonId": "one-authoritative-owner-110",
+        "conceptId": "world-state-ownership",
+        "completedAt": "2026-12-05T05:27:47.000Z",
+        "localDate": "2026-12-05",
+        "timezoneOffsetMinutes": -180
+      }
+    ],
+    "concepts": {
+      "world-state-ownership": {
+        "conceptId": "world-state-ownership",
+        "state": "introduced",
+        "completedLessons": 1,
+        "successfulReviews": 0,
+        "lastPracticedAt": "2026-12-05T05:27:47.000Z",
+        "nextReviewAt": null
+      }
+    }
+  }
+}
