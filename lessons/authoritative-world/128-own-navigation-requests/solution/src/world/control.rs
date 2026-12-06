@@ -1,5 +1,5 @@
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{ActorId, ControllerId, Liveness, Observation, ObservedLife, Position};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -7,36 +7,16 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
     OutOfRange,
     CoolingDown,
     ClockOverflow,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,11 +46,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,

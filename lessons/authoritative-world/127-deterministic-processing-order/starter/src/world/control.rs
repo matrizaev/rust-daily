@@ -1,5 +1,11 @@
 use super::{ActionError, ActionOutcome, LootCollected, LootError, World};
-use crate::{ActorId, ControllerId, Intent};
+use crate::{ActorId, ControllerId, Position};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
+}
 
 impl World {
     pub fn submit(
@@ -7,11 +13,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -31,7 +39,9 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
     }
 }

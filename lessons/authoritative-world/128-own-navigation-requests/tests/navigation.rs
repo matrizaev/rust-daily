@@ -8,7 +8,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),

@@ -13,14 +13,19 @@
 ## Final runtime contract
 
 `World` uniquely owns admitted actors, assignments, simulation time and combat
-rolls. One controller is assigned to one actor for that lifetime. External
-commands resolve an `External` assignment before reaching the shared
-executor. An `Autonomous { target: Option<ActorId> }` assignment cannot accept
-external gameplay commands: its policy proposes an intent from a detached
-observation, and the world passes it to the same executor. `None` means idle,
-not external. The trusted host can configure targets. Removing an actor
-removes its controller assignment and clears other assignments targeting it.
-Readmitting the same ID does not restore old policy targets.
+rolls. Its `HashMap<ControllerId, ActorId>` binds one controller to one actor
+for that lifetime. `submit(controller, intent)` resolves that assignment and
+calls private mechanics. It does not know whether a human, bot, or creature
+chose the intent. A `ControllerId` identifies a controller; it is not an
+authentication credential. The trusted host must bind each caller or session
+to the identity it is allowed to use.
+
+The host owns policy targets in a separate `BTreeMap<ControllerId, ActorId>`.
+An idle controller has no entry. Removing an actor removes its world
+assignment, not any host entries. The host must retire removed controllers
+and stale targets, especially before a numerical `ActorId` is reused.
+Navigation separately validates actor lifetimes with generation stamps; the
+policy roster does not carry those stamps.
 
 Day 1 stores `NonZeroU16` health directly. Combat introduces
 `ActorLife::Alive(NonZeroU16)` and `Dead`. When loot arrives, the variants become
@@ -54,26 +59,27 @@ sequence without reading World or inferring defeat from display health.
 
 `OwnActor` contains detached `ObservedLife` and, when needed, an inventory
 count. `VisibleActor` contains identity, position and `Liveness` only. Neither
-contains authoritative loot state. The assignment table is a `BTreeMap` keyed
-by controller ID, with actor IDs indexed separately for lookup. The autonomous
-pass snapshots only the relevant IDs, then observes each controller just
-before its decision so preceding actions are visible. It reports an observation
-rejection separately from an attempted action; a policy that proposes nothing
-does not produce a report.
+contains authoritative loot state. `run_autonomous_pass` borrows the host
+roster and iterates it in controller order. For each entry it calls
+`World::observe`, invokes pure policy, and sends any proposal through
+`World::submit` before looking at the next entry. It reports observation
+rejections separately from attempted actions, including stale targets or
+removed controller assignments. A policy that proposes nothing emits no report.
 
 Direct movement and accepted route results use the same authority-owned
 relocation. `Unchanged { actor }` preserves position and navigation revision;
 `Moved { actor, from, to }` records the committed endpoints and invalidates
-older work. Rejection does not change either position or revision. External
-route requests pass owned origin, destination and stamp to a worker. The
+older work. Rejection does not change either position or revision. Route
+requests pass owned origin, destination and stamp to a worker. The
 one-slot deferred mailbox returns the original request on refusal. The world
 checks lifetime, life, revision and route shape before applying a result.
 Asking for a route to the current position is `AlreadyThere`: there is no work
 to submit, even though a direct move to that position succeeds unchanged.
 Routes are immediate relocations, not continuous travel or real pathfinding.
 
-The final turn advances time once by a checked nonnegative duration, applies
-completed routes, executes explicit inputs, and runs autonomous decisions.
+The final application turn takes the host roster explicitly. It advances time
+once by a checked nonnegative duration, applies completed routes, submits
+explicit inputs, and runs `run_autonomous_pass`.
 It returns reports in those phase orders, not client messages. Clock overflow
 stops the whole turn before work; individual rejections do not undo other
 commits.
@@ -81,8 +87,8 @@ commits.
 | Host entry point | Contract |
 | --- | --- |
 | `World::admit`, `World::remove` | `AdmissionError` and `RemovalError` report strict command rejections. Admission prepares vacant entries and, when applicable, a checked generation before committing either registry write. |
-| `World::submit`, `World::collect_loot` | Use `authorize_external_controller` and convert `AuthorityError` exhaustively into `ActionError` or `LootError`; commit the two operations independently. |
-| `World::observe`, `World::set_autonomous_target` | Read scoped facts via `ObservationError`; configure policy targets via `ControllerConfigurationError`. |
+| `World::submit`, `World::collect_loot` | Resolve the same controller assignment for any caller and report a missing assignment through `ActionError` or `LootError`; commit independently. |
+| `World::observe`, `run_autonomous_pass` | Read scoped facts via `ObservationError`; schedule host-owned targets and submit each proposed intent through the public API. |
 | `World::create_route_request`, `dispatch_route`, `World::apply_route` | Capture owned work and advance its revision, offer it to a worker, and validate and apply the result, respectively. `RequestRejected` carries the creation error; `WorkerRejected` carries the original request. |
 | `World::advance`, `run_turn` | Drive monotonic gameplay time and coordinate a full turn. |
 | `AttackOutcome::consequences`, `project_combat` | Derive ordered facts and project them without access to the world. |
@@ -110,25 +116,33 @@ observations, and autonomous policy. Day 31 composes the completed turn; it
 does not supply a separate finished project.
 
 Each day ships one editable Rust file, supporting modules and public tests.
+The [learner complexity audit](authoritative-world-learner-complexity-audit.md)
+records the edit size and minimum reading path for each lesson.
 Lessons 111 and 112 introduce `submit_attack` and `submit_move`. Lesson 115
 replaces attack-specific submission with `submit`, and lesson 118 folds in
-movement. Both external and autonomous input reach the same `execute_intent`;
-`attack` and `move_actor` take actor IDs, not controller IDs. `actor_for` looks
-up an assignment without authorizing it, and the internal `actor` lookup
-borrows stored state rather than building a detached observation.
+movement. The world supplies the attack-only `Intent` in lesson 114 and
+moves it to `world/control.rs` beside submission in lesson 115. Policy
+imports the public vocabulary; lesson 118 adds `Intent::Move`. Every
+controller uses `submit`; only its private `execute_intent`
+dispatches to actor-addressed `attack` and `move_actor`. Lesson 115 moves the
+observation implementation under `world` so it can borrow stored actor state
+without exposing internal lookup methods to application code. Lesson 127 adds
+ordered scheduling to `src/policy.rs`; lesson 140 places the supplied
+scheduler next to turn composition in `src/turn.rs`.
 
 The lifecycle transition is supplied context. It starts in `world/life.rs`,
 expands to include loot in lesson 120, and moves to pure `combat.rs` in lesson
-125. Movement, scoped observations and exclusive control enter at their first
+125. Movement, scoped observations and unified submission enter at their first
 use (lessons 112, 113 and 115). Lesson 118 introduces the structured attack
 result. In lesson 134 the learner captures the public history from the same
 lifecycle transition the attack commits. In lesson 136 the learner removes the
 client's legacy defeat inference so only the combat-derived consequence can
 produce that notification.
 As the runtime grows, `world.rs` keeps the actor registry and lifecycle;
-controller execution, attacks, loot, time, and navigation use separate world
-modules. Pure combat math, observations, worker composition, publication, and
-the final turn also stay in their own files. The starter and solution have the
+controller execution, attacks, committed consequence mapping, loot, time, and
+navigation use separate world modules. Pure combat math, observations, worker
+composition, publication, and the final turn also stay in their own files.
+The starter and solution have the
 same module layout, so the reference hint reveals only the edited file.
 
 Public tests are grouped by responsibility once the initial suite grows.
@@ -170,7 +184,7 @@ by keeping a request across world mutation and drop.
 | 9 | 118 | Distinguish rejection from no change | `semantic-no-change` | `src/world/attack.rs` | medium | 7 |
 | 10 | 119 | Compose independent modifiers | `ordered-damage-modifiers` | `src/world/attack.rs` | medium | 7 |
 | 11 | 120 | Keep independent operations independent | `independent-gameplay-operations` | `src/world/control.rs` | medium | 7 |
-| 12 | 121 | Express consequences as values | `world-semantic-consequences` | `src/world/attack.rs` | medium | 8 |
+| 12 | 121 | Express consequences as values | `world-semantic-consequences` | `src/world/consequences.rs` | medium | 8 |
 
 ### III · Time and determinism
 
@@ -181,7 +195,7 @@ by keeping a request across world mutation and drop.
 | 15 | 124 | Monotonic versus wall-clock time | `monotonic-simulation-clock` | `src/world/time.rs` | medium | 7 |
 | 16 | 125 | Randomness is a dependency | `injected-gameplay-randomness` | `src/combat.rs` | medium | 7 |
 | 17 | 126 | Validate before spending randomness | `staged-gameplay-randomness` | `src/world/attack.rs` | advanced | 9 |
-| 18 | 127 | Deterministic processing order | `deterministic-actor-order` | `src/world/autonomous.rs` | medium | 7 |
+| 18 | 127 | Deterministic processing order | `deterministic-actor-order` | `src/policy.rs` | medium | 7 |
 
 ### IV · Workers and ownership boundaries
 
@@ -199,9 +213,9 @@ by keeping a request across world mutation and drop.
 | Dec | Order | Lesson | Primary concept | Editable artifact | Level | Min |
 | --: | --: | --- | --- | --- | --- | --: |
 | 25 | 134 | Capture committed facts | `historical-combat-facts` | `src/world/attack.rs` | medium | 7 |
-| 26 | 135 | Scope observations to their consumers | `consumer-scoped-observation` | `src/observation.rs` | medium | 8 |
+| 26 | 135 | Scope observations to their consumers | `consumer-scoped-observation` | `src/world/observation.rs` | medium | 8 |
 | 27 | 136 | One owner per consequence | `semantic-consequence-ownership` | `src/publication.rs` | medium | 6 |
-| 28 | 137 | Preserve semantic output order | `ordered-semantic-consequences` | `src/world/attack.rs` | easy | 5 |
+| 28 | 137 | Preserve semantic output order | `ordered-semantic-consequences` | `src/world/consequences.rs` | easy | 5 |
 | 29 | 138 | Test through production APIs | `production-api-regression` | `src/world/combat_regression.rs` | medium | 7 |
 | 30 | 139 | Remove speculative abstractions | `concrete-over-speculative` | `src/publication.rs` | medium | 7 |
 | 31 | 140 | Compose the simulation turn | `simulation-turn-composition` | `src/turn.rs` | advanced | 9 |

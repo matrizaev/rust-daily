@@ -1593,7 +1593,7 @@
     "conceptId": "intent-pure-policy",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "A creature controller is the first autonomous input source. It can read the observation from Day 4, but still needs a policy. Position::manhattan_distance is supplied so it can prefer a nearby target. Its decision is a proposal only; the world still decides whether an attack can commit."
+    "scenario": "A creature controller is the first autonomous input source. It can read the observation from Day 4, but still needs a policy. The world supplies its attack intent type; policy only chooses whether to return one. Position::manhattan_distance is supplied so it can prefer a nearby target. Its decision is a proposal only; the world still decides whether an attack can commit."
   },
   {
     "schemaVersion": 2,
@@ -1607,7 +1607,7 @@
     "conceptId": "shared-intent-execution",
     "difficulty": "medium",
     "estimatedMinutes": 8,
-    "scenario": "The host now admits controllers in one fixed mode: External or Autonomous, with a possibly idle target. An autonomous controller can propose an attack but must never accept an externally submitted intent. The supplied mode lookup and single-controller policy pass need to converge at the same internal execution method. The supplied AuthorityError distinguishes an unknown controller from an autonomous one; only the submission boundary translates it to ActionError. Admission now rejects a configured target that does not exist."
+    "scenario": "A human and a creature can both ask the simulation to attack. Their decisions come from different places, but the world needs only the controller’s assigned actor and a target. The host owns controller identity and feeds both requests through the same public method. The supplied observation code now lives under world so raw actor lookups stay private. The supplied Intent type moves beside submission in world/control.rs; policy still imports it through the public API."
   },
   {
     "schemaVersion": 2,
@@ -1691,7 +1691,7 @@
     "conceptId": "world-semantic-consequences",
     "difficulty": "medium",
     "estimatedMinutes": 8,
-    "scenario": "A combat output adapter now needs a semantic damage value without a callback into the world. Attacks already return their committed facts, and the supplied cooldown now spaces them in simulation time. Derive the first semantic consequence from the outcome; a block must not publish damage."
+    "scenario": "A combat output adapter now needs a semantic damage value without a callback into the world. Attacks already return their committed facts, and the supplied cooldown now spaces them in simulation time. Derive the first semantic consequence from the outcome; a block must not publish damage. The supplied attack file stays responsible for combat; the new consequences module reads the committed outcome."
   },
   {
     "schemaVersion": 2,
@@ -1775,7 +1775,7 @@
     "conceptId": "deterministic-actor-order",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "The host now configures policy targets independently of admission and asks the world for a whole autonomous pass. Some controllers are external and some bots are idle. Controllers may attack the same target, so both ordering and a fresh observation for each decision matter. Target configuration now has its own rejection type. The full pass replaces the single-controller adapter and reports observation failures without stopping the remaining controllers."
+    "scenario": "The host now runs several controllers against the same world. Its roster maps each scheduled ControllerId to a target ActorId; an idle controller has no entry. The host uses a BTreeMap for controller-ID order. If an earlier hit defeats a target, the next policy decision must see that defeat before it considers attacking."
   },
   {
     "schemaVersion": 2,
@@ -1789,7 +1789,7 @@
     "conceptId": "detached-worker-request",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "A route request can outlive a turn. The supplied navigation module checks external authority and life and applies a finished route through the same Actor::relocate as a direct move. The supplied route creation and result application use different error types. Direct movement to the current position succeeds unchanged, but requesting a route there returns AlreadyThere. RouteRequest still borrows the actor position, though. Capture the position at request creation so the worker need not retain access to World."
+    "scenario": "A route request can outlive a turn. The supplied navigation module resolves the controller assignment and checks actor life and applies a finished route through the same Actor::relocate as a direct move. The supplied route creation and result application use different error types. Direct movement to the current position succeeds unchanged, but requesting a route there returns AlreadyThere. RouteRequest still borrows the actor position, though. Capture the position at request creation so the worker need not retain access to World."
   },
   {
     "schemaVersion": 2,
@@ -1803,7 +1803,7 @@
     "conceptId": "register-repository-port",
     "difficulty": "medium",
     "estimatedMinutes": 7,
-    "scenario": "InlineNavigator currently plans a route locally. Another driver needs to hand the same owned request to a deferred planner. The supplied world now stores its ordered assignments directly and keeps autonomous execution beside regular control; the behavior is unchanged. Decouple dispatch_route from its concrete worker."
+    "scenario": "InlineNavigator currently plans a route locally. Another driver needs to hand the same owned request to a deferred planner. Decouple dispatch_route from its concrete worker."
   },
   {
     "schemaVersion": 2,
@@ -1831,7 +1831,7 @@
     "conceptId": "actor-lifetime-generation",
     "difficulty": "medium",
     "estimatedMinutes": 8,
-    "scenario": "The host can now remove and readmit an actor. The supplied World::admit allocates a fresh generation, and World::remove clears both the assignment and any policy targets pointing at that actor. Admission reports GenerationExhausted if a new lifetime cannot be allocated; removal reports UnknownActor instead of silently doing nothing. A previous route can still match the same logical ID and position. Carry a lifetime stamp to reject it."
+    "scenario": "The host can now remove and readmit an actor. Admission reports GenerationExhausted if a new lifetime cannot be allocated. Removal deletes the actor and its assignment or reports UnknownActor; the host, not World, retires any scheduled targets. An old route can still name the same logical ID and position after readmission. Carry a lifetime stamp to reject it."
   },
   {
     "schemaVersion": 2,
@@ -1957,6 +1957,6 @@
     "conceptId": "simulation-turn-composition",
     "difficulty": "advanced",
     "estimatedMinutes": 9,
-    "scenario": "The host needs one turn boundary for elapsed time, ready route results, externally authorized inputs, and ordered autonomous decisions. The supplied TurnInput::submit_to already routes input through its appropriate authority boundary. Assemble the phases and keep their structured reports rather than projecting them into client updates."
+    "scenario": "One turn coordinates the clock, completed routes, submitted inputs, and the host’s ordered controller roster. The supplied TurnInput::submit_to and run_autonomous_pass now live beside turn composition. They use public World operations, so the turn does not need access to actor storage or mechanics."
   }
 ]

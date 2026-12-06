@@ -24,7 +24,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -32,9 +31,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -51,8 +47,5 @@ pub use worker::*;
 mod publication;
 pub use publication::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
+mod policy;
+pub use policy::*;

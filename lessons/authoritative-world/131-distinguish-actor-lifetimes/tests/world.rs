@@ -1,4 +1,5 @@
 use rust_daily_lesson::*;
+use std::collections::BTreeMap;
 
 const PLAYER: ActorId = ActorId(1);
 const PLAYER_CTL: ControllerId = ControllerId(10);
@@ -15,7 +16,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -117,38 +117,33 @@ fn only_the_assigned_living_actor_can_move() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(TARGET_CTL, Some(PLAYER))
-        .unwrap();
-    assert_eq!(world.run_autonomous().len(), 1);
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -212,50 +207,26 @@ fn loot_is_an_independent_authorized_transfer() {
 fn autonomous_actions_are_ordered_and_use_fresh_observations() {
     const TARGET_ID: ActorId = ActorId(9);
 
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    fn scenario(admission: [u32; 4]) -> World {
         let mut world = World::default();
         for id in admission {
-            // Controller order deliberately differs from actor order.
+            // Actor order differs from controller order; the third controller must not act.
             let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
             world
                 .admit(
                     ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
+                    actor(ControllerId(controller), health, 20, ORIGIN),
                 )
                 .unwrap();
         }
         world
     }
 
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
-        assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
-        );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
-    }
-
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
+    let mut manual = scenario([1, 2, 3, 9]);
     let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
         .into_iter()
         .map(|controller| {
-            let outcome = manual.submit(controller, intended);
+            let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
             assert!(outcome.is_ok());
             AutonomousReport::Action(ActionReport {
                 controller,
@@ -265,125 +236,116 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
         .collect();
     assert_eq!(manual.health(TARGET_ID), Some(0));
 
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+    for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+        for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+            let mut world = scenario(admission);
+            let mut roster = BTreeMap::new();
+            for id in insertion {
+                roster.insert(ControllerId(id), TARGET_ID);
+            }
+            assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+            assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+        }
     }
 }
 
 #[test]
-fn removal_clears_assignment_and_autonomous_target_references() {
+fn removal_invalidates_submissions_but_does_not_edit_the_host_roster() {
     let mut world = World::default();
-    let target = actor(TARGET_CTL, 80, 20, NEAR);
-    let controller = ActorSetup {
-        mode: ControlMode::Autonomous { target: None },
-        ..actor(PLAYER_CTL, 100, 15, ORIGIN)
-    };
-    world.admit(TARGET, target).unwrap();
-    world.admit(PLAYER, controller).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    assert_eq!(
-        world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(
-        world.create_route_request(PLAYER_CTL, FAR),
-        Err(RouteRequestError::NotExternal)
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NotExternal)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    let mut roster = BTreeMap::from([(PLAYER_CTL, TARGET), (TARGET_CTL, PLAYER)]);
     world.remove(TARGET).unwrap();
     assert_eq!(
         world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
         Err(ActionError::UnknownController)
     );
-    world.admit(TARGET, target).unwrap();
-    assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
-    world.remove(PLAYER).unwrap();
+    assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
-        Err(ControllerConfigurationError::UnknownController)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: PLAYER_CTL,
+                error: ObservationError::UnknownActor(TARGET)
+            },
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownController
+            },
+        ]
     );
+    // The host retires both the old target and the removed controller's scheduling entry.
+    assert_eq!(roster.remove(&PLAYER_CTL), Some(TARGET));
+    assert_eq!(roster.remove(&TARGET_CTL), Some(PLAYER));
     world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 15, ORIGIN))
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
         .unwrap();
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
+    assert!(run_autonomous_pass(&mut world, &roster).is_empty());
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
+    let missing_target = ActorId(99);
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    let unknown_controller = ControllerId(0);
+
+    assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
+    let roster = BTreeMap::from([
+        (unknown_controller, TARGET),
+        (TARGET_CTL, missing_target),
+        (PLAYER_CTL, TARGET),
+    ]);
     assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: unknown_controller,
+                error: ObservationError::UnknownController
+            },
+            AutonomousReport::Action(ActionReport {
+                controller: PLAYER_CTL,
+                outcome: Err(ActionError::CoolingDown)
+            }),
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownActor(missing_target)
+            },
+        ]
     );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    assert_eq!(world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
+    let mut world = World::default();
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
         .unwrap();
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }

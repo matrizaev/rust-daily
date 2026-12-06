@@ -10,13 +10,18 @@
   "conceptId": "simulation-turn-composition",
   "difficulty": "advanced",
   "estimatedMinutes": 9,
-  "scenario": "The host needs one turn boundary for elapsed time, ready route results, externally authorized inputs, and ordered autonomous decisions. The supplied TurnInput::submit_to already routes input through its appropriate authority boundary. Assemble the phases and keep their structured reports rather than projecting them into client updates.",
-  "instructions": "Edit run_turn in src/turn.rs. Call World::advance first and stop on ClockOverflow. Then apply every route result in input order, submit every explicit input through TurnInput::submit_to, and finally call World::run_autonomous once. Return all three report groups, preserving individual route, input, and autonomous observation errors. Do not infer what happened from the world’s later state.",
+  "scenario": "One turn coordinates the clock, completed routes, submitted inputs, and the host’s ordered controller roster. The supplied TurnInput::submit_to and run_autonomous_pass now live beside turn composition. They use public World operations, so the turn does not need access to actor storage or mechanics.",
+  "instructions": "Edit run_turn at the top of src/turn.rs. The supplied policy and input adapters below it do not need changes. Advance World first and stop on ClockOverflow. Apply completed routes in input order, submit explicit inputs through TurnInput::submit_to, then pass the supplied roster to run_autonomous_pass(world, roster). Return all three ordered report groups, preserving individual rejections. Do not infer outcomes from the world’s later state.",
   "files": [
     {
       "path": "src/turn.rs",
       "role": "editable",
       "sourcePath": "starter/src/turn.rs"
+    },
+    {
+      "path": "src/world/consequences.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/consequences.rs"
     },
     {
       "path": "src/lib.rs",
@@ -29,9 +34,9 @@
       "sourcePath": "starter/src/combat.rs"
     },
     {
-      "path": "src/observation.rs",
+      "path": "src/world/observation.rs",
       "role": "readonly",
-      "sourcePath": "starter/src/observation.rs"
+      "sourcePath": "starter/src/world/observation.rs"
     },
     {
       "path": "src/publication.rs",
@@ -52,11 +57,6 @@
       "path": "src/world/attack.rs",
       "role": "readonly",
       "sourcePath": "starter/src/world/attack.rs"
-    },
-    {
-      "path": "src/world/combat_regression.rs",
-      "role": "readonly",
-      "sourcePath": "starter/src/world/combat_regression.rs"
     },
     {
       "path": "src/world/control.rs",
@@ -101,31 +101,57 @@
     },
     {
       "level": 2,
-      "body": "Use ? on advance, then collect route and input results into separate vectors. Call run_autonomous last and assemble the report."
+      "body": "Use ? on advance, then collect route and input results into separate vectors. Call run_autonomous_pass with the borrowed roster last."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use std::time::Duration;\n\nuse crate::{\n    ActionReport, ActorId, AutonomousReport, ClockOverflow, ControllerId, Intent, LootCollected,\n    LootError, MovementOutcome, RouteApplyError, RouteResult, World,\n};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum TurnInput {\n    Intent {\n        controller: ControllerId,\n        intent: Intent,\n    },\n    Loot {\n        controller: ControllerId,\n        defeated: ActorId,\n    },\n}\n\n#[derive(Debug, PartialEq, Eq)]\npub enum InputReport {\n    Action(ActionReport),\n    Loot {\n        controller: ControllerId,\n        outcome: Result<LootCollected, LootError>,\n    },\n}\n\n#[derive(Debug, PartialEq, Eq)]\npub struct TurnReport {\n    pub routes: Vec<Result<MovementOutcome, RouteApplyError>>,\n    pub inputs: Vec<InputReport>,\n    pub autonomous: Vec<AutonomousReport>,\n}\n\nimpl TurnInput {\n    fn submit_to(self, world: &mut World) -> InputReport {\n        match self {\n            Self::Intent { controller, intent } => InputReport::Action(ActionReport {\n                controller,\n                outcome: world.submit(controller, intent),\n            }),\n            Self::Loot {\n                controller,\n                defeated,\n            } => InputReport::Loot {\n                controller,\n                outcome: world.collect_loot(controller, defeated),\n            },\n        }\n    }\n}\n\npub fn run_turn(\n    world: &mut World,\n    elapsed: Duration,\n    routes: impl IntoIterator<Item = RouteResult>,\n    inputs: impl IntoIterator<Item = TurnInput>,\n) -> Result<TurnReport, ClockOverflow> {\n    world.advance(elapsed)?;\n    let routes = routes\n        .into_iter()\n        .map(|result| world.apply_route(result))\n        .collect();\n    let inputs = inputs\n        .into_iter()\n        .map(|input| input.submit_to(world))\n        .collect();\n    let autonomous = world.run_autonomous();\n    Ok(TurnReport {\n        routes,\n        inputs,\n        autonomous,\n    })\n}\n"
+      "solutionCode": "use std::collections::BTreeMap;\nuse std::time::Duration;\n\nuse crate::{\n    ActionError, ActionOutcome, ActorId, ClockOverflow, ControllerId, Intent, Liveness,\n    LootCollected, LootError, MovementOutcome, Observation, ObservationError, ObservedLife,\n    RouteApplyError, RouteResult, World,\n};\n\npub fn run_turn(\n    world: &mut World,\n    elapsed: Duration,\n    routes: impl IntoIterator<Item = RouteResult>,\n    inputs: impl IntoIterator<Item = TurnInput>,\n    roster: &BTreeMap<ControllerId, ActorId>,\n) -> Result<TurnReport, ClockOverflow> {\n    world.advance(elapsed)?;\n    let routes = routes\n        .into_iter()\n        .map(|result| world.apply_route(result))\n        .collect();\n    let inputs = inputs\n        .into_iter()\n        .map(|input| input.submit_to(world))\n        .collect();\n    let autonomous = run_autonomous_pass(world, roster);\n    Ok(TurnReport {\n        routes,\n        inputs,\n        autonomous,\n    })\n}\n\npub fn decide_attack(observation: &Observation) -> Option<Intent> {\n    let own = observation.own;\n    let target = observation.target;\n    (matches!(own.life, ObservedLife::Alive(_))\n        && target.liveness == Liveness::Alive\n        && own.id != target.id\n        && own.position.manhattan_distance(target.position) <= 1)\n        .then_some(Intent::Attack { target: target.id })\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct ActionReport {\n    pub controller: ControllerId,\n    pub outcome: Result<ActionOutcome, ActionError>,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub enum AutonomousReport {\n    Action(ActionReport),\n    ObservationRejected {\n        controller: ControllerId,\n        error: ObservationError,\n    },\n}\n\n/// Run the host's current targets in controller-ID order.\npub fn run_autonomous_pass(\n    world: &mut World,\n    roster: &BTreeMap<ControllerId, ActorId>,\n) -> Vec<AutonomousReport> {\n    let mut reports = Vec::new();\n    for (&controller, &target) in roster {\n        let observation = match world.observe(controller, target) {\n            Ok(observation) => observation,\n            Err(error) => {\n                reports.push(AutonomousReport::ObservationRejected { controller, error });\n                continue;\n            }\n        };\n        if let Some(intent) = decide_attack(&observation) {\n            reports.push(AutonomousReport::Action(ActionReport {\n                controller,\n                outcome: world.submit(controller, intent),\n            }));\n        }\n    }\n    reports\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum TurnInput {\n    Intent {\n        controller: ControllerId,\n        intent: Intent,\n    },\n    Loot {\n        controller: ControllerId,\n        defeated: ActorId,\n    },\n}\n\n#[derive(Debug, PartialEq, Eq)]\npub enum InputReport {\n    Action(ActionReport),\n    Loot {\n        controller: ControllerId,\n        outcome: Result<LootCollected, LootError>,\n    },\n}\n\n#[derive(Debug, PartialEq, Eq)]\npub struct TurnReport {\n    pub routes: Vec<Result<MovementOutcome, RouteApplyError>>,\n    pub inputs: Vec<InputReport>,\n    pub autonomous: Vec<AutonomousReport>,\n}\n\nimpl TurnInput {\n    fn submit_to(self, world: &mut World) -> InputReport {\n        match self {\n            Self::Intent { controller, intent } => InputReport::Action(ActionReport {\n                controller,\n                outcome: world.submit(controller, intent),\n            }),\n            Self::Loot {\n                controller,\n                defeated,\n            } => InputReport::Loot {\n                controller,\n                outcome: world.collect_loot(controller, defeated),\n            },\n        }\n    }\n}\n"
     }
   ],
   "completionExplanation": "The function’s sequence is the turn contract. World still owns every authoritative check and state change, and publication remains a caller concern. Reusing existing operations keeps the integration short and prevents different mechanics for standalone and batched calls.",
   "validation": {
-    "mode": "backend-cargo-test",
-    "timeoutMs": 10000,
-    "dependencySet": "std",
-    "testFiles": [
+    "mode": "all",
+    "validations": [
       {
-        "path": "tests/gameplay.rs",
-        "sourcePath": "tests/gameplay.rs"
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "testFiles": [
+          {
+            "path": "tests/gameplay.rs",
+            "sourcePath": "tests/gameplay.rs"
+          },
+          {
+            "path": "tests/navigation.rs",
+            "sourcePath": "tests/navigation.rs"
+          },
+          {
+            "path": "tests/turn.rs",
+            "sourcePath": "tests/turn.rs"
+          }
+        ]
       },
       {
-        "path": "tests/navigation.rs",
-        "sourcePath": "tests/navigation.rs"
-      },
-      {
-        "path": "tests/turn.rs",
-        "sourcePath": "tests/turn.rs"
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "no-direct-intent-execution",
+            "expectedDiagnostics": [
+              "method `execute_intent` is private"
+            ],
+            "sourcePath": "compile_fail/no_direct_intent_execution.rs"
+          },
+          {
+            "name": "no-direct-actor-storage",
+            "expectedDiagnostics": [
+              "field `actors` of struct `World` is private"
+            ],
+            "sourcePath": "compile_fail/no_direct_actor_storage.rs"
+          }
+        ]
       }
     ]
   },

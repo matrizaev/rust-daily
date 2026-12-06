@@ -2,4 +2,4 @@
 
 **December 18, 2026 · Deterministic processing order**
 
-The trusted setter has its own configuration error; a `None` target means idle, not external. The ordered pass replaces the single-controller method and distinguishes an observation rejection from a policy that declines to act. Regression tests vary admission and target assignment order independently.
+The application owns the ordered roster. An idle controller has no roster entry; the simulation's assignment map remains unordered. The pass uses the existing world-owned `Intent` vocabulary and distinguishes observation rejection, no proposal, and the result of submitting a proposal. Tests vary admission and roster insertion order independently; a focused source check keeps the editable pass on `observe` and `submit`.

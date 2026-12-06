@@ -24,9 +24,9 @@
       "sourcePath": "starter/src/lib.rs"
     },
     {
-      "path": "src/observation.rs",
+      "path": "src/world/observation.rs",
       "role": "readonly",
-      "sourcePath": "starter/src/observation.rs"
+      "sourcePath": "starter/src/world/observation.rs"
     },
     {
       "path": "src/policy.rs",

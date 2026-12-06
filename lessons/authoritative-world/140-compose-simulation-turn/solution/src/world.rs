@@ -1,64 +1,51 @@
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
-#[cfg(test)]
-mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
+struct Actor {
     generation: u64,
     route_revision: u64,
     controller: ControllerId,
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
     GenerationExhausted,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
     generation: u64,
@@ -66,19 +53,10 @@ pub struct World {
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         let generation = self
@@ -100,10 +78,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         self.generation = generation;
         Ok(())
     }
@@ -120,30 +95,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -156,13 +113,6 @@ impl World {
     pub fn remove(&mut self, id: ActorId) -> Result<(), RemovalError> {
         let actor = self.actors.remove(&id).ok_or(RemovalError::UnknownActor)?;
         self.controllers.remove(&actor.controller);
-        for assignment in self.controllers.values_mut() {
-            if let ControlMode::Autonomous { target } = &mut assignment.mode
-                && *target == Some(id)
-            {
-                *target = None;
-            }
-        }
         Ok(())
     }
 }
@@ -204,7 +154,6 @@ mod domain_regression {
     fn setup(id: u32) -> ActorSetup {
         ActorSetup {
             controller: ControllerId(id),
-            mode: ControlMode::External,
             health: 20.try_into().unwrap(),
             position: Position { x: 0, y: 0 },
             attack_power: 5,
@@ -217,29 +166,13 @@ mod domain_regression {
     #[test]
     fn rejected_admissions_never_consume_a_generation_or_install_an_assignment() {
         let mut world = World {
-            generation: u64::MAX - 1,
+            generation: u64::MAX - 2,
             ..World::default()
         };
         let actor = ActorId(1);
         let fresh = ActorId(2);
-        let unknown = ActorId(99);
-        assert_eq!(
-            world.admit(
-                actor,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(unknown)
-                    },
-                    ..setup(1)
-                }
-            ),
-            Err(AdmissionError::UnknownAutonomousTarget)
-        );
-        assert_eq!(world.generation, u64::MAX - 1);
-        assert_eq!(world.life_of(actor), None);
-        assert_eq!(world.actor_for(ControllerId(1)), None);
         world.admit(actor, setup(1)).unwrap();
-        assert_eq!(world.actors[&actor].generation, u64::MAX);
+        assert_eq!(world.actors[&actor].generation, u64::MAX - 1);
         assert_eq!(
             world.admit(actor, setup(2)),
             Err(AdmissionError::ActorAlreadyExists)
@@ -248,50 +181,19 @@ mod domain_regression {
             world.admit(fresh, setup(1)),
             Err(AdmissionError::ControllerAlreadyAssigned)
         );
-        assert_eq!(
-            world.admit(fresh, setup(2)),
-            Err(AdmissionError::GenerationExhausted)
-        );
-        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.generation, u64::MAX - 1);
         assert_eq!(world.life_of(fresh), None);
         assert_eq!(world.actor_for(ControllerId(1)), Some(actor));
         assert_eq!(world.actor_for(ControllerId(2)), None);
-    }
-
-    #[test]
-    fn observation_reports_the_missing_participant_instead_of_skipping_the_bot() {
-        let mut world = World::default();
-        let target = ActorId(1);
-        let bot = ActorId(2);
-        let controller = ControllerId(2);
-        world.admit(target, setup(1)).unwrap();
-        world
-            .admit(
-                bot,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(target),
-                    },
-                    ..setup(2)
-                },
-            )
-            .unwrap();
-
-        // Public removal clears assignments. Inject an inconsistent registry so
-        // the defensive lookup can be checked without weakening that public contract.
-        world.actors.remove(&bot).unwrap();
+        world.admit(fresh, setup(2)).unwrap();
+        assert_eq!(world.actors[&fresh].generation, u64::MAX);
         assert_eq!(
-            world.observe(controller, target),
-            Err(crate::ObservationError::UnknownActor(bot))
+            world.admit(ActorId(3), setup(3)),
+            Err(AdmissionError::GenerationExhausted)
         );
-        assert_eq!(
-            world.run_autonomous(),
-            [AutonomousReport::ObservationRejected {
-                controller,
-                error: crate::ObservationError::UnknownActor(bot),
-            }]
-        );
-        assert_eq!(world.health(target), Some(20));
+        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.life_of(ActorId(3)), None);
+        assert_eq!(world.actor_for(ControllerId(3)), None);
     }
 
     #[test]
@@ -326,5 +228,87 @@ mod domain_regression {
         );
         assert_eq!(world.position(id), Some(from));
         assert_eq!(world.actors[&id].route_revision, u64::MAX);
+    }
+}
+
+#[cfg(test)]
+mod combat_regression {
+    use std::num::NonZeroU16;
+    use std::time::Duration;
+
+    use crate::{
+        ATTACK_COOLDOWN, ActionError, ActorId, ActorSetup, ControllerId, Intent, Position, World,
+    };
+
+    #[test]
+    fn a_second_attack_waits_for_the_first_attacks_cooldown() {
+        let mut world = World::default();
+        let attacker = ActorId(1);
+        let target = ActorId(2);
+        let controller = ControllerId(1);
+        for (id, controller) in [(attacker, controller), (target, ControllerId(2))] {
+            world
+                .admit(
+                    id,
+                    ActorSetup {
+                        controller,
+                        position: Position { x: 0, y: 0 },
+                        health: NonZeroU16::new(100).unwrap(),
+                        attack_power: 20,
+                        armor: 0,
+                        exposed: false,
+                        potential_drop: None,
+                    },
+                )
+                .unwrap();
+        }
+        let attack = Intent::Attack { target };
+        assert!(world.submit(controller, attack).is_ok());
+        assert_eq!(world.health(target), Some(80));
+        assert_eq!(
+            world.submit(controller, attack),
+            Err(ActionError::CoolingDown)
+        );
+        assert_eq!(world.health(target), Some(80));
+        world
+            .advance(ATTACK_COOLDOWN - Duration::from_nanos(1))
+            .unwrap();
+        assert_eq!(
+            world.submit(controller, attack),
+            Err(ActionError::CoolingDown)
+        );
+        world.advance(Duration::from_nanos(1)).unwrap();
+        assert!(world.submit(controller, attack).is_ok());
+        assert_eq!(world.health(target), Some(60));
+    }
+
+    #[test]
+    fn rejected_preparation_preserves_installed_random_state() {
+        let mut world = World::with_roll_seed(8);
+        for id in [1, 2] {
+            world
+                .admit(
+                    ActorId(id),
+                    ActorSetup {
+                        controller: ControllerId(id),
+                        position: Position { x: 0, y: 0 },
+                        health: NonZeroU16::new(100).unwrap(),
+                        attack_power: 20,
+                        armor: 0,
+                        exposed: false,
+                        potential_drop: None,
+                    },
+                )
+                .unwrap();
+        }
+        world.advance(Duration::MAX).unwrap();
+        let before = world.rolls.0;
+        let intent = Intent::Attack { target: ActorId(2) };
+        assert_eq!(
+            world.submit(ControllerId(1), intent),
+            Err(ActionError::ClockOverflow)
+        );
+        assert_eq!(world.health(ActorId(2)), Some(100));
+        assert_eq!(world.rolls.0, before);
     }
 }

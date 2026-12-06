@@ -19,9 +19,19 @@
       "sourcePath": "starter/src/publication.rs"
     },
     {
+      "path": "src/world/consequences.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/consequences.rs"
+    },
+    {
       "path": "src/lib.rs",
       "role": "readonly",
       "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
     },
     {
       "path": "src/combat.rs",
@@ -29,9 +39,9 @@
       "sourcePath": "starter/src/combat.rs"
     },
     {
-      "path": "src/observation.rs",
+      "path": "src/world/observation.rs",
       "role": "readonly",
-      "sourcePath": "starter/src/observation.rs"
+      "sourcePath": "starter/src/world/observation.rs"
     },
     {
       "path": "src/worker.rs",
@@ -74,14 +84,9 @@
       "sourcePath": "starter/src/world/time.rs"
     },
     {
-      "path": "tests/world.rs",
+      "path": "tests/gameplay.rs",
       "role": "test",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "role": "test",
-      "sourcePath": "tests/combat.rs"
+      "sourcePath": "tests/gameplay.rs"
     },
     {
       "path": "tests/navigation.rs",
@@ -114,12 +119,8 @@
         "dependencySet": "std",
         "testFiles": [
           {
-            "path": "tests/world.rs",
-            "sourcePath": "tests/world.rs"
-          },
-          {
-            "path": "tests/combat.rs",
-            "sourcePath": "tests/combat.rs"
+            "path": "tests/gameplay.rs",
+            "sourcePath": "tests/gameplay.rs"
           },
           {
             "path": "tests/navigation.rs",

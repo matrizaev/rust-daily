@@ -11,7 +11,7 @@
   "difficulty": "medium",
   "estimatedMinutes": 6,
   "scenario": "Combat now supplies a sealed Defeated consequence derived from an applied hit. The old client adapter still generates its own defeat notification from zero display health, so a lethal hit publishes defeat twice. The canonical combat producer is supplied; remove the downstream producer, not one of the messages after the fact.",
-  "instructions": "Edit ClientProjection::render in src/publication.rs. Trace the two paths that can emit ClientUpdate::Defeated. Keep the Health update for every DamageApplied fact, including a lethal hit, and emit Defeated only for CombatFact::Defeated. Do not deduplicate the vector or change combat. If you need to check the authoritative producer, read AttackOutcome::defeat_consequence in src/world/attack.rs.",
+  "instructions": "Edit ClientProjection::render in src/publication.rs. Trace the two paths that can emit ClientUpdate::Defeated. Keep the Health update for every DamageApplied fact, including a lethal hit, and emit Defeated only for CombatFact::Defeated. Do not deduplicate the vector or change combat. If you need to check the authoritative producer, read AttackOutcome::defeat_consequence in src/world/consequences.rs.",
   "files": [
     {
       "path": "src/publication.rs",
@@ -19,9 +19,19 @@
       "sourcePath": "starter/src/publication.rs"
     },
     {
+      "path": "src/world/consequences.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/consequences.rs"
+    },
+    {
       "path": "src/world/attack.rs",
       "role": "readonly",
       "sourcePath": "starter/src/world/attack.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
     },
     {
       "path": "src/lib.rs",
@@ -34,9 +44,9 @@
       "sourcePath": "starter/src/combat.rs"
     },
     {
-      "path": "src/observation.rs",
+      "path": "src/world/observation.rs",
       "role": "readonly",
-      "sourcePath": "starter/src/observation.rs"
+      "sourcePath": "starter/src/world/observation.rs"
     },
     {
       "path": "src/worker.rs",
@@ -74,14 +84,9 @@
       "sourcePath": "starter/src/world/time.rs"
     },
     {
-      "path": "tests/world.rs",
+      "path": "tests/gameplay.rs",
       "role": "test",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "role": "test",
-      "sourcePath": "tests/combat.rs"
+      "sourcePath": "tests/gameplay.rs"
     },
     {
       "path": "tests/navigation.rs",
@@ -114,12 +119,8 @@
         "dependencySet": "std",
         "testFiles": [
           {
-            "path": "tests/world.rs",
-            "sourcePath": "tests/world.rs"
-          },
-          {
-            "path": "tests/combat.rs",
-            "sourcePath": "tests/combat.rs"
+            "path": "tests/gameplay.rs",
+            "sourcePath": "tests/gameplay.rs"
           },
           {
             "path": "tests/navigation.rs",

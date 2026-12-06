@@ -5,6 +5,11 @@ use crate::{ActorSetup, ControllerId, Position};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ActorId(pub u32);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Intent {
+    Attack { target: ActorId },
+}
+
 pub(super) struct Actor {
     pub(super) life: ActorLife,
     attack_power: u16,

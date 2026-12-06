@@ -10,13 +10,18 @@
   "conceptId": "deterministic-actor-order",
   "difficulty": "medium",
   "estimatedMinutes": 7,
-  "scenario": "The host now configures policy targets independently of admission and asks the world for a whole autonomous pass. Some controllers are external and some bots are idle. Controllers may attack the same target, so both ordering and a fresh observation for each decision matter. Target configuration now has its own rejection type. The full pass replaces the single-controller adapter and reports observation failures without stopping the remaining controllers.",
-  "instructions": "Edit src/world/autonomous.rs. Use BTreeMap for Assignments and re-export its entry type as AssignmentEntry. Snapshot controller and target IDs from configured autonomous assignments in key order. In the loop take a fresh observation; on error append AutonomousReport::ObservationRejected and continue. When policy returns Some(intent), call the shared execute_intent with observation.own.id and wrap its ActionReport in AutonomousReport::Action. No proposal means no report.",
+  "scenario": "The host now runs several controllers against the same world. Its roster maps each scheduled ControllerId to a target ActorId; an idle controller has no entry. The host uses a BTreeMap for controller-ID order. If an earlier hit defeats a target, the next policy decision must see that defeat before it considers attacking.",
+  "instructions": "Edit run_autonomous_pass in src/policy.rs. Iterate the supplied BTreeMap directly in key order. For each pair, call world.observe immediately; append ObservationRejected and continue on error. Pass valid observations to decide_attack. When policy proposes an intent, call world.submit and retain its result in ActionReport inside AutonomousReport::Action. A policy that proposes nothing emits no report. Do not batch observations or intents.",
   "files": [
     {
-      "path": "src/world/autonomous.rs",
+      "path": "src/policy.rs",
       "role": "editable",
-      "sourcePath": "starter/src/world/autonomous.rs"
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/world/consequences.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/consequences.rs"
     },
     {
       "path": "src/lib.rs",
@@ -29,14 +34,9 @@
       "sourcePath": "starter/src/combat.rs"
     },
     {
-      "path": "src/observation.rs",
+      "path": "src/world/observation.rs",
       "role": "readonly",
-      "sourcePath": "starter/src/observation.rs"
-    },
-    {
-      "path": "src/policy.rs",
-      "role": "readonly",
-      "sourcePath": "starter/src/policy.rs"
+      "sourcePath": "starter/src/world/observation.rs"
     },
     {
       "path": "src/world.rs",
@@ -82,19 +82,19 @@
   "hints": [
     {
       "level": 1,
-      "body": "The assignment is the only source of control mode and target state. Skip both external and idle assignments."
+      "body": "The roster belongs to the host. Borrowing it does not borrow World, so you can iterate it without copying work into a temporary list."
     },
     {
       "level": 2,
-      "body": "BTreeMap yields controller order. End the assignment borrow with an ID snapshot, then observe before each policy decision. Match observation errors separately from the policy’s legitimate None."
+      "body": "Inside the loop, observe, decide, and submit in that order before reading the next controller. Preserve both error stages: observe can reject before any intent exists; submit can reject a proposed intent."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use std::collections::BTreeMap;\npub(super) use std::collections::btree_map::Entry as AssignmentEntry;\n\nuse super::{ActionError, ActionOutcome, ControllerAssignment, World};\nuse crate::{ActorId, ControlMode, ControllerId, ObservationError, decide_attack};\n\npub(super) type Assignments = BTreeMap<ControllerId, ControllerAssignment>;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ControllerConfigurationError {\n    UnknownController,\n    NotAutonomous,\n    UnknownTarget,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct ActionReport {\n    pub controller: ControllerId,\n    pub outcome: Result<ActionOutcome, ActionError>,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub enum AutonomousReport {\n    Action(ActionReport),\n    ObservationRejected {\n        controller: ControllerId,\n        error: ObservationError,\n    },\n}\n\nimpl World {\n    pub fn set_autonomous_target(\n        &mut self,\n        controller: ControllerId,\n        target: Option<ActorId>,\n    ) -> Result<(), ControllerConfigurationError> {\n        let assignment = self\n            .controllers\n            .get_mut(&controller)\n            .ok_or(ControllerConfigurationError::UnknownController)?;\n        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {\n            return Err(ControllerConfigurationError::NotAutonomous);\n        };\n        if let Some(id) = target\n            && !self.actors.contains_key(&id)\n        {\n            return Err(ControllerConfigurationError::UnknownTarget);\n        }\n        *configured = target;\n        Ok(())\n    }\n\n    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {\n        let candidates: Vec<_> = self\n            .controllers\n            .iter()\n            .filter_map(|(&controller, assignment)| match assignment.mode {\n                ControlMode::Autonomous {\n                    target: Some(target),\n                } => Some((controller, target)),\n                ControlMode::External | ControlMode::Autonomous { target: None } => None,\n            })\n            .collect();\n        let mut reports = Vec::new();\n        for (controller, target) in candidates {\n            let observation = match self.observe(controller, target) {\n                Ok(observation) => observation,\n                Err(error) => {\n                    reports.push(AutonomousReport::ObservationRejected { controller, error });\n                    continue;\n                }\n            };\n            if let Some(intent) = decide_attack(&observation) {\n                reports.push(AutonomousReport::Action(ActionReport {\n                    controller,\n                    outcome: self.execute_intent(observation.own.id, intent),\n                }));\n            }\n        }\n        reports\n    }\n}\n"
+      "solutionCode": "use std::collections::BTreeMap;\n\nuse crate::{\n    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,\n    ObservationError, ObservedLife, World,\n};\n\npub fn decide_attack(observation: &Observation) -> Option<Intent> {\n    let own = observation.own;\n    let target = observation.target;\n    (matches!(own.life, ObservedLife::Alive(_))\n        && target.liveness == Liveness::Alive\n        && own.id != target.id\n        && own.position.manhattan_distance(target.position) <= 1)\n        .then_some(Intent::Attack { target: target.id })\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct ActionReport {\n    pub controller: ControllerId,\n    pub outcome: Result<ActionOutcome, ActionError>,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub enum AutonomousReport {\n    Action(ActionReport),\n    ObservationRejected {\n        controller: ControllerId,\n        error: ObservationError,\n    },\n}\n\n/// Run the host's current targets in controller-ID order.\npub fn run_autonomous_pass(\n    world: &mut World,\n    roster: &BTreeMap<ControllerId, ActorId>,\n) -> Vec<AutonomousReport> {\n    let mut reports = Vec::new();\n    for (&controller, &target) in roster {\n        let observation = match world.observe(controller, target) {\n            Ok(observation) => observation,\n            Err(error) => {\n                reports.push(AutonomousReport::ObservationRejected { controller, error });\n                continue;\n            }\n        };\n        if let Some(intent) = decide_attack(&observation) {\n            reports.push(AutonomousReport::Action(ActionReport {\n                controller,\n                outcome: world.submit(controller, intent),\n            }));\n        }\n    }\n    reports\n}\n"
     }
   ],
-  "completionExplanation": "One ordered authority table is enough. Copying the relevant IDs frees the world for each action, while fresh observations and the shared executor preserve the effect of preceding commits.",
+  "completionExplanation": "The ordered roster is application state, not actor admission or world state. Fresh observations see prior commits, and every proposed intent reaches the same authoritative submit boundary.",
   "validation": {
     "mode": "all",
     "validations": [
@@ -105,9 +105,15 @@
           {
             "type": "source_includes",
             "requiredSnippets": [
+              "world.observe",
+              "world.submit",
               "BTreeMap"
             ],
             "forbiddenSnippets": [
+              "impl World",
+              "execute_intent",
+              ".actors",
+              ".controllers",
               "sort_by",
               "sort_unstable",
               "sort("

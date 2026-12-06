@@ -1,10 +1,9 @@
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -17,15 +16,6 @@ pub enum RouteApplyError {
     StaleOrigin,
     StaleLifetime,
     InvalidPath,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -70,7 +60,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get(&id)

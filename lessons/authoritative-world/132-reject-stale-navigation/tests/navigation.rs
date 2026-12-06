@@ -8,7 +8,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -108,7 +107,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -122,16 +120,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&mut world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
