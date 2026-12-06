@@ -146,8 +146,8 @@ This document contains all 140 lessons across 19 arcs, ordered by global curricu
 114. [Separate policy from mechanics](#114-separate-policy-from-mechanics) — The Authoritative World, step 5/31
 115. [Unify actor execution](#115-unify-actor-execution) — The Authoritative World, step 6/31
 116. [Give rules only the facts they need](#116-give-rules-only-the-facts-they-need) — The Authoritative World, step 7/31
-117. [Separate calculation from application](#117-separate-calculation-from-application) — The Authoritative World, step 8/31
-118. [Distinguish rejection from no change](#118-distinguish-rejection-from-no-change) — The Authoritative World, step 9/31
+117. [Model committed attack outcomes](#117-model-committed-attack-outcomes) — The Authoritative World, step 8/31
+118. [Unify action submission](#118-unify-action-submission) — The Authoritative World, step 9/31
 119. [Compose independent modifiers](#119-compose-independent-modifiers) — The Authoritative World, step 10/31
 120. [Keep independent operations independent](#120-keep-independent-operations-independent) — The Authoritative World, step 11/31
 121. [Express consequences as values](#121-express-consequences-as-values) — The Authoritative World, step 12/31
@@ -38920,7 +38920,7 @@ Reach and armor are supplied at this transition; self-target and liveness checks
 
 ---
 
-## 117. Separate calculation from application
+## 117. Model committed attack outcomes
 
 Source: `lessons/authoritative-world/117-calculate-then-apply-damage`
 
@@ -38930,16 +38930,16 @@ Source: `lessons/authoritative-world/117-calculate-then-apply-damage`
 | Production lesson | [Open lesson](https://borrowquest.site/#lesson/calculate-then-apply-damage-117) |
 | Arc | The Authoritative World (step 8 of 31) |
 | Concept | Pure damage and state application (`pure-damage-calculation`) |
-| Difficulty | easy |
-| Estimated time | 6 minutes |
+| Difficulty | medium |
+| Estimated time | 8 minutes |
 
 ### Scenario
 
-The attack computes armor reduction immediately before passing the damage to ActorLife::after_damage. A loadout preview service needs the same nominal damage without borrowing an actor. The crate now exposes a damage_amount stub so preview and combat can share the calculation.
+A host consumer needs to know what an attack actually accomplished after submission. Reading mutable health afterward loses the distinction between rejection, a valid armored block, and committed damage, and it cannot reveal the source, actual capped loss, or historical target state. The world must return those semantic facts at the commit boundary. Separate movement submission remains available for this snapshot; command vocabulary will be unified on Day 9.
 
 ### Task
 
-Edit src/world/attack.rs. Implement damage_amount(power, armor) -> u16 as power minus armor, floored at zero. Call it after the attack checks, then cap it at the target’s validated living health. Only a positive value goes to LivingTarget::after_damage; zero leaves life unchanged. Keep the calculation independent of World, Actor, and notifications.
+Edit src/world/attack.rs, starting from the completed Lesson 116 combat flow. Evolve attack to return Result<AttackOutcome, ActionError> while preserving every rejection and its no-mutation behavior. Calculate nominal damage in the pure damage_amount(power, armor) function, cap applied loss at the target’s remaining health, and represent zero actual damage as a successful Blocked outcome. For positive loss, install the existing lifecycle transition and return an AppliedAttack containing the source, target, actual positive damage, and resulting PostHitState. Keep AppliedAttack fields private so only world code can construct a committed hit. Use the supplied submission adapter, which now forwards the attack outcome; movement still uses submit_move.
 
 ### Concept context
 
@@ -39008,6 +39008,35 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
 
 pub fn damage_amount(power: u16, armor: u16) -> u16 {
     power
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackOutcome {
+    Blocked,
+    Applied(AppliedAttack),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AppliedAttack {
+    source: ActorId,
+    target: ActorId,
+    damage: NonZeroU16,
+    target_state: crate::PostHitState,
+}
+
+impl AppliedAttack {
+    pub fn source(&self) -> ActorId {
+        self.source
+    }
+    pub fn target(&self) -> ActorId {
+        self.target
+    }
+    pub fn damage(&self) -> NonZeroU16 {
+        self.damage
+    }
+    pub fn target_state(&self) -> crate::PostHitState {
+        self.target_state
+    }
 }
 ```
 
@@ -39267,10 +39296,10 @@ pub use observation::*;
 
 mod attack;
 
-pub use attack::damage_amount;
+pub use attack::{AppliedAttack, AttackOutcome, damage_amount};
 
 mod life;
-pub use life::ActorLife;
+pub use life::{ActorLife, PostHitState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MovementOutcome {
@@ -39291,7 +39320,7 @@ Source: `lessons/authoritative-world/117-calculate-then-apply-damage/starter/src
 
 ```rust
 use super::{ActionError, World};
-use crate::{ActorId, ControllerId};
+use crate::{ActorId, AttackOutcome, ControllerId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -39299,14 +39328,22 @@ pub enum Intent {
 }
 
 impl World {
-    pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {
+    pub fn submit(
+        &mut self,
+        controller: ControllerId,
+        intent: Intent,
+    ) -> Result<AttackOutcome, ActionError> {
         let source = self
             .actor_for(controller)
             .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    fn execute_intent(&mut self, source: ActorId, intent: Intent) -> Result<(), ActionError> {
+    fn execute_intent(
+        &mut self,
+        source: ActorId,
+        intent: Intent,
+    ) -> Result<AttackOutcome, ActionError> {
         match intent {
             Intent::Attack { target } => self.attack(source, target),
         }
@@ -39325,6 +39362,13 @@ use std::num::NonZeroU16;
 pub enum ActorLife {
     Alive(NonZeroU16),
     Dead,
+}
+
+/// Historical state following an applied attack; it contains no loot data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PostHitState {
+    Survived(NonZeroU16),
+    Defeated,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -39362,6 +39406,13 @@ impl ActorLife {
             Self::Dead => 0,
         }
     }
+
+    pub(crate) fn post_hit_state(self) -> PostHitState {
+        match self {
+            Self::Alive(health) => PostHitState::Survived(health),
+            Self::Dead => PostHitState::Defeated,
+        }
+    }
 }
 ```
 
@@ -39394,7 +39445,11 @@ fn actor(
         armor: 0,
     }
 }
-fn attack(world: &mut World, controller: ControllerId, target: ActorId) -> Result<(), ActionError> {
+fn attack(
+    world: &mut World,
+    controller: ControllerId,
+    target: ActorId,
+) -> Result<AttackOutcome, ActionError> {
     world.submit(controller, Intent::Attack { target })
 }
 
@@ -39430,7 +39485,7 @@ fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
         Err(ActionError::UnknownController)
     );
     assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(attack(&mut world, TARGET_CTL, PLAYER), Ok(()));
+    assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
     assert_eq!(world.health(PLAYER), Some(87));
 }
 
@@ -39627,62 +39682,112 @@ fn actor(
         armor: 0,
     }
 }
-fn attack(world: &mut World, controller: ControllerId, target: ActorId) -> Result<(), ActionError> {
+
+fn attack(
+    world: &mut World,
+    controller: ControllerId,
+    target: ActorId,
+) -> Result<AttackOutcome, ActionError> {
     world.submit(controller, Intent::Attack { target })
 }
 
 #[test]
-fn world_applies_hits_and_handles_missing_targets() {
-    let mut world = World::default();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 30, 10, NEAR))
-        .unwrap();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    assert_eq!(attack(&mut world, PLAYER_CTL, TARGET), Ok(()));
-    assert_eq!(world.health(TARGET), Some(10));
-    assert_eq!(attack(&mut world, PLAYER_CTL, TARGET), Ok(()));
-    assert_eq!(world.health(TARGET), Some(0));
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, ActorId(99)),
-        Err(ActionError::UnknownActor(ActorId(99)))
-    );
-}
-
-#[test]
-fn attack_eligibility_uses_current_living_participants_and_range() {
+fn rejected_attacks_leave_authoritative_state_unchanged() {
     let mut world = World::default();
     world
         .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
     world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, PLAYER),
-        Err(ActionError::SelfTarget)
-    );
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::OutOfRange)
-    );
-    assert_eq!(world.health(TARGET), Some(20));
-    assert!(world.submit_move(TARGET_CTL, NEAR).is_ok());
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::TargetDefeated)
-    );
-    assert_eq!(
-        attack(&mut world, TARGET_CTL, PLAYER),
-        Err(ActionError::ActorDefeated)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
+
+    for (controller, target, expected) in [
+        (PLAYER_CTL, PLAYER, ActionError::SelfTarget),
+        (PLAYER_CTL, TARGET, ActionError::OutOfRange),
+        (
+            ControllerId(99),
+            TARGET,
+            ActionError::UnknownController,
+        ),
+        (
+            PLAYER_CTL,
+            ActorId(99),
+            ActionError::UnknownActor(ActorId(99)),
+        ),
+    ] {
+        assert_eq!(attack(&mut world, controller, target), Err(expected));
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(world.health(TARGET), Some(20));
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
+        assert_eq!(world.position(TARGET), Some(FAR));
+    }
 }
 
 #[test]
-fn armor_calculation_is_pure_and_shared_by_the_attack() {
+fn a_fully_absorbed_attack_is_successful_and_unchanged() {
+    let mut world = World::default();
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                armor: 20,
+                ..actor(TARGET_CTL, 12, 13, NEAR)
+            },
+        )
+        .unwrap();
+
+    assert_eq!(
+        attack(&mut world, PLAYER_CTL, TARGET),
+        Ok(AttackOutcome::Blocked)
+    );
+    assert_eq!(world.life_of(TARGET), Some(ActorLife::Alive(12.try_into().unwrap())));
+}
+
+#[test]
+fn applied_damage_is_positive_capped_and_describes_committed_state() {
+    let mut world = World::default();
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 13, ORIGIN))
+        .unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                armor: 8,
+                ..actor(TARGET_CTL, 7, 10, NEAR)
+            },
+        )
+        .unwrap();
+
+    let AttackOutcome::Applied(first) = attack(&mut world, PLAYER_CTL, TARGET).unwrap()
+    else {
+        panic!("expected a positive applied attack");
+    };
+    assert_eq!(first.source(), PLAYER);
+    assert_eq!(first.target(), TARGET);
+    assert_eq!(first.damage().get(), 5);
+    assert_eq!(
+        first.target_state(),
+        PostHitState::Survived(2.try_into().unwrap())
+    );
+    assert_eq!(world.health(TARGET), Some(2));
+
+    let AttackOutcome::Applied(lethal) = attack(&mut world, PLAYER_CTL, TARGET).unwrap()
+    else {
+        panic!("expected a capped lethal hit");
+    };
+    assert_eq!(lethal.damage().get(), 2);
+    assert_eq!(lethal.target_state(), PostHitState::Defeated);
+    assert_eq!(world.life_of(TARGET), Some(ActorLife::Dead));
+}
+
+#[test]
+fn nominal_damage_does_not_depend_on_authoritative_state() {
     assert_eq!(damage_amount(20, 7), 13);
     assert_eq!(damage_amount(5, 7), 0);
+    assert_eq!(damage_amount(u16::MAX, 0), u16::MAX);
+
     let mut world = World::default();
     world
         .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
@@ -39696,34 +39801,101 @@ fn armor_calculation_is_pure_and_shared_by_the_attack() {
             },
         )
         .unwrap();
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+
+    let AttackOutcome::Applied(hit) = attack(&mut world, PLAYER_CTL, TARGET).unwrap()
+    else {
+        panic!("expected an applied attack");
+    };
+    assert_eq!(hit.damage().get(), damage_amount(20, 7));
     assert_eq!(world.health(TARGET), Some(67));
+}
+
+#[test]
+fn defeated_participants_retain_their_rejection_meaning() {
+    let mut world = World::default();
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 5, 13, NEAR))
+        .unwrap();
+
+    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+    assert_eq!(world.health(TARGET), Some(0));
+    assert_eq!(
+        attack(&mut world, PLAYER_CTL, TARGET),
+        Err(ActionError::TargetDefeated)
+    );
+    assert_eq!(
+        attack(&mut world, TARGET_CTL, PLAYER),
+        Err(ActionError::ActorDefeated)
+    );
+    assert_eq!(world.health(PLAYER), Some(100));
+    assert_eq!(world.health(TARGET), Some(0));
 }
 ```
 
 ### Progressive hints
 
-1. Nominal damage and health application have different inputs: the preview needs power and armor, not current health.
-2. Use saturating_sub for nominal damage. Only positive, capped damage goes to LivingTarget::after_damage.
+1. Separate three answers: Can the attack commit? Does it commit a positive health loss? If so, which facts describe the installed transition?
+2. Compute nominal damage without mutable state, then clamp it with the validated target health. A zero clamp is a successful block; a positive clamp must become NonZeroU16 and be applied exactly once before constructing the result.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
 
 ```json
 {
-  "mode": "backend-cargo-test",
-  "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
+  "mode": "all",
+  "validations": [
     {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
+      "mode": "backend-cargo-test",
+      "timeoutMs": 10000,
+      "dependencySet": "std",
+      "testFiles": [
+        {
+          "path": "tests/world.rs",
+          "sourcePath": "tests/world.rs"
+        },
+        {
+          "path": "tests/combat.rs",
+          "sourcePath": "tests/combat.rs"
+        }
+      ]
     },
     {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
+      "mode": "backend-compile-fail",
+      "timeoutMs": 10000,
+      "dependencySet": "std",
+      "cases": [
+        {
+          "name": "applied-attack-is-private",
+          "expectedDiagnostics": [
+            "private"
+          ],
+          "sourcePath": "compile_fail/applied_attack_is_private.rs"
+        }
+      ]
     }
   ]
+}
+```
+
+#### Compile-fail fixtures
+
+##### applied-attack-is-private
+
+Source: `lessons/authoritative-world/117-calculate-then-apply-damage/compile_fail/applied_attack_is_private.rs`
+
+```rust
+use rust_daily_lesson::{ActorId, AppliedAttack, PostHitState};
+
+fn main() {
+    let _forged = AppliedAttack {
+        source: ActorId(1),
+        target: ActorId(2),
+        damage: 10.try_into().unwrap(),
+        target_state: PostHitState::Defeated,
+    };
 }
 ```
 
@@ -39738,7 +39910,7 @@ use std::num::NonZeroU16;
 
 use super::life::LivingTarget;
 use super::{ActionError, World};
-use crate::{ActorId, Position};
+use crate::{ActorId, Position, PostHitState};
 
 struct AttackFacts {
     source_alive: bool,
@@ -39748,7 +39920,11 @@ struct AttackFacts {
 }
 
 impl World {
-    pub(super) fn attack(&mut self, source: ActorId, target: ActorId) -> Result<(), ActionError> {
+    pub(super) fn attack(
+        &mut self,
+        source: ActorId,
+        target: ActorId,
+    ) -> Result<AttackOutcome, ActionError> {
         if source == target {
             return Err(ActionError::SelfTarget);
         }
@@ -39762,11 +39938,18 @@ impl World {
             source_position: attacker.position,
             target_position: defender.position,
         })?;
-        let damage = damage_amount(power, defender.armor);
-        if let Some(damage) = NonZeroU16::new(damage.min(target_life.health().get())) {
-            defender.life = target_life.after_damage(damage);
-        }
-        Ok(())
+        let damage = damage_amount(power, defender.armor).min(target_life.health().get());
+        let Some(damage) = NonZeroU16::new(damage) else {
+            return Ok(AttackOutcome::Blocked);
+        };
+        let life_after = target_life.after_damage(damage);
+        defender.life = life_after;
+        Ok(AttackOutcome::Applied(AppliedAttack {
+            source,
+            target,
+            damage,
+            target_state: life_after.post_hit_state(),
+        }))
     }
 }
 
@@ -39789,112 +39972,6 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
 pub fn damage_amount(power: u16, armor: u16) -> u16 {
     power.saturating_sub(armor)
 }
-```
-
-### Completion explanation
-
-The preview uses only nominal damage. The attack applies that result to the validated living health, so overkill produces Dead without underflow. The calculation cannot change the world.
-
-### Author notes
-
-**December 8, 2026 · Pure damage and state application**
-
-The regression calls the calculation without a world and verifies that the live path uses it even when armor reduces, rather than blocks, the hit.
-
----
-
-## 118. Distinguish rejection from no change
-
-Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change`
-
-| Field | Value |
-| --- | --- |
-| Lesson ID | `distinguish-rejection-from-no-change-118` |
-| Production lesson | [Open lesson](https://borrowquest.site/#lesson/distinguish-rejection-from-no-change-118) |
-| Arc | The Authoritative World (step 9 of 31) |
-| Concept | Successful no-op outcomes (`semantic-no-change`) |
-| Difficulty | medium |
-| Estimated time | 7 minutes |
-
-### Scenario
-
-The host needs to distinguish a rejected attack, an armored block and an applied hit. The supplied data model uses Blocked and a private AppliedAttack with positive actual damage and PostHitState. The supplied input code replaces submit_move with submit and Intent::Move. The shared execute_intent passes the resolved actor ID to the private move_actor and wraps its MovementOutcome.
-
-### Task
-
-Edit src/world/attack.rs. Return Result<AttackOutcome, ActionError>. Keep existing rejections. Cap damage at the target’s living health and use NonZeroU16::new to separate Blocked from an applied hit. For an applied hit commit the supplied LivingTarget::after_damage(damage), then build the supplied AppliedAttack from source, target, the positive amount, and the transition result’s post_hit_state(). Leave its fields private.
-
-### Concept context
-
-Represent unchanged success separately from both rejection and an applied state change.
-
-- Prerequisites: `error-enum-design`
-- Tags: `game-simulation`, `architecture`
-
-### Starter project files
-
-#### `src/world/attack.rs` — editable
-
-Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/starter/src/world/attack.rs`
-
-```rust
-use std::num::NonZeroU16;
-
-use super::life::LivingTarget;
-use super::{ActionError, World};
-use crate::{ActorId, Position};
-
-struct AttackFacts {
-    source_alive: bool,
-    target_life: Option<LivingTarget>,
-    source_position: Position,
-    target_position: Position,
-}
-
-impl World {
-    pub(super) fn attack(&mut self, source: ActorId, target: ActorId) -> Result<(), ActionError> {
-        if source == target {
-            return Err(ActionError::SelfTarget);
-        }
-        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);
-        let attacker = attacker.ok_or(ActionError::UnknownActor(source))?;
-        let defender = defender.ok_or(ActionError::UnknownActor(target))?;
-        let power = attacker.attack_power;
-        let target_life = check_attack(AttackFacts {
-            source_alive: attacker.life.is_alive(),
-            target_life: defender.life.living_target(),
-            source_position: attacker.position,
-            target_position: defender.position,
-        })?;
-        let damage = damage_amount(power, defender.armor);
-        if let Some(damage) = NonZeroU16::new(damage.min(target_life.health().get())) {
-            defender.life = target_life.after_damage(damage);
-        }
-        Ok(())
-    }
-}
-
-fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
-    if !facts.source_alive {
-        return Err(ActionError::ActorDefeated);
-    }
-    let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts
-        .source_position
-        .manhattan_distance(facts.target_position)
-        > 1
-    {
-        return Err(ActionError::OutOfRange);
-    }
-    Ok(target_life)
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(power: u16, armor: u16) -> u16 {
-    power.saturating_sub(armor)
-}
-
-use crate::PostHitState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttackOutcome {
@@ -39922,6 +39999,85 @@ impl AppliedAttack {
     }
     pub fn target_state(&self) -> PostHitState {
         self.target_state
+    }
+}
+```
+
+### Completion explanation
+
+The attack now returns semantic facts at the point of commitment. Err retains rejection, Blocked represents accepted execution with zero damage, and AppliedAttack is constructible only by the world and carries positive actual loss plus the exact installed life state. Nominal damage remains a pure preview calculation.
+
+### Author notes
+
+**December 8, 2026 · Committed attack facts**
+
+The learner starts from the Lesson 116 attack. The supplied private outcome fields let the tests verify that only a committed hit can carry positive damage and the resulting survival state. The submission adapter still returns `AttackOutcome` directly because movement remains a separate public operation until Lesson 118.
+
+---
+
+## 118. Unify action submission
+
+Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change`
+
+| Field | Value |
+| --- | --- |
+| Lesson ID | `distinguish-rejection-from-no-change-118` |
+| Production lesson | [Open lesson](https://borrowquest.site/#lesson/distinguish-rejection-from-no-change-118) |
+| Arc | The Authoritative World (step 9 of 31) |
+| Concept | Successful no-op outcomes (`semantic-no-change`) |
+| Difficulty | medium |
+| Estimated time | 8 minutes |
+
+### Scenario
+
+The simulation now accepts more than attacks, and a growing command vocabulary cannot require a new public controller-resolution path for every mechanic. Attack and movement must enter through one authoritative submission boundary, while their private mechanics and distinct outcomes remain independent. Policy lives outside the world hierarchy and must submit its proposed intent exactly like a manually selected intent.
+
+### Task
+
+Edit src/world/control.rs, starting from the completed Lesson 117 snapshot. Extend the simulation-owned Intent vocabulary so it can represent movement and attacks. Consolidate public movement and attack submission into World::submit: resolve the controller’s assigned actor there, dispatch to the appropriate private actor-level operation, preserve AttackOutcome and MovementOutcome through ActionOutcome, and propagate ActionError without changing its meaning. Keep execute_intent, attack, and move_actor inaccessible to external callers. Do not put policy classification inside the world; do not add submit_move compatibility aliases.
+
+### Concept context
+
+Represent unchanged success separately from both rejection and an applied state change.
+
+- Prerequisites: `error-enum-design`
+- Tags: `game-simulation`, `architecture`
+
+### Starter project files
+
+#### `src/world/control.rs` — editable
+
+Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/starter/src/world/control.rs`
+
+```rust
+use super::{ActionError, World};
+use crate::{ActorId, AttackOutcome, ControllerId};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Intent {
+    Attack { target: ActorId },
+}
+
+impl World {
+    pub fn submit(
+        &mut self,
+        controller: ControllerId,
+        intent: Intent,
+    ) -> Result<AttackOutcome, ActionError> {
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
+        self.execute_intent(source, intent)
+    }
+
+    fn execute_intent(
+        &mut self,
+        source: ActorId,
+        intent: Intent,
+    ) -> Result<AttackOutcome, ActionError> {
+        match intent {
+            Intent::Attack { target } => self.attack(source, target),
+        }
     }
 }
 ```
@@ -40203,43 +40359,104 @@ pub enum MovementOutcome {
 }
 ```
 
-#### `src/world/control.rs` — readonly
+#### `src/world/attack.rs` — readonly
 
-Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/starter/src/world/control.rs`
+Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/starter/src/world/attack.rs`
 
 ```rust
-use super::{ActionError, ActionOutcome, World};
-use crate::{ActorId, ControllerId, Position};
+use std::num::NonZeroU16;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-    Move { destination: Position },
+use super::life::LivingTarget;
+use super::{ActionError, World};
+use crate::{ActorId, Position, PostHitState};
+
+struct AttackFacts {
+    source_alive: bool,
+    target_life: Option<LivingTarget>,
+    source_position: Position,
+    target_position: Position,
 }
 
 impl World {
-    pub fn submit(
-        &mut self,
-        controller: ControllerId,
-        intent: Intent,
-    ) -> Result<ActionOutcome, ActionError> {
-        let source = self
-            .actor_for(controller)
-            .ok_or(ActionError::UnknownController)?;
-        self.execute_intent(source, intent)
-    }
-
-    fn execute_intent(
+    pub(super) fn attack(
         &mut self,
         source: ActorId,
-        intent: Intent,
-    ) -> Result<ActionOutcome, ActionError> {
-        match intent {
-            Intent::Attack { target } => self.attack(source, target).map(ActionOutcome::Attack),
-            Intent::Move { destination } => self
-                .move_actor(source, destination)
-                .map(ActionOutcome::Movement),
+        target: ActorId,
+    ) -> Result<AttackOutcome, ActionError> {
+        if source == target {
+            return Err(ActionError::SelfTarget);
         }
+        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);
+        let attacker = attacker.ok_or(ActionError::UnknownActor(source))?;
+        let defender = defender.ok_or(ActionError::UnknownActor(target))?;
+        let power = attacker.attack_power;
+        let target_life = check_attack(AttackFacts {
+            source_alive: attacker.life.is_alive(),
+            target_life: defender.life.living_target(),
+            source_position: attacker.position,
+            target_position: defender.position,
+        })?;
+        let damage = damage_amount(power, defender.armor).min(target_life.health().get());
+        let Some(damage) = NonZeroU16::new(damage) else {
+            return Ok(AttackOutcome::Blocked);
+        };
+        let life_after = target_life.after_damage(damage);
+        defender.life = life_after;
+        Ok(AttackOutcome::Applied(AppliedAttack {
+            source,
+            target,
+            damage,
+            target_state: life_after.post_hit_state(),
+        }))
+    }
+}
+
+fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
+    if !facts.source_alive {
+        return Err(ActionError::ActorDefeated);
+    }
+    let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
+    if facts
+        .source_position
+        .manhattan_distance(facts.target_position)
+        > 1
+    {
+        return Err(ActionError::OutOfRange);
+    }
+    Ok(target_life)
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(power: u16, armor: u16) -> u16 {
+    power.saturating_sub(armor)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackOutcome {
+    Blocked,
+    Applied(AppliedAttack),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AppliedAttack {
+    source: ActorId,
+    target: ActorId,
+    damage: NonZeroU16,
+    target_state: PostHitState,
+}
+
+impl AppliedAttack {
+    pub fn source(&self) -> ActorId {
+        self.source
+    }
+    pub fn target(&self) -> ActorId {
+        self.target
+    }
+    pub fn damage(&self) -> NonZeroU16 {
+        self.damage
+    }
+    pub fn target_state(&self) -> PostHitState {
+        self.target_state
     }
 }
 ```
@@ -40714,8 +40931,8 @@ fn rejection_block_and_capped_damage_are_distinct() {
 
 ### Progressive hints
 
-1. Rejection belongs in Err. Within successful execution, actual health loss distinguishes a block from a hit.
-2. Clamp to target_life.health().get(), then match NonZeroU16::new. Build the applied result from the newly installed life, not from a second lookup.
+1. Intent belongs to the simulation because external decision code is only proposing a command. A controller identifies who is acting; it is not the actor ID.
+2. Resolve the actor once at the public boundary. The private dispatcher can then preserve each operation’s typed error and map only its successful value into the corresponding ActionOutcome variant.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
@@ -40745,11 +40962,25 @@ fn rejection_block_and_capped_damage_are_distinct() {
       "dependencySet": "std",
       "cases": [
         {
-          "name": "applied-attack-is-private",
+          "name": "no-direct-intent-execution",
           "expectedDiagnostics": [
-            "private"
+            "method `execute_intent` is private"
           ],
-          "sourcePath": "compile_fail/applied_attack_is_private.rs"
+          "sourcePath": "compile_fail/no_direct_intent_execution.rs"
+        },
+        {
+          "name": "no-direct-attack-execution",
+          "expectedDiagnostics": [
+            "method `attack` is private"
+          ],
+          "sourcePath": "compile_fail/no_direct_attack_execution.rs"
+        },
+        {
+          "name": "no-direct-movement-execution",
+          "expectedDiagnostics": [
+            "method `move_actor` is private"
+          ],
+          "sourcePath": "compile_fail/no_direct_movement_execution.rs"
         }
       ]
     }
@@ -40759,135 +40990,99 @@ fn rejection_block_and_capped_damage_are_distinct() {
 
 #### Compile-fail fixtures
 
-##### applied-attack-is-private
+##### no-direct-intent-execution
 
-Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/compile_fail/applied_attack_is_private.rs`
+Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/compile_fail/no_direct_intent_execution.rs`
 
 ```rust
-use rust_daily_lesson::{ActorId, AppliedAttack, PostHitState};
+use rust_daily_lesson::{ActorId, Intent, World};
+
 fn main() {
-    let _forged = AppliedAttack {
-        source: ActorId(1),
-        target: ActorId(2),
-        damage: 10.try_into().unwrap(),
-        target_state: PostHitState::Defeated,
-    };
+    let _ = World::default().execute_intent(
+        ActorId(1),
+        Intent::Attack {
+            target: ActorId(2),
+        },
+    );
+}
+```
+
+##### no-direct-attack-execution
+
+Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/compile_fail/no_direct_attack_execution.rs`
+
+```rust
+use rust_daily_lesson::{ActorId, World};
+
+fn main() {
+    let _ = World::default().attack(ActorId(1), ActorId(2));
+}
+```
+
+##### no-direct-movement-execution
+
+Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/compile_fail/no_direct_movement_execution.rs`
+
+```rust
+use rust_daily_lesson::{ActorId, Position, World};
+
+fn main() {
+    let _ = World::default().move_actor(ActorId(1), Position { x: 1, y: 0 });
 }
 ```
 
 ### Authored solution
 
-#### `src/world/attack.rs`
+#### `src/world/control.rs`
 
-Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/solution/src/world/attack.rs`
+Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/solution/src/world/control.rs`
 
 ```rust
-use std::num::NonZeroU16;
+use super::{ActionError, ActionOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
-use super::life::LivingTarget;
-use super::{ActionError, World};
-use crate::{ActorId, Position, PostHitState};
-
-struct AttackFacts {
-    source_alive: bool,
-    target_life: Option<LivingTarget>,
-    source_position: Position,
-    target_position: Position,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
 }
 
 impl World {
-    pub(super) fn attack(
+    pub fn submit(
+        &mut self,
+        controller: ControllerId,
+        intent: Intent,
+    ) -> Result<ActionOutcome, ActionError> {
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
+        self.execute_intent(source, intent)
+    }
+
+    fn execute_intent(
         &mut self,
         source: ActorId,
-        target: ActorId,
-    ) -> Result<AttackOutcome, ActionError> {
-        if source == target {
-            return Err(ActionError::SelfTarget);
+        intent: Intent,
+    ) -> Result<ActionOutcome, ActionError> {
+        match intent {
+            Intent::Attack { target } => self.attack(source, target).map(ActionOutcome::Attack),
+            Intent::Move { destination } => self
+                .move_actor(source, destination)
+                .map(ActionOutcome::Movement),
         }
-        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);
-        let attacker = attacker.ok_or(ActionError::UnknownActor(source))?;
-        let defender = defender.ok_or(ActionError::UnknownActor(target))?;
-        let power = attacker.attack_power;
-        let target_life = check_attack(AttackFacts {
-            source_alive: attacker.life.is_alive(),
-            target_life: defender.life.living_target(),
-            source_position: attacker.position,
-            target_position: defender.position,
-        })?;
-        let damage = damage_amount(power, defender.armor).min(target_life.health().get());
-        let Some(damage) = NonZeroU16::new(damage) else {
-            return Ok(AttackOutcome::Blocked);
-        };
-        let life_after = target_life.after_damage(damage);
-        defender.life = life_after;
-        Ok(AttackOutcome::Applied(AppliedAttack {
-            source,
-            target,
-            damage,
-            target_state: life_after.post_hit_state(),
-        }))
-    }
-}
-
-fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
-    if !facts.source_alive {
-        return Err(ActionError::ActorDefeated);
-    }
-    let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts
-        .source_position
-        .manhattan_distance(facts.target_position)
-        > 1
-    {
-        return Err(ActionError::OutOfRange);
-    }
-    Ok(target_life)
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(power: u16, armor: u16) -> u16 {
-    power.saturating_sub(armor)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackOutcome {
-    Blocked,
-    Applied(AppliedAttack),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AppliedAttack {
-    source: ActorId,
-    target: ActorId,
-    damage: NonZeroU16,
-    target_state: PostHitState,
-}
-
-impl AppliedAttack {
-    pub fn source(&self) -> ActorId {
-        self.source
-    }
-    pub fn target(&self) -> ActorId {
-        self.target
-    }
-    pub fn damage(&self) -> NonZeroU16 {
-        self.damage
-    }
-    pub fn target_state(&self) -> PostHitState {
-        self.target_state
     }
 }
 ```
 
 ### Completion explanation
 
-Only the world can construct an AppliedAttack. Its positive loss and explicit historical survival or defeat cannot be confused with a block. Movement keeps its own outcome; it does not borrow combat’s semantics.
+Every controller-authored command now crosses the same public authority boundary. World resolves the assigned actor before dispatch, while private attack and movement mechanics retain their validation and outcomes. ActionOutcome carries that heterogeneous success without flattening typed ActionError failures, and policy remains an external intent producer rather than world policy.
 
 ### Author notes
 
-**December 9, 2026 · Successful no-op outcomes**
+**December 9, 2026 · Unified command boundary**
 
-The starter retains the previous attack body; the supplied dispatcher now expects AttackOutcome. Tests verify positive capped damage and historical survival, and a compile-fail fixture rejects direct construction of the private result.
+The starter is the completed Lesson 117 snapshot plus private actor-level movement mechanics and the supplied heterogeneous outcome type. Only the control module is editable. Its authored solution is the original Day 9 production endpoint, including the same `Intent::Move`, `World::submit`, and private dispatch.
 
 ---
 

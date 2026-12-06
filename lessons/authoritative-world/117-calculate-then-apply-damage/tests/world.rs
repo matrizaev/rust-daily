@@ -22,7 +22,11 @@ fn actor(
         armor: 0,
     }
 }
-fn attack(world: &mut World, controller: ControllerId, target: ActorId) -> Result<(), ActionError> {
+fn attack(
+    world: &mut World,
+    controller: ControllerId,
+    target: ActorId,
+) -> Result<AttackOutcome, ActionError> {
     world.submit(controller, Intent::Attack { target })
 }
 
@@ -58,7 +62,7 @@ fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
         Err(ActionError::UnknownController)
     );
     assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(attack(&mut world, TARGET_CTL, PLAYER), Ok(()));
+    assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
     assert_eq!(world.health(PLAYER), Some(87));
 }
 

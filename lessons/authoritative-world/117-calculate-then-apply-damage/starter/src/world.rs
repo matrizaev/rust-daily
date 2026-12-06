@@ -105,10 +105,10 @@ pub use observation::*;
 
 mod attack;
 
-pub use attack::damage_amount;
+pub use attack::{AppliedAttack, AttackOutcome, damage_amount};
 
 mod life;
-pub use life::ActorLife;
+pub use life::{ActorLife, PostHitState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MovementOutcome {

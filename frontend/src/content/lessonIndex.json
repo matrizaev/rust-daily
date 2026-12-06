@@ -1631,11 +1631,11 @@
     "order": 117,
     "day": 8,
     "arcLength": 31,
-    "title": "Separate calculation from application",
+    "title": "Model committed attack outcomes",
     "conceptId": "pure-damage-calculation",
-    "difficulty": "easy",
-    "estimatedMinutes": 6,
-    "scenario": "The attack computes armor reduction immediately before passing the damage to ActorLife::after_damage. A loadout preview service needs the same nominal damage without borrowing an actor. The crate now exposes a damage_amount stub so preview and combat can share the calculation."
+    "difficulty": "medium",
+    "estimatedMinutes": 8,
+    "scenario": "A host consumer needs to know what an attack actually accomplished after submission. Reading mutable health afterward loses the distinction between rejection, a valid armored block, and committed damage, and it cannot reveal the source, actual capped loss, or historical target state. The world must return those semantic facts at the commit boundary. Separate movement submission remains available for this snapshot; command vocabulary will be unified on Day 9."
   },
   {
     "schemaVersion": 2,
@@ -1645,11 +1645,11 @@
     "order": 118,
     "day": 9,
     "arcLength": 31,
-    "title": "Distinguish rejection from no change",
+    "title": "Unify action submission",
     "conceptId": "semantic-no-change",
     "difficulty": "medium",
-    "estimatedMinutes": 7,
-    "scenario": "The host needs to distinguish a rejected attack, an armored block and an applied hit. The supplied data model uses Blocked and a private AppliedAttack with positive actual damage and PostHitState. The supplied input code replaces submit_move with submit and Intent::Move. The shared execute_intent passes the resolved actor ID to the private move_actor and wraps its MovementOutcome."
+    "estimatedMinutes": 8,
+    "scenario": "The simulation now accepts more than attacks, and a growing command vocabulary cannot require a new public controller-resolution path for every mechanic. Attack and movement must enter through one authoritative submission boundary, while their private mechanics and distinct outcomes remain independent. Policy lives outside the world hierarchy and must submit its proposed intent exactly like a manually selected intent."
   },
   {
     "schemaVersion": 2,

@@ -6,6 +6,13 @@ pub enum ActorLife {
     Dead,
 }
 
+/// Historical state following an applied attack; it contains no loot data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PostHitState {
+    Survived(NonZeroU16),
+    Defeated,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct LivingTarget {
     health: NonZeroU16,
@@ -39,6 +46,13 @@ impl ActorLife {
         match self {
             Self::Alive(health) => health.get(),
             Self::Dead => 0,
+        }
+    }
+
+    pub(crate) fn post_hit_state(self) -> PostHitState {
+        match self {
+            Self::Alive(health) => PostHitState::Survived(health),
+            Self::Dead => PostHitState::Defeated,
         }
     }
 }

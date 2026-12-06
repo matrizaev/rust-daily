@@ -1,10 +1,9 @@
-use super::{ActionError, ActionOutcome, World};
-use crate::{ActorId, ControllerId, Position};
+use super::{ActionError, World};
+use crate::{ActorId, AttackOutcome, ControllerId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
     Attack { target: ActorId },
-    Move { destination: Position },
 }
 
 impl World {
@@ -12,7 +11,7 @@ impl World {
         &mut self,
         controller: ControllerId,
         intent: Intent,
-    ) -> Result<ActionOutcome, ActionError> {
+    ) -> Result<AttackOutcome, ActionError> {
         let source = self
             .actor_for(controller)
             .ok_or(ActionError::UnknownController)?;
@@ -23,12 +22,9 @@ impl World {
         &mut self,
         source: ActorId,
         intent: Intent,
-    ) -> Result<ActionOutcome, ActionError> {
+    ) -> Result<AttackOutcome, ActionError> {
         match intent {
-            Intent::Attack { target } => self.attack(source, target).map(ActionOutcome::Attack),
-            Intent::Move { destination } => self
-                .move_actor(source, destination)
-                .map(ActionOutcome::Movement),
+            Intent::Attack { target } => self.attack(source, target),
         }
     }
 }
