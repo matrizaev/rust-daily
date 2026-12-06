@@ -10,8 +10,8 @@
   "conceptId": "shared-intent-execution",
   "difficulty": "medium",
   "estimatedMinutes": 8,
-  "scenario": "The host now admits controllers in one fixed mode: External or Autonomous, with a possibly idle target. An autonomous controller can propose an attack but must never accept an externally submitted intent. The supplied mode lookup and single-controller policy pass need to converge at the same internal execution method. The supplied AuthorityError distinguishes an unknown controller from an autonomous one; only the submission boundary translates it to ActionError. Admission now rejects a configured target that does not exist.",
-  "instructions": "Edit src/world/control.rs. Implement the private-to-World execute_intent(source, intent) by dispatching Intent::Attack to the supplied attack(source, target). Keep submit on the supplied authorize_external_controller check; its narrow error converts to ActionError. Leave the supplied AutonomousControllerError handling in place. The supplied run_autonomous_controller reads its configured target, observes and proposes through policy, and must reach the same execute_intent method. Replace the command-specific submit_attack adapter with submit(controller, Intent::Attack { target }). Movement still has its own submit_move entry point.",
+  "scenario": "A human and a creature can both ask the simulation to attack. Their decisions come from different places, but the world needs only the controller’s assigned actor and a target. The host owns controller identity and feeds both requests through the same public method. The supplied observation code now lives under world so raw actor lookups stay private. The supplied Intent type moves beside submission in world/control.rs; policy still imports it through the public API.",
+  "instructions": "Edit src/world/control.rs. Keep the supplied Intent enum in that file. Implement submit(controller, intent): resolve the source with the supplied actor_for lookup or return ActionError::UnknownController. Pass the resolved source and intent to the private execute_intent method. There, match Intent::Attack and call the supplied attack(source, target). Do not invoke policy in World. The tests show how a caller can observe, decide, and submit through public APIs. Movement still uses submit_move until Lesson 118.",
   "files": [
     {
       "path": "src/world/control.rs",
@@ -24,9 +24,9 @@
       "sourcePath": "starter/src/lib.rs"
     },
     {
-      "path": "src/observation.rs",
+      "path": "src/world/observation.rs",
       "role": "readonly",
-      "sourcePath": "starter/src/observation.rs"
+      "sourcePath": "starter/src/world/observation.rs"
     },
     {
       "path": "src/policy.rs",
@@ -57,19 +57,19 @@
   "hints": [
     {
       "level": 1,
-      "body": "Resolve who may act at the input boundary; do not make the combat operation decide whether a controller is a player or a bot."
+      "body": "Intent names the target, not the source. The source comes from the same assignment lookup regardless of how the controller chose the intent."
     },
     {
       "level": 2,
-      "body": "The two adapters already share execute_intent. Match on Intent there and pass the resolved source and requested target to attack."
+      "body": "In submit use actor_for(controller).ok_or(ActionError::UnknownController)? before execute_intent. In the private dispatcher, destructure Intent::Attack { target } and forward the attack result."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use super::{ActionError, World};\nuse crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum AutonomousControllerError {\n    UnknownController,\n    NotAutonomous,\n    Observation(ObservationError),\n    Execution(ActionError),\n}\n\nimpl World {\n    pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {\n        let source = self.authorize_external_controller(controller)?;\n        self.execute_intent(source, intent)\n    }\n\n    pub(super) fn execute_intent(\n        &mut self,\n        source: ActorId,\n        intent: Intent,\n    ) -> Result<(), ActionError> {\n        match intent {\n            Intent::Attack { target } => self.attack(source, target),\n        }\n    }\n\n    pub fn run_autonomous_controller(\n        &mut self,\n        controller: ControllerId,\n    ) -> Result<Option<()>, AutonomousControllerError> {\n        let assignment = self\n            .assignment(controller)\n            .ok_or(AutonomousControllerError::UnknownController)?;\n        let ControlMode::Autonomous { target } = assignment.mode else {\n            return Err(AutonomousControllerError::NotAutonomous);\n        };\n        let source = assignment.actor;\n        let Some(target) = target else {\n            return Ok(None);\n        };\n        let observation = self\n            .observe(controller, target)\n            .map_err(AutonomousControllerError::Observation)?;\n        decide_attack(&observation)\n            .map(|intent| self.execute_intent(source, intent))\n            .transpose()\n            .map_err(AutonomousControllerError::Execution)\n    }\n}\n"
+      "solutionCode": "use super::{ActionError, World};\nuse crate::{ActorId, ControllerId};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Intent {\n    Attack { target: ActorId },\n}\n\nimpl World {\n    pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {\n        let source = self\n            .actor_for(controller)\n            .ok_or(ActionError::UnknownController)?;\n        self.execute_intent(source, intent)\n    }\n\n    fn execute_intent(&mut self, source: ActorId, intent: Intent) -> Result<(), ActionError> {\n        match intent {\n            Intent::Attack { target } => self.attack(source, target),\n        }\n    }\n}\n"
     }
   ],
-  "completionExplanation": "External input and autonomous policy are mutually exclusive authorities. The two paths share mechanics without allowing an external caller to impersonate an autonomous controller.",
+  "completionExplanation": "A policy can propose the same intent as a human without special access to the world. Both submit under their assigned ControllerId, which identifies a controller but does not authenticate it. The trusted host must bind callers to their identities; the simulation resolves the actor and owns every gameplay decision.",
   "validation": {
     "mode": "all",
     "validations": [
@@ -95,6 +95,13 @@
               "method `execute_intent` is private"
             ],
             "sourcePath": "compile_fail/no_direct_intent_execution.rs"
+          },
+          {
+            "name": "no-direct-actor-storage",
+            "expectedDiagnostics": [
+              "field `actors` of struct `World` is private"
+            ],
+            "sourcePath": "compile_fail/no_direct_actor_storage.rs"
           }
         ]
       }

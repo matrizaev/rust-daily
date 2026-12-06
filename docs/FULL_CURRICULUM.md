@@ -36583,7 +36583,7 @@ Source: `lessons/authoritative-world/114-separate-policy-from-mechanics`
 
 ### Scenario
 
-A creature controller is the first autonomous input source. It can read the observation from Day 4, but still needs a policy. Position::manhattan_distance is supplied so it can prefer a nearby target. Its decision is a proposal only; the world still decides whether an attack can commit.
+A creature controller is the first autonomous input source. It can read the observation from Day 4, but still needs a policy. The world supplies its attack intent type; policy only chooses whether to return one. Position::manhattan_distance is supplied so it can prefer a nearby target. Its decision is a proposal only; the world still decides whether an attack can commit.
 
 ### Task
 
@@ -36603,12 +36603,7 @@ Evaluate immutable input facts to produce an intent, rejection, or no decision w
 Source: `lessons/authoritative-world/114-separate-policy-from-mechanics/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Observation};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-}
+use crate::{Intent, Observation};
 
 pub fn decide_attack(_observation: &Observation) -> Option<Intent> {
     None
@@ -36751,6 +36746,11 @@ use crate::{ActorSetup, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ActorId(pub u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Intent {
+    Attack { target: ActorId },
+}
 
 pub(super) struct Actor {
     pub(super) life: ActorLife,
@@ -37192,12 +37192,7 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
 Source: `lessons/authoritative-world/114-separate-policy-from-mechanics/solution/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -37212,13 +37207,13 @@ pub fn decide_attack(observation: &Observation) -> Option<Intent> {
 
 ### Completion explanation
 
-The policy can run and be tested without executing mechanics. Its result is only a proposal based on an observation. The next lesson supplies a shared execution boundary for the creature and the player.
+Policy uses only a detached observation. Its result is a proposal, not a hit. The next lesson gives the host one public way to submit that proposal or a manually chosen intent.
 
 ### Author notes
 
 **December 5, 2026 · Pure decisions from immutable facts**
 
-The policy (and the Intent it returns) are introduced today, with no side-effecting creature handler. This reuses the earlier pure-policy concept in a simulation context.
+The world supplies `Intent` in `src/world.rs`; the learner edits only the policy that returns it. There is no side-effecting creature handler. The next lesson moves the intent type beside submission without changing policy.
 
 ---
 
@@ -37237,11 +37232,11 @@ Source: `lessons/authoritative-world/115-unify-actor-execution`
 
 ### Scenario
 
-The host now admits controllers in one fixed mode: External or Autonomous, with a possibly idle target. An autonomous controller can propose an attack but must never accept an externally submitted intent. The supplied mode lookup and single-controller policy pass need to converge at the same internal execution method. The supplied AuthorityError distinguishes an unknown controller from an autonomous one; only the submission boundary translates it to ActionError. Admission now rejects a configured target that does not exist.
+A human and a creature can both ask the simulation to attack. Their decisions come from different places, but the world needs only the controller’s assigned actor and a target. The host owns controller identity and feeds both requests through the same public method. The supplied observation code now lives under world so raw actor lookups stay private. The supplied Intent type moves beside submission in world/control.rs; policy still imports it through the public API.
 
 ### Task
 
-Edit src/world/control.rs. Implement the private-to-World execute_intent(source, intent) by dispatching Intent::Attack to the supplied attack(source, target). Keep submit on the supplied authorize_external_controller check; its narrow error converts to ActionError. Leave the supplied AutonomousControllerError handling in place. The supplied run_autonomous_controller reads its configured target, observes and proposes through policy, and must reach the same execute_intent method. Replace the command-specific submit_attack adapter with submit(controller, Intent::Attack { target }). Movement still has its own submit_move entry point.
+Edit src/world/control.rs. Keep the supplied Intent enum in that file. Implement submit(controller, intent): resolve the source with the supplied actor_for lookup or return ActionError::UnknownController. Pass the resolved source and intent to the private execute_intent method. There, match Intent::Attack and call the supplied attack(source, target). Do not invoke policy in World. The tests show how a caller can observe, decide, and submit through public APIs. Movement still uses submit_move until Lesson 118.
 
 ### Concept context
 
@@ -37258,60 +37253,24 @@ Source: `lessons/authoritative-world/115-unify-actor-execution/starter/src/world
 
 ```rust
 use super::{ActionError, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
 }
 
 impl World {
-    pub fn submit_attack(
+    pub fn submit(
         &mut self,
-        controller: ControllerId,
-        target: ActorId,
-    ) -> Result<(), ActionError> {
-        let source = self.authorize_external_controller(controller)?;
-        self.attack(source, target)
-    }
-
-    pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {
-        let source = self.authorize_external_controller(controller)?;
-        self.execute_intent(source, intent)
-    }
-
-    pub(super) fn execute_intent(
-        &mut self,
-        _source: ActorId,
+        _controller: ControllerId,
         _intent: Intent,
     ) -> Result<(), ActionError> {
-        todo!("run the already-authorized intent")
+        todo!("resolve the controller and dispatch its intent")
     }
 
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<()>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
+    fn execute_intent(&mut self, _source: ActorId, _intent: Intent) -> Result<(), ActionError> {
+        todo!("dispatch the intent for the resolved actor")
     }
 }
 ```
@@ -37347,28 +37306,18 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
 }
 
-mod observation;
-pub use observation::*;
-
 mod policy;
 pub use policy::*;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/115-unify-actor-execution/starter/src/observation.rs`
+Source: `lessons/authoritative-world/115-unify-actor-execution/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -37456,12 +37405,7 @@ impl World {
 Source: `lessons/authoritative-world/115-unify-actor-execution/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -37481,11 +37425,11 @@ Source: `lessons/authoritative-world/115-unify-actor-execution/starter/src/world
 ```rust
 use std::collections::{HashMap, hash_map::Entry};
 
-use crate::{ActorId, ActorSetup, ControlMode, ControllerId, Position};
+use crate::{ActorId, ActorSetup, ControllerId, Position};
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
 }
 
@@ -37493,54 +37437,25 @@ pub(super) struct Actor {
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -37552,10 +37467,7 @@ impl World {
             position: setup.position,
             attack_power: setup.attack_power,
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -37571,37 +37483,22 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     pub fn submit_move(
         &mut self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -37623,8 +37520,10 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
 
@@ -37730,7 +37629,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -37923,45 +37821,33 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -37998,46 +37884,32 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
 ### Progressive hints
 
-1. Resolve who may act at the input boundary; do not make the combat operation decide whether a controller is a player or a bot.
-2. The two adapters already share execute_intent. Match on Intent there and pass the resolved source and requested target to attack.
+1. Intent names the target, not the source. The source comes from the same assignment lookup regardless of how the controller chose the intent.
+2. In submit use actor_for(controller).ok_or(ActionError::UnknownController)? before execute_intent. In the private dispatcher, destructure Intent::Attack { target } and forward the attack result.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
@@ -38068,6 +37940,13 @@ fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
             "method `execute_intent` is private"
           ],
           "sourcePath": "compile_fail/no_direct_intent_execution.rs"
+        },
+        {
+          "name": "no-direct-actor-storage",
+          "expectedDiagnostics": [
+            "field `actors` of struct `World` is private"
+          ],
+          "sourcePath": "compile_fail/no_direct_actor_storage.rs"
         }
       ]
     }
@@ -38089,6 +37968,19 @@ fn main() {
 }
 ```
 
+##### no-direct-actor-storage
+
+Source: `lessons/authoritative-world/115-unify-actor-execution/compile_fail/no_direct_actor_storage.rs`
+
+```rust
+use rust_daily_lesson::World;
+
+fn main() {
+    let mut world = World::default();
+    world.actors.clear();
+}
+```
+
 ### Authored solution
 
 #### `src/world/control.rs`
@@ -38097,68 +37989,42 @@ Source: `lessons/authoritative-world/115-unify-actor-execution/solution/src/worl
 
 ```rust
 use super::{ActionError, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
 }
 
 impl World {
     pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
-        &mut self,
-        source: ActorId,
-        intent: Intent,
-    ) -> Result<(), ActionError> {
+    fn execute_intent(&mut self, source: ActorId, intent: Intent) -> Result<(), ActionError> {
         match intent {
             Intent::Attack { target } => self.attack(source, target),
         }
-    }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<()>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
     }
 }
 ```
 
 ### Completion explanation
 
-External input and autonomous policy are mutually exclusive authorities. The two paths share mechanics without allowing an external caller to impersonate an autonomous controller.
+A policy can propose the same intent as a human without special access to the world. Both submit under their assigned ControllerId, which identifies a controller but does not authenticate it. The trusted host must bind callers to their identities; the simulation resolves the actor and owns every gameplay decision.
 
 ### Author notes
 
 **December 6, 2026 · Shared authoritative execution**
 
-ActorSetup now specifies ControlMode for the lifetime. The assignment owns the mode and optional target, while the supplied single-controller pass uses detached policy. Lesson 127 replaces the single-controller entry point with an ordered pass. Tests verify that the rejected external bot command never touches the target.
+Manual input and policy proposals use exactly the same `submit` operation. The trusted host owns the binding between a caller and its `ControllerId`; the simulation does not authenticate callers or classify controllers. Observation moves into `world/observation.rs` so only the world can borrow raw actor state.
 
-`submit` replaces `submit_attack` here; `submit_move` stays public through lesson 117. The compile-fail fixture uses the real `execute_intent` method and checks that an external caller cannot bypass controller authorization by supplying an actor ID.
+`submit` replaces `submit_attack` here; `submit_move` stays public through lesson 117. The compile-fail fixtures exercise real private details: the intent dispatcher and the actor registry.
+
+The supplied `Intent` moves from `world.rs` to `world/control.rs` and remains available through the world public API. Policy imports that vocabulary; submission has no dependency on policy.
 
 ---
 
@@ -38291,29 +38157,19 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
     pub armor: u16,
 }
 
-mod observation;
-pub use observation::*;
-
 mod policy;
 pub use policy::*;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/116-give-rules-their-facts/starter/src/observation.rs`
+Source: `lessons/authoritative-world/116-give-rules-their-facts/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -38401,12 +38257,7 @@ impl World {
 Source: `lessons/authoritative-world/116-give-rules-their-facts/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -38426,11 +38277,11 @@ Source: `lessons/authoritative-world/116-give-rules-their-facts/starter/src/worl
 ```rust
 use std::collections::{HashMap, hash_map::Entry};
 
-use crate::{ActorId, ActorSetup, ControlMode, ControllerId, Position};
+use crate::{ActorId, ActorSetup, ControllerId, Position};
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
 }
@@ -38439,7 +38290,6 @@ pub(super) struct Actor {
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -38447,47 +38297,19 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -38500,10 +38322,7 @@ impl World {
             attack_power: setup.attack_power,
             armor: setup.armor,
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -38519,37 +38338,22 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     pub fn submit_move(
         &mut self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -38571,8 +38375,10 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
 
@@ -38598,53 +38404,25 @@ Source: `lessons/authoritative-world/116-give-rules-their-facts/starter/src/worl
 
 ```rust
 use super::{ActionError, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
 }
 
 impl World {
     pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
-        &mut self,
-        source: ActorId,
-        intent: Intent,
-    ) -> Result<(), ActionError> {
+    fn execute_intent(&mut self, source: ActorId, intent: Intent) -> Result<(), ActionError> {
         match intent {
             Intent::Attack { target } => self.attack(source, target),
         }
-    }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<()>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
     }
 }
 ```
@@ -38722,7 +38500,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -38882,81 +38659,55 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
+    let scenario = || {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
+    );
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
     world
         .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
     world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
-        world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
-}
-
-#[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
-    let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
-    world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -38982,7 +38733,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -39292,29 +39042,19 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
     pub armor: u16,
 }
 
-mod observation;
-pub use observation::*;
-
 mod policy;
 pub use policy::*;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/117-calculate-then-apply-damage/starter/src/observation.rs`
+Source: `lessons/authoritative-world/117-calculate-then-apply-damage/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -39402,12 +39142,7 @@ impl World {
 Source: `lessons/authoritative-world/117-calculate-then-apply-damage/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -39427,11 +39162,11 @@ Source: `lessons/authoritative-world/117-calculate-then-apply-damage/starter/src
 ```rust
 use std::collections::{HashMap, hash_map::Entry};
 
-use crate::{ActorId, ActorSetup, ControlMode, ControllerId, Position};
+use crate::{ActorId, ActorSetup, ControllerId, Position};
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
 }
@@ -39440,7 +39175,6 @@ pub(super) struct Actor {
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -39448,47 +39182,19 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -39501,10 +39207,7 @@ impl World {
             attack_power: setup.attack_power,
             armor: setup.armor,
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -39520,37 +39223,22 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     pub fn submit_move(
         &mut self,
         controller: ControllerId,
         destination: Position,
     ) -> Result<MovementOutcome, ActionError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -39572,8 +39260,10 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
 
@@ -39601,53 +39291,25 @@ Source: `lessons/authoritative-world/117-calculate-then-apply-damage/starter/src
 
 ```rust
 use super::{ActionError, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
 }
 
 impl World {
     pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
-        &mut self,
-        source: ActorId,
-        intent: Intent,
-    ) -> Result<(), ActionError> {
+    fn execute_intent(&mut self, source: ActorId, intent: Intent) -> Result<(), ActionError> {
         match intent {
             Intent::Attack { target } => self.attack(source, target),
         }
-    }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<()>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
     }
 }
 ```
@@ -39725,7 +39387,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -39885,81 +39546,55 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
+    let scenario = || {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
+    );
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
     world
         .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
     world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
-        world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
-}
-
-#[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
-    let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
-    world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -39985,7 +39620,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -40323,29 +39957,19 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
     pub armor: u16,
 }
 
-mod observation;
-pub use observation::*;
-
 mod policy;
 pub use policy::*;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/starter/src/observation.rs`
+Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -40433,13 +40057,7 @@ impl World {
 Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife, Position};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-    Move { destination: Position },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -40459,11 +40077,11 @@ Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/st
 ```rust
 use std::collections::{HashMap, hash_map::Entry};
 
-use crate::{ActorId, ActorSetup, ControlMode, ControllerId, Position};
+use crate::{ActorId, ActorSetup, ControllerId, Position};
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
 }
@@ -40472,7 +40090,6 @@ pub(super) struct Actor {
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -40480,47 +40097,19 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -40533,10 +40122,7 @@ impl World {
             attack_power: setup.attack_power,
             armor: setup.armor,
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -40552,31 +40138,14 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     fn move_actor(
         &mut self,
         id: ActorId,
@@ -40603,8 +40172,10 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
 
@@ -40638,14 +40209,12 @@ Source: `lessons/authoritative-world/118-distinguish-rejection-from-no-change/st
 
 ```rust
 use super::{ActionError, ActionOutcome, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
 }
 
 impl World {
@@ -40654,11 +40223,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -40669,29 +40240,6 @@ impl World {
                 .move_actor(source, destination)
                 .map(ActionOutcome::Movement),
         }
-    }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<ActionOutcome>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
     }
 }
 ```
@@ -40783,7 +40331,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -40953,81 +40500,55 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
+    let scenario = || {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
+    );
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
     world
         .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
     world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
-        world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
-}
-
-#[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
-    let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
-    world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -41053,7 +40574,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -41541,7 +41061,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -41549,22 +41068,13 @@ pub struct ActorSetup {
     pub exposed: bool,
 }
 
-mod observation;
-pub use observation::*;
-
 mod policy;
 pub use policy::*;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/119-compose-damage-modifiers/starter/src/observation.rs`
+Source: `lessons/authoritative-world/119-compose-damage-modifiers/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -41652,13 +41162,7 @@ impl World {
 Source: `lessons/authoritative-world/119-compose-damage-modifiers/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife, Position};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-    Move { destination: Position },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -41678,11 +41182,11 @@ Source: `lessons/authoritative-world/119-compose-damage-modifiers/starter/src/wo
 ```rust
 use std::collections::{HashMap, hash_map::Entry};
 
-use crate::{ActorId, ActorSetup, ControlMode, ControllerId, Position};
+use crate::{ActorId, ActorSetup, ControllerId, Position};
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     exposed: bool,
@@ -41692,7 +41196,6 @@ pub(super) struct Actor {
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -41700,47 +41203,19 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -41754,10 +41229,7 @@ impl World {
             armor: setup.armor,
             exposed: setup.exposed,
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -41773,31 +41245,14 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     fn move_actor(
         &mut self,
         id: ActorId,
@@ -41824,8 +41279,10 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
 
@@ -41859,14 +41316,12 @@ Source: `lessons/authoritative-world/119-compose-damage-modifiers/starter/src/wo
 
 ```rust
 use super::{ActionError, ActionOutcome, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
 }
 
 impl World {
@@ -41875,11 +41330,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -41890,29 +41347,6 @@ impl World {
                 .move_actor(source, destination)
                 .map(ActionOutcome::Movement),
         }
-    }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<ActionOutcome>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
     }
 }
 ```
@@ -42004,7 +41438,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -42175,81 +41608,55 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
+    let scenario = || {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
+    );
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
     world
         .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
     world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
-        world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
-}
-
-#[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
-    let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
-    world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -42275,7 +41682,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -42637,7 +42043,7 @@ The simulation now supports item drops. Configure ActorSetup::potential_drop at 
 
 ### Task
 
-Edit src/world/control.rs. Implement World::collect_loot using authorize_external_controller(controller) and let the supplied From<AuthorityError> for LootError convert either authority rejection through ?. Pass the authorized collector and defeated target to the supplied claim_loot in src/world/loot.rs. Keep submit and attack independent of collection; do not add auto-loot or rollback.
+Edit src/world/control.rs. Implement World::collect_loot by looking up actor_for(controller) and returning LootError::UnknownController if there is no assignment. Pass the authorized collector and defeated target to the supplied claim_loot in src/world/loot.rs. Keep submit and attack independent of collection; do not add auto-loot or rollback.
 
 ### Concept context
 
@@ -42654,14 +42060,12 @@ Source: `lessons/authoritative-world/120-independent-loot-operations/starter/src
 
 ```rust
 use super::{ActionError, ActionOutcome, LootCollected, LootError, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
 }
 
 impl World {
@@ -42670,11 +42074,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -42685,29 +42091,6 @@ impl World {
                 .move_actor(source, destination)
                 .map(ActionOutcome::Movement),
         }
-    }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<ActionOutcome>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
     }
 }
 
@@ -42753,7 +42136,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -42761,9 +42143,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 mod policy;
 pub use policy::*;
@@ -42773,17 +42152,11 @@ pub enum Item {
     IronOre,
     Hide,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/120-independent-loot-operations/starter/src/observation.rs`
+Source: `lessons/authoritative-world/120-independent-loot-operations/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -42871,13 +42244,7 @@ impl World {
 Source: `lessons/authoritative-world/120-independent-loot-operations/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife, Position};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-    Move { destination: Position },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -42897,22 +42264,21 @@ Source: `lessons/authoritative-world/120-independent-loot-operations/starter/src
 ```rust
 use std::collections::{HashMap, hash_map::Entry};
 
-use crate::{ActorId, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorSetup, ControllerId, Item, Position};
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -42920,47 +42286,19 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -42978,10 +42316,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -42997,31 +42332,14 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     fn move_actor(
         &mut self,
         id: ActorId,
@@ -43048,8 +42366,10 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
 
@@ -43205,13 +42525,12 @@ pub struct DamageFacts {
 Source: `lessons/authoritative-world/120-independent-loot-operations/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -43266,15 +42585,6 @@ impl World {
             defeated,
             item,
         })
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -43391,7 +42701,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -43538,45 +42847,33 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -43637,39 +42934,25 @@ fn loot_is_an_independent_authorized_transfer() {
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -43695,7 +42978,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -43883,7 +43165,7 @@ fn exposure_adds_half_only_after_armor_and_cannot_wrap() {
 ### Progressive hints
 
 1. Death makes an item available. A separate request claims it. Those do not share a return value or a commit point.
-2. Resolve the external assignment first, then delegate to claim_loot. The supplied Dead variant owns the optional item and the claim takes it once.
+2. Resolve the controller assignment first, then delegate to claim_loot. The supplied Dead variant owns the optional item and the claim takes it once.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
@@ -43914,14 +43196,12 @@ Source: `lessons/authoritative-world/120-independent-loot-operations/solution/sr
 
 ```rust
 use super::{ActionError, ActionOutcome, LootCollected, LootError, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
 }
 
 impl World {
@@ -43930,11 +43210,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -43946,29 +43228,6 @@ impl World {
                 .map(ActionOutcome::Movement),
         }
     }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<ActionOutcome>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
-    }
 }
 
 impl World {
@@ -43977,7 +43236,9 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -44010,11 +43271,11 @@ Source: `lessons/authoritative-world/121-express-consequences-as-values`
 
 ### Scenario
 
-A combat output adapter now needs a semantic damage value without a callback into the world. Attacks already return their committed facts, and the supplied cooldown now spaces them in simulation time. Derive the first semantic consequence from the outcome; a block must not publish damage.
+A combat output adapter now needs a semantic damage value without a callback into the world. Attacks already return their committed facts, and the supplied cooldown now spaces them in simulation time. Derive the first semantic consequence from the outcome; a block must not publish damage. The supplied attack file stays responsible for combat; the new consequences module reads the committed outcome.
 
 ### Task
 
-Edit AttackOutcome::damage_consequence in src/world/attack.rs. Return None for Blocked and wrap the committed AppliedAttack in CombatConsequence(CombatFact::DamageApplied { attack }) for Applied. CombatConsequence is an opaque value owned by this module; fact() exposes its data but not a constructor. Do not change attack, cooldown or loot behavior.
+Edit AttackOutcome::damage_consequence in src/world/consequences.rs. Return None for Blocked and wrap the committed AppliedAttack in CombatConsequence(CombatFact::DamageApplied { attack }) for Applied. CombatConsequence is an opaque value owned by this module; fact() exposes its data but not a constructor. Do not change attack, cooldown or loot behavior.
 
 ### Concept context
 
@@ -44025,7 +43286,35 @@ Return facts about a committed operation instead of calling a notification hook 
 
 ### Starter project files
 
-#### `src/world/attack.rs` — editable
+#### `src/world/consequences.rs` — editable
+
+Source: `lessons/authoritative-world/121-express-consequences-as-values/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        todo!("derive a damage fact from the committed outcome")
+    }
+}
+```
+
+#### `src/world/attack.rs` — readonly
 
 Source: `lessons/authoritative-world/121-express-consequences-as-values/starter/src/world/attack.rs`
 
@@ -44034,7 +43323,7 @@ use std::num::NonZeroU16;
 
 use super::life::LivingTarget;
 use super::{ActionError, World};
-use crate::{ActorId, ControllerId, Position, PostHitState};
+use crate::{ActorId, Position, PostHitState};
 
 struct AttackFacts {
     source_alive: bool,
@@ -44147,26 +43436,6 @@ pub struct DamageFacts {
     pub armor: u16,
     pub exposed: bool,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        todo!("derive a damage fact from the committed outcome")
-    }
-}
 ```
 
 #### `src/lib.rs` — readonly
@@ -44200,7 +43469,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -44208,9 +43476,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 mod policy;
 pub use policy::*;
@@ -44220,17 +43485,11 @@ pub enum Item {
     IronOre,
     Hide,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/121-express-consequences-as-values/starter/src/observation.rs`
+Source: `lessons/authoritative-world/121-express-consequences-as-values/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -44318,13 +43577,7 @@ impl World {
 Source: `lessons/authoritative-world/121-express-consequences-as-values/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife, Position};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-    Move { destination: Position },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -44344,25 +43597,24 @@ Source: `lessons/authoritative-world/121-express-consequences-as-values/starter/
 ```rust
 use std::collections::{HashMap, hash_map::Entry};
 
-use crate::{ActorId, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorSetup, ControllerId, Item, Position};
 use std::time::Duration;
 use time::Cooldown;
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -44372,48 +43624,20 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Option<Duration>,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -44432,10 +43656,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -44451,31 +43672,14 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     fn move_actor(
         &mut self,
         id: ActorId,
@@ -44502,14 +43706,16 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
+mod consequences;
 
-pub use attack::{
-    AppliedAttack, AttackOutcome, CombatConsequence, CombatFact, DamageFacts, damage_amount,
-};
+pub use attack::{AppliedAttack, AttackOutcome, DamageFacts, damage_amount};
+pub use consequences::{CombatConsequence, CombatFact};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionOutcome {
@@ -44547,14 +43753,12 @@ Source: `lessons/authoritative-world/121-express-consequences-as-values/starter/
 
 ```rust
 use super::{ActionError, ActionOutcome, LootCollected, LootError, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
 }
 
 impl World {
@@ -44563,11 +43767,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -44579,29 +43785,6 @@ impl World {
                 .map(ActionOutcome::Movement),
         }
     }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<ActionOutcome>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
-    }
 }
 
 impl World {
@@ -44610,7 +43793,9 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -44621,13 +43806,12 @@ impl World {
 Source: `lessons/authoritative-world/121-express-consequences-as-values/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -44682,15 +43866,6 @@ impl World {
             defeated,
             item,
         })
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -44853,7 +44028,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -44983,45 +44157,33 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -45083,39 +44245,25 @@ fn loot_is_an_independent_authorized_transfer() {
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -45142,7 +44290,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -45351,128 +44498,12 @@ fn ordinary_submit_returns_applied_facts_without_a_listener() {
 
 ### Authored solution
 
-#### `src/world/attack.rs`
+#### `src/world/consequences.rs`
 
-Source: `lessons/authoritative-world/121-express-consequences-as-values/solution/src/world/attack.rs`
+Source: `lessons/authoritative-world/121-express-consequences-as-values/solution/src/world/consequences.rs`
 
 ```rust
-use std::num::NonZeroU16;
-
-use super::life::LivingTarget;
-use super::{ActionError, World};
-use crate::{ActorId, Position, PostHitState};
-
-struct AttackFacts {
-    source_alive: bool,
-    target_life: Option<LivingTarget>,
-    source_position: Position,
-    target_position: Position,
-}
-
-impl World {
-    pub(super) fn attack(
-        &mut self,
-        source: ActorId,
-        target: ActorId,
-    ) -> Result<AttackOutcome, ActionError> {
-        if source == target {
-            return Err(ActionError::SelfTarget);
-        }
-        let now = self.now();
-        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);
-        let attacker = attacker.ok_or(ActionError::UnknownActor(source))?;
-        let defender = defender.ok_or(ActionError::UnknownActor(target))?;
-        let target_life = check_attack(AttackFacts {
-            source_alive: attacker.life.is_alive(),
-            target_life: defender.life.living_target(),
-            source_position: attacker.position,
-            target_position: defender.position,
-        })?;
-        if !attacker.cooldown.is_ready(now) {
-            return Err(ActionError::CoolingDown);
-        }
-        attacker.cooldown = super::Cooldown::after_attack(now).ok_or(ActionError::ClockOverflow)?;
-        let power = attacker.attack_power;
-        let facts = DamageFacts {
-            power,
-            armor: defender.armor,
-            exposed: defender.exposed,
-        };
-        let damage = damage_amount(facts).min(target_life.health().get());
-        let Some(damage) = NonZeroU16::new(damage) else {
-            return Ok(AttackOutcome::Blocked);
-        };
-        let life_after = target_life.after_damage(damage);
-        defender.life = life_after;
-        Ok(AttackOutcome::Applied(AppliedAttack {
-            source,
-            target,
-            damage,
-            target_state: life_after.post_hit_state(),
-        }))
-    }
-}
-
-fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
-    if !facts.source_alive {
-        return Err(ActionError::ActorDefeated);
-    }
-    let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts
-        .source_position
-        .manhattan_distance(facts.target_position)
-        > 1
-    {
-        return Err(ActionError::OutOfRange);
-    }
-    Ok(target_life)
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackOutcome {
-    Blocked,
-    Applied(AppliedAttack),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AppliedAttack {
-    source: ActorId,
-    target: ActorId,
-    damage: NonZeroU16,
-    target_state: PostHitState,
-}
-
-impl AppliedAttack {
-    pub fn source(&self) -> ActorId {
-        self.source
-    }
-    pub fn target(&self) -> ActorId {
-        self.target
-    }
-    pub fn damage(&self) -> NonZeroU16 {
-        self.damage
-    }
-    pub fn target_state(&self) -> PostHitState {
-        self.target_state
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
+use super::{AppliedAttack, AttackOutcome};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CombatConsequence(CombatFact);
@@ -45506,7 +44537,7 @@ A damage consequence is a value derived from an actual operation, not a callback
 
 **December 12, 2026 · Semantic consequence values**
 
-The two-second cooldown is supplied unchanged for this exercise. It is independent of publication. Defeat consequences are added in the later output chapter, without changing attack outcomes.
+The consequence mapping is separate from the supplied attack, so the learner needs only the `AttackOutcome` variants. The two-second cooldown is supplied unchanged and independent of publication. The later output chapter adds a defeat consequence without changing the outcome types.
 
 ---
 
@@ -45585,6 +44616,37 @@ impl World {
 }
 ```
 
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/122-time-is-an-input/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+```
+
 #### `src/lib.rs` — readonly
 
 Source: `lessons/authoritative-world/122-time-is-an-input/starter/src/lib.rs`
@@ -45616,7 +44678,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -45624,9 +44685,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 mod policy;
 pub use policy::*;
@@ -45636,17 +44694,11 @@ pub enum Item {
     IronOre,
     Hide,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/122-time-is-an-input/starter/src/observation.rs`
+Source: `lessons/authoritative-world/122-time-is-an-input/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -45734,13 +44786,7 @@ impl World {
 Source: `lessons/authoritative-world/122-time-is-an-input/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife, Position};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-    Move { destination: Position },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -45760,25 +44806,24 @@ Source: `lessons/authoritative-world/122-time-is-an-input/starter/src/world.rs`
 ```rust
 use std::collections::{HashMap, hash_map::Entry};
 
-use crate::{ActorId, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorSetup, ControllerId, Item, Position};
 use std::time::Duration;
 use time::Cooldown;
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -45788,48 +44833,20 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Option<Duration>,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -45848,10 +44865,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -45867,31 +44881,14 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     fn move_actor(
         &mut self,
         id: ActorId,
@@ -45918,14 +44915,16 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
+mod consequences;
 
-pub use attack::{
-    AppliedAttack, AttackOutcome, CombatConsequence, CombatFact, DamageFacts, damage_amount,
-};
+pub use attack::{AppliedAttack, AttackOutcome, DamageFacts, damage_amount};
+pub use consequences::{CombatConsequence, CombatFact};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionOutcome {
@@ -46079,29 +45078,6 @@ pub struct DamageFacts {
     pub armor: u16,
     pub exposed: bool,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 #### `src/world/control.rs` — readonly
@@ -46110,14 +45086,12 @@ Source: `lessons/authoritative-world/122-time-is-an-input/starter/src/world/cont
 
 ```rust
 use super::{ActionError, ActionOutcome, LootCollected, LootError, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
 }
 
 impl World {
@@ -46126,11 +45100,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -46142,29 +45118,6 @@ impl World {
                 .map(ActionOutcome::Movement),
         }
     }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<ActionOutcome>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
-    }
 }
 
 impl World {
@@ -46173,7 +45126,9 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -46184,13 +45139,12 @@ impl World {
 Source: `lessons/authoritative-world/122-time-is-an-input/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -46245,15 +45199,6 @@ impl World {
             defeated,
             item,
         })
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -46371,7 +45316,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -46501,45 +45445,33 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -46601,39 +45533,25 @@ fn loot_is_an_independent_authorized_transfer() {
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -46660,7 +45578,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -46995,6 +45912,37 @@ impl World {
 }
 ```
 
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/123-model-cooldown-deadlines/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+```
+
 #### `src/lib.rs` — readonly
 
 Source: `lessons/authoritative-world/123-model-cooldown-deadlines/starter/src/lib.rs`
@@ -47026,7 +45974,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -47034,9 +45981,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 mod policy;
 pub use policy::*;
@@ -47046,17 +45990,11 @@ pub enum Item {
     IronOre,
     Hide,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/123-model-cooldown-deadlines/starter/src/observation.rs`
+Source: `lessons/authoritative-world/123-model-cooldown-deadlines/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -47144,13 +46082,7 @@ impl World {
 Source: `lessons/authoritative-world/123-model-cooldown-deadlines/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife, Position};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-    Move { destination: Position },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -47170,25 +46102,24 @@ Source: `lessons/authoritative-world/123-model-cooldown-deadlines/starter/src/wo
 ```rust
 use std::collections::{HashMap, hash_map::Entry};
 
-use crate::{ActorId, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorSetup, ControllerId, Item, Position};
 use std::time::Duration;
 use time::Cooldown;
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -47198,48 +46129,20 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Option<Duration>,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -47258,10 +46161,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -47277,31 +46177,14 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     fn move_actor(
         &mut self,
         id: ActorId,
@@ -47328,14 +46211,16 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
+mod consequences;
 
-pub use attack::{
-    AppliedAttack, AttackOutcome, CombatConsequence, CombatFact, DamageFacts, damage_amount,
-};
+pub use attack::{AppliedAttack, AttackOutcome, DamageFacts, damage_amount};
+pub use consequences::{CombatConsequence, CombatFact};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionOutcome {
@@ -47489,29 +46374,6 @@ pub struct DamageFacts {
     pub armor: u16,
     pub exposed: bool,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 #### `src/world/control.rs` — readonly
@@ -47520,14 +46382,12 @@ Source: `lessons/authoritative-world/123-model-cooldown-deadlines/starter/src/wo
 
 ```rust
 use super::{ActionError, ActionOutcome, LootCollected, LootError, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
 }
 
 impl World {
@@ -47536,11 +46396,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -47552,29 +46414,6 @@ impl World {
                 .map(ActionOutcome::Movement),
         }
     }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<ActionOutcome>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
-    }
 }
 
 impl World {
@@ -47583,7 +46422,9 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -47594,13 +46435,12 @@ impl World {
 Source: `lessons/authoritative-world/123-model-cooldown-deadlines/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -47655,15 +46495,6 @@ impl World {
             defeated,
             item,
         })
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -47781,7 +46612,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -47911,45 +46741,33 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -48011,39 +46829,25 @@ fn loot_is_an_independent_authorized_transfer() {
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -48070,7 +46874,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -48421,6 +47224,37 @@ impl World {
 pub struct ClockOverflow;
 ```
 
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/124-advance-monotonic-time/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+```
+
 #### `src/lib.rs` — readonly
 
 Source: `lessons/authoritative-world/124-advance-monotonic-time/starter/src/lib.rs`
@@ -48452,7 +47286,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -48460,9 +47293,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 mod policy;
 pub use policy::*;
@@ -48472,17 +47302,11 @@ pub enum Item {
     IronOre,
     Hide,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/124-advance-monotonic-time/starter/src/observation.rs`
+Source: `lessons/authoritative-world/124-advance-monotonic-time/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -48570,13 +47394,7 @@ impl World {
 Source: `lessons/authoritative-world/124-advance-monotonic-time/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife, Position};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-    Move { destination: Position },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -48596,25 +47414,24 @@ Source: `lessons/authoritative-world/124-advance-monotonic-time/starter/src/worl
 ```rust
 use std::collections::{HashMap, hash_map::Entry};
 
-use crate::{ActorId, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorSetup, ControllerId, Item, Position};
 use std::time::Duration;
 use time::Cooldown;
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -48624,48 +47441,20 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Option<Duration>,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -48684,10 +47473,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -48703,31 +47489,14 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     fn move_actor(
         &mut self,
         id: ActorId,
@@ -48754,14 +47523,16 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
+mod consequences;
 
-pub use attack::{
-    AppliedAttack, AttackOutcome, CombatConsequence, CombatFact, DamageFacts, damage_amount,
-};
+pub use attack::{AppliedAttack, AttackOutcome, DamageFacts, damage_amount};
+pub use consequences::{CombatConsequence, CombatFact};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionOutcome {
@@ -48915,29 +47686,6 @@ pub struct DamageFacts {
     pub armor: u16,
     pub exposed: bool,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 #### `src/world/control.rs` — readonly
@@ -48946,14 +47694,12 @@ Source: `lessons/authoritative-world/124-advance-monotonic-time/starter/src/worl
 
 ```rust
 use super::{ActionError, ActionOutcome, LootCollected, LootError, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
 }
 
 impl World {
@@ -48962,11 +47708,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -48978,29 +47726,6 @@ impl World {
                 .map(ActionOutcome::Movement),
         }
     }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<ActionOutcome>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
-    }
 }
 
 impl World {
@@ -49009,7 +47734,9 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -49020,13 +47747,12 @@ impl World {
 Source: `lessons/authoritative-world/124-advance-monotonic-time/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -49081,15 +47807,6 @@ impl World {
             defeated,
             item,
         })
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -49206,7 +47923,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -49353,45 +48069,33 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -49452,39 +48156,25 @@ fn loot_is_an_independent_authorized_transfer() {
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -49511,7 +48201,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -49810,7 +48499,7 @@ Pure combat now lives in src/combat.rs: the existing ActorLife transition moved 
 
 ### Task
 
-Edit src/combat.rs. Use the supplied AttackRoll parameter in damage_amount. Match Normal to the existing modified amount and Critical to twice that amount, saturated at u16::MAX. Apply the roll after armor and exposure; a fully absorbed critical is still zero. Leave ActorLife and RollStream unchanged.
+Edit damage_amount at the top of src/combat.rs. Use the supplied AttackRoll parameter in damage_amount. Match Normal to the existing modified amount and Critical to twice that amount, saturated at u16::MAX. Apply the roll after armor and exposure; a fully absorbed critical is still zero. You do not need to read the lifecycle below the rule or the supplied roll generator.
 
 ### Concept context
 
@@ -49829,6 +48518,29 @@ Source: `lessons/authoritative-world/125-inject-combat-rolls/starter/src/combat.
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, _roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -49909,28 +48621,36 @@ impl ActorLife {
         }
     }
 }
+```
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
+#### `src/world/consequences.rs` — readonly
 
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, _roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
+Source: `lessons/authoritative-world/125-inject-combat-rolls/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
 }
 ```
 
@@ -49965,7 +48685,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -49973,9 +48692,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 mod policy;
 pub use policy::*;
@@ -49990,17 +48706,11 @@ mod combat;
 pub use combat::*;
 
 mod rolls;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/125-inject-combat-rolls/starter/src/observation.rs`
+Source: `lessons/authoritative-world/125-inject-combat-rolls/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -50088,13 +48798,7 @@ impl World {
 Source: `lessons/authoritative-world/125-inject-combat-rolls/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife, Position};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-    Move { destination: Position },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -50141,25 +48845,24 @@ Source: `lessons/authoritative-world/125-inject-combat-rolls/starter/src/world.r
 use std::collections::{HashMap, hash_map::Entry};
 
 use crate::rolls::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 use std::time::Duration;
 use time::Cooldown;
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -50169,49 +48872,21 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Option<Duration>,
     rolls: RollStream,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -50230,10 +48905,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -50249,31 +48921,14 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     fn move_actor(
         &mut self,
         id: ActorId,
@@ -50300,12 +48955,16 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
+mod consequences;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionOutcome {
@@ -50448,29 +49107,6 @@ impl AppliedAttack {
         self.target_state
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 #### `src/world/control.rs` — readonly
@@ -50479,14 +49115,12 @@ Source: `lessons/authoritative-world/125-inject-combat-rolls/starter/src/world/c
 
 ```rust
 use super::{ActionError, ActionOutcome, LootCollected, LootError, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
 }
 
 impl World {
@@ -50495,11 +49129,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -50511,29 +49147,6 @@ impl World {
                 .map(ActionOutcome::Movement),
         }
     }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<ActionOutcome>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
-    }
 }
 
 impl World {
@@ -50542,7 +49155,9 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -50553,13 +49168,12 @@ impl World {
 Source: `lessons/authoritative-world/125-inject-combat-rolls/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -50614,15 +49228,6 @@ impl World {
             defeated,
             item,
         })
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -50692,7 +49297,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -50839,45 +49443,33 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -50938,39 +49530,25 @@ fn loot_is_an_independent_authorized_transfer() {
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -50997,7 +49575,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -51226,6 +49803,33 @@ use std::num::NonZeroU16;
 
 use crate::Item;
 
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
     Alive {
@@ -51305,33 +49909,6 @@ impl ActorLife {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
 ```
 
 ### Completion explanation
@@ -51342,7 +49919,7 @@ Separating samples from math makes the exact same calculation useful for determi
 
 **December 16, 2026 · Explicit gameplay rolls**
 
-The fixed seeded stream is supplied, not a learner task. Tests cover normal, critical, full block, saturation and repeatable world outcomes.
+The editable damage rule and its input types appear before the established lifecycle implementation. The seeded stream is supplied; learners do not need to read or modify it. Tests cover normal, critical, full block, saturation and repeatable world outcomes.
 
 ---
 
@@ -51365,7 +49942,7 @@ For an attack command at the simulation clock limit, computing a new cooldown de
 
 ### Task
 
-Edit World::attack in src/world/attack.rs. Prepare the checked cooldown deadline before drawing from self.rolls. If preparation fails, return ClockOverflow without touching health, cooldown, or randomness. On success use one roll, then install the cooldown and return Blocked or apply damage. A legal blocked hit still spends one roll and its cooldown. Leave Cooldown::after_attack and the seeded RollStream unchanged.
+In World::attack in src/world/attack.rs, focus on the cooldown and roll lines between DamageFacts and the Blocked branch. Prepare the checked cooldown deadline before drawing from self.rolls. If preparation fails, return ClockOverflow without touching health, cooldown, or randomness. On success use one roll, then install the cooldown and return Blocked or apply damage. A legal blocked hit still spends one roll and its cooldown. Leave Cooldown::after_attack and the seeded RollStream unchanged.
 
 ### Concept context
 
@@ -51481,6 +50058,14 @@ impl AppliedAttack {
         self.target_state
     }
 }
+```
+
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/126-stage-random-state/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CombatConsequence(CombatFact);
@@ -51537,7 +50122,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -51545,9 +50129,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 mod policy;
 pub use policy::*;
@@ -51562,12 +50143,6 @@ mod combat;
 pub use combat::*;
 
 mod rolls;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
 #### `src/combat.rs` — readonly
@@ -51578,6 +50153,33 @@ Source: `lessons/authoritative-world/126-stage-random-state/starter/src/combat.r
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -51658,38 +50260,11 @@ impl ActorLife {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/126-stage-random-state/starter/src/observation.rs`
+Source: `lessons/authoritative-world/126-stage-random-state/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -51777,13 +50352,7 @@ impl World {
 Source: `lessons/authoritative-world/126-stage-random-state/starter/src/policy.rs`
 
 ```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife, Position};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-    Move { destination: Position },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;
@@ -51830,25 +50399,24 @@ Source: `lessons/authoritative-world/126-stage-random-state/starter/src/world.rs
 use std::collections::{HashMap, hash_map::Entry};
 
 use crate::rolls::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 use std::time::Duration;
 use time::Cooldown;
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -51858,49 +50426,21 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Option<Duration>,
     rolls: RollStream,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -51919,10 +50459,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -51938,31 +50475,14 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     fn move_actor(
         &mut self,
         id: ActorId,
@@ -51989,12 +50509,16 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
+mod consequences;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionOutcome {
@@ -52040,7 +50564,6 @@ pub enum MovementOutcome {
 Source: `lessons/authoritative-world/126-stage-random-state/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -52055,7 +50578,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -52085,14 +50607,12 @@ Source: `lessons/authoritative-world/126-stage-random-state/starter/src/world/co
 
 ```rust
 use super::{ActionError, ActionOutcome, LootCollected, LootError, World};
-use crate::{ActorId, ControlMode, ControllerId, Intent, ObservationError, decide_attack};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AutonomousControllerError {
-    UnknownController,
-    NotAutonomous,
-    Observation(ObservationError),
-    Execution(ActionError),
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
 }
 
 impl World {
@@ -52101,11 +50621,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -52117,29 +50639,6 @@ impl World {
                 .map(ActionOutcome::Movement),
         }
     }
-
-    pub fn run_autonomous_controller(
-        &mut self,
-        controller: ControllerId,
-    ) -> Result<Option<ActionOutcome>, AutonomousControllerError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AutonomousControllerError::UnknownController)?;
-        let ControlMode::Autonomous { target } = assignment.mode else {
-            return Err(AutonomousControllerError::NotAutonomous);
-        };
-        let source = assignment.actor;
-        let Some(target) = target else {
-            return Ok(None);
-        };
-        let observation = self
-            .observe(controller, target)
-            .map_err(AutonomousControllerError::Observation)?;
-        decide_attack(&observation)
-            .map(|intent| self.execute_intent(source, intent))
-            .transpose()
-            .map_err(AutonomousControllerError::Execution)
-    }
 }
 
 impl World {
@@ -52148,7 +50647,9 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -52159,13 +50660,12 @@ impl World {
 Source: `lessons/authoritative-world/126-stage-random-state/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -52220,15 +50720,6 @@ impl World {
             defeated,
             item,
         })
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -52298,7 +50789,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -52445,45 +50935,33 @@ fn observation_is_owned_and_reports_current_facts_at_capture_time() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -52544,39 +51022,25 @@ fn loot_is_an_independent_authorized_transfer() {
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -52603,7 +51067,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -52946,29 +51409,6 @@ impl AppliedAttack {
         self.target_state
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 ### Completion explanation
@@ -52998,11 +51438,11 @@ Source: `lessons/authoritative-world/127-deterministic-processing-order`
 
 ### Scenario
 
-The host now configures policy targets independently of admission and asks the world for a whole autonomous pass. Some controllers are external and some bots are idle. Controllers may attack the same target, so both ordering and a fresh observation for each decision matter. Target configuration now has its own rejection type. The full pass replaces the single-controller adapter and reports observation failures without stopping the remaining controllers.
+The host now runs several controllers against the same world. Its roster maps each scheduled ControllerId to a target ActorId; an idle controller has no entry. The host uses a BTreeMap for controller-ID order. If an earlier hit defeats a target, the next policy decision must see that defeat before it considers attacking.
 
 ### Task
 
-Edit src/world/autonomous.rs. Use BTreeMap for Assignments and re-export its entry type as AssignmentEntry. Snapshot controller and target IDs from configured autonomous assignments in key order. In the loop take a fresh observation; on error append AutonomousReport::ObservationRejected and continue. When policy returns Some(intent), call the shared execute_intent with observation.own.id and wrap its ActionReport in AutonomousReport::Action. No proposal means no report.
+Edit run_autonomous_pass in src/policy.rs. Iterate the supplied BTreeMap directly in key order. For each pair, call world.observe immediately; append ObservationRejected and continue on error. Pass valid observations to decide_attack. When policy proposes an intent, call world.submit and retain its result in ActionReport inside AutonomousReport::Action. A policy that proposes nothing emits no report. Do not batch observations or intents.
 
 ### Concept context
 
@@ -53013,24 +51453,26 @@ Define a stable processing order for stateful decisions rather than inheriting c
 
 ### Starter project files
 
-#### `src/world/autonomous.rs` — editable
+#### `src/policy.rs` — editable
 
-Source: `lessons/authoritative-world/127-deterministic-processing-order/starter/src/world/autonomous.rs`
+Source: `lessons/authoritative-world/127-deterministic-processing-order/starter/src/policy.rs`
 
 ```rust
-use std::collections::HashMap;
-pub(super) use std::collections::hash_map::Entry as AssignmentEntry;
+use std::collections::BTreeMap;
 
-use super::{ActionError, ActionOutcome, ControllerAssignment, World};
-use crate::{ActorId, ControlMode, ControllerId, ObservationError};
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
 
-pub(super) type Assignments = HashMap<ControllerId, ControllerAssignment>;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53048,30 +51490,42 @@ pub enum AutonomousReport {
     },
 }
 
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    todo!("observe, decide, and submit each scheduled controller in order")
+}
+```
 
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        todo!("run one ordered pass over the autonomous targets")
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/127-deterministic-processing-order/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
     }
 }
 ```
@@ -53107,7 +51561,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -53115,9 +51568,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 mod policy;
 pub use policy::*;
@@ -53130,12 +51580,6 @@ pub enum Item {
 
 mod combat;
 pub use combat::*;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
 #### `src/combat.rs` — readonly
@@ -53146,6 +51590,33 @@ Source: `lessons/authoritative-world/127-deterministic-processing-order/starter/
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -53227,33 +51698,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -53273,9 +51717,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/127-deterministic-processing-order/starter/src/observation.rs`
+Source: `lessons/authoritative-world/127-deterministic-processing-order/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -53358,30 +51802,6 @@ impl World {
 }
 ```
 
-#### `src/policy.rs` — readonly
-
-Source: `lessons/authoritative-world/127-deterministic-processing-order/starter/src/policy.rs`
-
-```rust
-use crate::{ActorId, Liveness, Observation, ObservedLife, Position};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-    Move { destination: Position },
-}
-
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-```
-
 #### `src/world.rs` — readonly
 
 Source: `lessons/authoritative-world/127-deterministic-processing-order/starter/src/world.rs`
@@ -53390,25 +51810,24 @@ Source: `lessons/authoritative-world/127-deterministic-processing-order/starter/
 use std::collections::{HashMap, hash_map::Entry};
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 use std::time::Duration;
 use time::Cooldown;
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -53418,55 +51837,25 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: autonomous::Assignments,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Option<Duration>,
     rolls: RollStream,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let autonomous::AssignmentEntry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         slot.insert(Actor {
@@ -53481,10 +51870,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -53500,31 +51886,14 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     fn move_actor(
         &mut self,
         id: ActorId,
@@ -53552,10 +51921,15 @@ impl World {
 }
 
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
+mod consequences;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionOutcome {
@@ -53579,10 +51953,6 @@ impl World {
         }
     }
 }
-
-mod autonomous;
-
-pub use autonomous::{ActionReport, AutonomousReport, ControllerConfigurationError};
 
 #[cfg(test)]
 mod combat_regression;
@@ -53706,29 +52076,6 @@ impl AppliedAttack {
         self.target_state
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 #### `src/world/combat_regression.rs` — readonly
@@ -53736,7 +52083,6 @@ impl AttackOutcome {
 Source: `lessons/authoritative-world/127-deterministic-processing-order/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -53751,7 +52097,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -53781,7 +52126,13 @@ Source: `lessons/authoritative-world/127-deterministic-processing-order/starter/
 
 ```rust
 use super::{ActionError, ActionOutcome, LootCollected, LootError, World};
-use crate::{ActorId, ControllerId, Intent};
+use crate::{ActorId, ControllerId, Position};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Intent {
+    Attack { target: ActorId },
+    Move { destination: Position },
+}
 
 impl World {
     pub fn submit(
@@ -53789,11 +52140,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -53813,7 +52166,9 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
     }
 }
@@ -53824,13 +52179,12 @@ impl World {
 Source: `lessons/authoritative-world/127-deterministic-processing-order/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -53887,15 +52241,6 @@ impl World {
         })
     }
 }
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
 ```
 
 #### `src/world/time.rs` — readonly
@@ -53947,6 +52292,7 @@ Source: `lessons/authoritative-world/127-deterministic-processing-order/tests/wo
 
 ```rust
 use rust_daily_lesson::*;
+use std::collections::BTreeMap;
 
 const PLAYER: ActorId = ActorId(1);
 const PLAYER_CTL: ControllerId = ControllerId(10);
@@ -53963,7 +52309,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -54065,38 +52410,33 @@ fn only_the_assigned_living_actor_can_move() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(TARGET_CTL, Some(PLAYER))
-        .unwrap();
-    assert_eq!(world.run_autonomous().len(), 1);
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -54160,50 +52500,26 @@ fn loot_is_an_independent_authorized_transfer() {
 fn autonomous_actions_are_ordered_and_use_fresh_observations() {
     const TARGET_ID: ActorId = ActorId(9);
 
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    fn scenario(admission: [u32; 4]) -> World {
         let mut world = World::default();
         for id in admission {
-            // Controller order deliberately differs from actor order.
+            // Actor order differs from controller order; the third controller must not act.
             let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
             world
                 .admit(
                     ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
+                    actor(ControllerId(controller), health, 20, ORIGIN),
                 )
                 .unwrap();
         }
         world
     }
 
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
-        assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
-        );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
-    }
-
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
+    let mut manual = scenario([1, 2, 3, 9]);
     let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
         .into_iter()
         .map(|controller| {
-            let outcome = manual.submit(controller, intended);
+            let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
             assert!(outcome.is_ok());
             AutonomousReport::Action(ActionReport {
                 controller,
@@ -54213,71 +52529,80 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
         .collect();
     assert_eq!(manual.health(TARGET_ID), Some(0));
 
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+    for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+        for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+            let mut world = scenario(admission);
+            let mut roster = BTreeMap::new();
+            for id in insertion {
+                roster.insert(ControllerId(id), TARGET_ID);
+            }
+            assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+            assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+        }
     }
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
+    let missing_target = ActorId(99);
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    let unknown_controller = ControllerId(0);
+
+    assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
+    let roster = BTreeMap::from([
+        (unknown_controller, TARGET),
+        (TARGET_CTL, missing_target),
+        (PLAYER_CTL, TARGET),
+    ]);
     assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: unknown_controller,
+                error: ObservationError::UnknownController
+            },
+            AutonomousReport::Action(ActionReport {
+                controller: PLAYER_CTL,
+                outcome: Err(ActionError::CoolingDown)
+            }),
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownActor(missing_target)
+            },
+        ]
     );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    assert_eq!(world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
+    let mut world = World::default();
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
         .unwrap();
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -54304,7 +52629,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -54482,8 +52806,8 @@ fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
 
 ### Progressive hints
 
-1. The assignment is the only source of control mode and target state. Skip both external and idle assignments.
-2. BTreeMap yields controller order. End the assignment borrow with an ID snapshot, then observe before each policy decision. Match observation errors separately from the policy’s legitimate None.
+1. The roster belongs to the host. Borrowing it does not borrow World, so you can iterate it without copying work into a temporary list.
+2. Inside the loop, observe, decide, and submit in that order before reading the next controller. Preserve both error stages: observe can reject before any intent exists; submit can reject a proposed intent.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
@@ -54499,9 +52823,15 @@ fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
         {
           "type": "source_includes",
           "requiredSnippets": [
+            "world.observe",
+            "world.submit",
             "BTreeMap"
           ],
           "forbiddenSnippets": [
+            "impl World",
+            "execute_intent",
+            ".actors",
+            ".controllers",
             "sort_by",
             "sort_unstable",
             "sort("
@@ -54530,24 +52860,26 @@ fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
 
 ### Authored solution
 
-#### `src/world/autonomous.rs`
+#### `src/policy.rs`
 
-Source: `lessons/authoritative-world/127-deterministic-processing-order/solution/src/world/autonomous.rs`
+Source: `lessons/authoritative-world/127-deterministic-processing-order/solution/src/policy.rs`
 
 ```rust
 use std::collections::BTreeMap;
-pub(super) use std::collections::btree_map::Entry as AssignmentEntry;
 
-use super::{ActionError, ActionOutcome, ControllerAssignment, World};
-use crate::{ActorId, ControlMode, ControllerId, ObservationError, decide_attack};
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
 
-pub(super) type Assignments = BTreeMap<ControllerId, ControllerAssignment>;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54565,69 +52897,40 @@ pub enum AutonomousReport {
     },
 }
 
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
             }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
         }
-        reports
     }
+    reports
 }
 ```
 
 ### Completion explanation
 
-One ordered authority table is enough. Copying the relevant IDs frees the world for each action, while fresh observations and the shared executor preserve the effect of preceding commits.
+The ordered roster is application state, not actor admission or world state. Fresh observations see prior commits, and every proposed intent reaches the same authoritative submit boundary.
 
 ### Author notes
 
 **December 18, 2026 · Deterministic processing order**
 
-The trusted setter has its own configuration error; a `None` target means idle, not external. The ordered pass replaces the single-controller method and distinguishes an observation rejection from a policy that declines to act. Regression tests vary admission and target assignment order independently.
+The application owns the ordered roster. An idle controller has no roster entry; the simulation's assignment map remains unordered. The pass uses the existing world-owned `Intent` vocabulary and distinguishes observation rejection, no proposal, and the result of submitting a proposal. Tests vary admission and roster insertion order independently; a focused source check keeps the editable pass on `observe` and `submit`.
 
 ---
 
@@ -54646,7 +52949,7 @@ Source: `lessons/authoritative-world/128-own-navigation-requests`
 
 ### Scenario
 
-A route request can outlive a turn. The supplied navigation module checks external authority and life and applies a finished route through the same Actor::relocate as a direct move. The supplied route creation and result application use different error types. Direct movement to the current position succeeds unchanged, but requesting a route there returns AlreadyThere. RouteRequest still borrows the actor position, though. Capture the position at request creation so the worker need not retain access to World.
+A route request can outlive a turn. The supplied navigation module resolves the controller assignment and checks actor life and applies a finished route through the same Actor::relocate as a direct move. The supplied route creation and result application use different error types. Direct movement to the current position succeeds unchanged, but requesting a route there returns AlreadyThere. RouteRequest still borrows the actor position, though. Capture the position at request creation so the worker need not retain access to World.
 
 ### Task
 
@@ -54666,13 +52969,12 @@ Capture only the facts a worker needs in an owned request that can outlive its s
 Source: `lessons/authoritative-world/128-own-navigation-requests/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -54684,15 +52986,6 @@ pub enum RouteApplyError {
     ActorDefeated,
     StaleOrigin,
     InvalidPath,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -54737,7 +53030,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest<'_>, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get(&id)
@@ -54785,6 +53080,37 @@ fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position
 }
 ```
 
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/128-own-navigation-requests/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+```
+
 #### `src/lib.rs` — readonly
 
 Source: `lessons/authoritative-world/128-own-navigation-requests/starter/src/lib.rs`
@@ -54816,7 +53142,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -54824,9 +53149,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -54837,11 +53159,8 @@ pub enum Item {
 mod combat;
 pub use combat::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
+mod policy;
+pub use policy::*;
 ```
 
 #### `src/combat.rs` — readonly
@@ -54852,6 +53171,33 @@ Source: `lessons/authoritative-world/128-own-navigation-requests/starter/src/com
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -54933,33 +53279,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -54979,9 +53298,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/128-own-navigation-requests/starter/src/observation.rs`
+Source: `lessons/authoritative-world/128-own-navigation-requests/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -55073,77 +53392,58 @@ use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
-mod autonomous;
 #[cfg(test)]
 mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use autonomous::{ActionReport, AutonomousReport, ControllerConfigurationError};
-pub use control::{ActionError, ActionOutcome, Intent, decide_attack};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: autonomous::Assignments,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let autonomous::AssignmentEntry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         slot.insert(Actor {
@@ -55158,10 +53458,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -55177,30 +53474,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -55344,49 +53623,28 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
-#### `src/world/autonomous.rs` — readonly
+#### `src/policy.rs` — readonly
 
-Source: `lessons/authoritative-world/128-own-navigation-requests/starter/src/world/autonomous.rs`
+Source: `lessons/authoritative-world/128-own-navigation-requests/starter/src/policy.rs`
 
 ```rust
 use std::collections::BTreeMap;
-pub(super) use std::collections::btree_map::Entry as AssignmentEntry;
 
-use super::{ActionError, ActionOutcome, ControllerAssignment, World};
-use crate::{ActorId, ControlMode, ControllerId, ObservationError, decide_attack};
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
 
-pub(super) type Assignments = BTreeMap<ControllerId, ControllerAssignment>;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55404,57 +53662,28 @@ pub enum AutonomousReport {
     },
 }
 
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
             }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
         }
-        reports
     }
+    reports
 }
 ```
 
@@ -55463,7 +53692,6 @@ impl World {
 Source: `lessons/authoritative-world/128-own-navigation-requests/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -55478,7 +53706,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -55507,8 +53734,8 @@ fn rejected_preparation_preserves_installed_random_state() {
 Source: `lessons/authoritative-world/128-own-navigation-requests/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{ActorId, ControllerId, Liveness, Observation, ObservedLife, Position};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -55516,36 +53743,16 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
     OutOfRange,
     CoolingDown,
     ClockOverflow,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55575,11 +53782,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -55599,13 +53808,12 @@ impl World {
 Source: `lessons/authoritative-world/128-own-navigation-requests/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -55669,17 +53877,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -55733,6 +53934,7 @@ Source: `lessons/authoritative-world/128-own-navigation-requests/tests/world.rs`
 
 ```rust
 use rust_daily_lesson::*;
+use std::collections::BTreeMap;
 
 const PLAYER: ActorId = ActorId(1);
 const PLAYER_CTL: ControllerId = ControllerId(10);
@@ -55749,7 +53951,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -55851,38 +54052,33 @@ fn only_the_assigned_living_actor_can_move() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(TARGET_CTL, Some(PLAYER))
-        .unwrap();
-    assert_eq!(world.run_autonomous().len(), 1);
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -55946,50 +54142,26 @@ fn loot_is_an_independent_authorized_transfer() {
 fn autonomous_actions_are_ordered_and_use_fresh_observations() {
     const TARGET_ID: ActorId = ActorId(9);
 
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    fn scenario(admission: [u32; 4]) -> World {
         let mut world = World::default();
         for id in admission {
-            // Controller order deliberately differs from actor order.
+            // Actor order differs from controller order; the third controller must not act.
             let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
             world
                 .admit(
                     ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
+                    actor(ControllerId(controller), health, 20, ORIGIN),
                 )
                 .unwrap();
         }
         world
     }
 
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
-        assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
-        );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
-    }
-
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
+    let mut manual = scenario([1, 2, 3, 9]);
     let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
         .into_iter()
         .map(|controller| {
-            let outcome = manual.submit(controller, intended);
+            let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
             assert!(outcome.is_ok());
             AutonomousReport::Action(ActionReport {
                 controller,
@@ -55999,71 +54171,80 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
         .collect();
     assert_eq!(manual.health(TARGET_ID), Some(0));
 
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+    for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+        for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+            let mut world = scenario(admission);
+            let mut roster = BTreeMap::new();
+            for id in insertion {
+                roster.insert(ControllerId(id), TARGET_ID);
+            }
+            assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+            assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+        }
     }
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
+    let missing_target = ActorId(99);
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    let unknown_controller = ControllerId(0);
+
+    assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
+    let roster = BTreeMap::from([
+        (unknown_controller, TARGET),
+        (TARGET_CTL, missing_target),
+        (PLAYER_CTL, TARGET),
+    ]);
     assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: unknown_controller,
+                error: ObservationError::UnknownController
+            },
+            AutonomousReport::Action(ActionReport {
+                controller: PLAYER_CTL,
+                outcome: Err(ActionError::CoolingDown)
+            }),
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownActor(missing_target)
+            },
+        ]
     );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    assert_eq!(world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
+    let mut world = World::default();
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
         .unwrap();
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -56090,7 +54271,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -56281,7 +54461,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -56464,13 +54643,12 @@ fn main() {
 Source: `lessons/authoritative-world/128-own-navigation-requests/solution/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -56482,15 +54660,6 @@ pub enum RouteApplyError {
     ActorDefeated,
     StaleOrigin,
     InvalidPath,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -56535,7 +54704,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get(&id)
@@ -56612,7 +54783,7 @@ Source: `lessons/authoritative-world/129-narrow-navigation-port`
 
 ### Scenario
 
-InlineNavigator currently plans a route locally. Another driver needs to hand the same owned request to a deferred planner. The supplied world now stores its ordered assignments directly and keeps autonomous execution beside regular control; the behavior is unchanged. Decouple dispatch_route from its concrete worker.
+InlineNavigator currently plans a route locally. Another driver needs to hand the same owned request to a deferred planner. Decouple dispatch_route from its concrete worker.
 
 ### Task
 
@@ -56670,6 +54841,37 @@ pub fn dispatch_route(
 }
 ```
 
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/129-narrow-navigation-port/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+```
+
 #### `src/lib.rs` — readonly
 
 Source: `lessons/authoritative-world/129-narrow-navigation-port/starter/src/lib.rs`
@@ -56701,7 +54903,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -56709,9 +54910,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -56725,10 +54923,69 @@ pub use combat::*;
 mod worker;
 pub use worker::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
+mod policy;
+pub use policy::*;
+```
+
+#### `src/policy.rs` — readonly
+
+Source: `lessons/authoritative-world/129-narrow-navigation-port/starter/src/policy.rs`
+
+```rust
+use std::collections::BTreeMap;
+
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
+}
+
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
+            }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
+        }
+    }
+    reports
 }
 ```
 
@@ -56740,6 +54997,33 @@ Source: `lessons/authoritative-world/129-narrow-navigation-port/starter/src/comb
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -56821,33 +55105,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -56867,9 +55124,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/129-narrow-navigation-port/starter/src/observation.rs`
+Source: `lessons/authoritative-world/129-narrow-navigation-port/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -56957,82 +55214,62 @@ impl World {
 Source: `lessons/authoritative-world/129-narrow-navigation-port/starter/src/world.rs`
 
 ```rust
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
 #[cfg(test)]
 mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         slot.insert(Actor {
@@ -57047,10 +55284,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -57066,30 +55300,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -57233,29 +55449,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 #### `src/world/combat_regression.rs` — readonly
@@ -57263,7 +55456,6 @@ impl AttackOutcome {
 Source: `lessons/authoritative-world/129-narrow-navigation-port/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -57278,7 +55470,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -57307,11 +55498,8 @@ fn rejected_preparation_preserves_installed_random_state() {
 Source: `lessons/authoritative-world/129-narrow-navigation-port/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{
-    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
-    Position,
-};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -57319,36 +55507,16 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
     OutOfRange,
     CoolingDown,
     ClockOverflow,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57378,11 +55546,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -57395,81 +55565,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionReport {
-    pub controller: ControllerId,
-    pub outcome: Result<ActionOutcome, ActionError>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AutonomousReport {
-    Action(ActionReport),
-    ObservationRejected {
-        controller: ControllerId,
-        error: ObservationError,
-    },
-}
-
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
-            }
-        }
-        reports
-    }
-}
 ```
 
 #### `src/world/loot.rs` — readonly
@@ -57477,13 +55572,12 @@ impl World {
 Source: `lessons/authoritative-world/129-narrow-navigation-port/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -57547,17 +55641,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -57567,13 +55654,12 @@ impl From<AuthorityError> for LootError {
 Source: `lessons/authoritative-world/129-narrow-navigation-port/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -57585,15 +55671,6 @@ pub enum RouteApplyError {
     ActorDefeated,
     StaleOrigin,
     InvalidPath,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -57638,7 +55715,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get(&id)
@@ -57735,6 +55814,7 @@ Source: `lessons/authoritative-world/129-narrow-navigation-port/tests/world.rs`
 
 ```rust
 use rust_daily_lesson::*;
+use std::collections::BTreeMap;
 
 const PLAYER: ActorId = ActorId(1);
 const PLAYER_CTL: ControllerId = ControllerId(10);
@@ -57751,7 +55831,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -57853,38 +55932,33 @@ fn only_the_assigned_living_actor_can_move() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(TARGET_CTL, Some(PLAYER))
-        .unwrap();
-    assert_eq!(world.run_autonomous().len(), 1);
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -57948,50 +56022,26 @@ fn loot_is_an_independent_authorized_transfer() {
 fn autonomous_actions_are_ordered_and_use_fresh_observations() {
     const TARGET_ID: ActorId = ActorId(9);
 
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    fn scenario(admission: [u32; 4]) -> World {
         let mut world = World::default();
         for id in admission {
-            // Controller order deliberately differs from actor order.
+            // Actor order differs from controller order; the third controller must not act.
             let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
             world
                 .admit(
                     ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
+                    actor(ControllerId(controller), health, 20, ORIGIN),
                 )
                 .unwrap();
         }
         world
     }
 
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
-        assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
-        );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
-    }
-
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
+    let mut manual = scenario([1, 2, 3, 9]);
     let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
         .into_iter()
         .map(|controller| {
-            let outcome = manual.submit(controller, intended);
+            let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
             assert!(outcome.is_ok());
             AutonomousReport::Action(ActionReport {
                 controller,
@@ -58001,71 +56051,80 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
         .collect();
     assert_eq!(manual.health(TARGET_ID), Some(0));
 
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+    for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+        for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+            let mut world = scenario(admission);
+            let mut roster = BTreeMap::new();
+            for id in insertion {
+                roster.insert(ControllerId(id), TARGET_ID);
+            }
+            assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+            assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+        }
     }
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
+    let missing_target = ActorId(99);
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    let unknown_controller = ControllerId(0);
+
+    assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
+    let roster = BTreeMap::from([
+        (unknown_controller, TARGET),
+        (TARGET_CTL, missing_target),
+        (PLAYER_CTL, TARGET),
+    ]);
     assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: unknown_controller,
+                error: ObservationError::UnknownController
+            },
+            AutonomousReport::Action(ActionReport {
+                controller: PLAYER_CTL,
+                outcome: Err(ActionError::CoolingDown)
+            }),
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownActor(missing_target)
+            },
+        ]
     );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    assert_eq!(world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
+    let mut world = World::default();
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
         .unwrap();
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -58092,7 +56151,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -58283,7 +56341,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -58383,7 +56440,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -58397,16 +56453,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
@@ -58669,6 +56720,37 @@ pub fn select_worker<'a>(
 }
 ```
 
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/130-compose-navigation-dispatch/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+```
+
 #### `src/lib.rs` — readonly
 
 Source: `lessons/authoritative-world/130-compose-navigation-dispatch/starter/src/lib.rs`
@@ -58700,7 +56782,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -58708,9 +56789,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -58724,10 +56802,69 @@ pub use combat::*;
 mod worker;
 pub use worker::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
+mod policy;
+pub use policy::*;
+```
+
+#### `src/policy.rs` — readonly
+
+Source: `lessons/authoritative-world/130-compose-navigation-dispatch/starter/src/policy.rs`
+
+```rust
+use std::collections::BTreeMap;
+
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
+}
+
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
+            }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
+        }
+    }
+    reports
 }
 ```
 
@@ -58739,6 +56876,33 @@ Source: `lessons/authoritative-world/130-compose-navigation-dispatch/starter/src
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -58820,33 +56984,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -58866,9 +57003,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/130-compose-navigation-dispatch/starter/src/observation.rs`
+Source: `lessons/authoritative-world/130-compose-navigation-dispatch/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -58956,82 +57093,62 @@ impl World {
 Source: `lessons/authoritative-world/130-compose-navigation-dispatch/starter/src/world.rs`
 
 ```rust
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
 #[cfg(test)]
 mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         slot.insert(Actor {
@@ -59046,10 +57163,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -59065,30 +57179,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -59232,29 +57328,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 #### `src/world/combat_regression.rs` — readonly
@@ -59262,7 +57335,6 @@ impl AttackOutcome {
 Source: `lessons/authoritative-world/130-compose-navigation-dispatch/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -59277,7 +57349,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -59306,11 +57377,8 @@ fn rejected_preparation_preserves_installed_random_state() {
 Source: `lessons/authoritative-world/130-compose-navigation-dispatch/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{
-    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
-    Position,
-};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -59318,36 +57386,16 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
     OutOfRange,
     CoolingDown,
     ClockOverflow,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59377,11 +57425,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -59394,81 +57444,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionReport {
-    pub controller: ControllerId,
-    pub outcome: Result<ActionOutcome, ActionError>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AutonomousReport {
-    Action(ActionReport),
-    ObservationRejected {
-        controller: ControllerId,
-        error: ObservationError,
-    },
-}
-
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
-            }
-        }
-        reports
-    }
-}
 ```
 
 #### `src/world/loot.rs` — readonly
@@ -59476,13 +57451,12 @@ impl World {
 Source: `lessons/authoritative-world/130-compose-navigation-dispatch/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -59546,17 +57520,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -59566,13 +57533,12 @@ impl From<AuthorityError> for LootError {
 Source: `lessons/authoritative-world/130-compose-navigation-dispatch/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -59584,15 +57550,6 @@ pub enum RouteApplyError {
     ActorDefeated,
     StaleOrigin,
     InvalidPath,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -59637,7 +57594,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get(&id)
@@ -59734,6 +57693,7 @@ Source: `lessons/authoritative-world/130-compose-navigation-dispatch/tests/world
 
 ```rust
 use rust_daily_lesson::*;
+use std::collections::BTreeMap;
 
 const PLAYER: ActorId = ActorId(1);
 const PLAYER_CTL: ControllerId = ControllerId(10);
@@ -59750,7 +57710,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -59852,38 +57811,33 @@ fn only_the_assigned_living_actor_can_move() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(TARGET_CTL, Some(PLAYER))
-        .unwrap();
-    assert_eq!(world.run_autonomous().len(), 1);
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -59947,50 +57901,26 @@ fn loot_is_an_independent_authorized_transfer() {
 fn autonomous_actions_are_ordered_and_use_fresh_observations() {
     const TARGET_ID: ActorId = ActorId(9);
 
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    fn scenario(admission: [u32; 4]) -> World {
         let mut world = World::default();
         for id in admission {
-            // Controller order deliberately differs from actor order.
+            // Actor order differs from controller order; the third controller must not act.
             let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
             world
                 .admit(
                     ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
+                    actor(ControllerId(controller), health, 20, ORIGIN),
                 )
                 .unwrap();
         }
         world
     }
 
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
-        assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
-        );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
-    }
-
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
+    let mut manual = scenario([1, 2, 3, 9]);
     let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
         .into_iter()
         .map(|controller| {
-            let outcome = manual.submit(controller, intended);
+            let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
             assert!(outcome.is_ok());
             AutonomousReport::Action(ActionReport {
                 controller,
@@ -60000,71 +57930,80 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
         .collect();
     assert_eq!(manual.health(TARGET_ID), Some(0));
 
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+    for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+        for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+            let mut world = scenario(admission);
+            let mut roster = BTreeMap::new();
+            for id in insertion {
+                roster.insert(ControllerId(id), TARGET_ID);
+            }
+            assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+            assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+        }
     }
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
+    let missing_target = ActorId(99);
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    let unknown_controller = ControllerId(0);
+
+    assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
+    let roster = BTreeMap::from([
+        (unknown_controller, TARGET),
+        (TARGET_CTL, missing_target),
+        (PLAYER_CTL, TARGET),
+    ]);
     assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: unknown_controller,
+                error: ObservationError::UnknownController
+            },
+            AutonomousReport::Action(ActionReport {
+                controller: PLAYER_CTL,
+                outcome: Err(ActionError::CoolingDown)
+            }),
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownActor(missing_target)
+            },
+        ]
     );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    assert_eq!(world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
+    let mut world = World::default();
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
         .unwrap();
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -60091,7 +58030,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -60282,7 +58220,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -60382,7 +58319,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -60396,16 +58332,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
@@ -60613,7 +58544,7 @@ Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes`
 
 ### Scenario
 
-The host can now remove and readmit an actor. The supplied World::admit allocates a fresh generation, and World::remove clears both the assignment and any policy targets pointing at that actor. Admission reports GenerationExhausted if a new lifetime cannot be allocated; removal reports UnknownActor instead of silently doing nothing. A previous route can still match the same logical ID and position. Carry a lifetime stamp to reject it.
+The host can now remove and readmit an actor. Admission reports GenerationExhausted if a new lifetime cannot be allocated. Removal deletes the actor and its assignment or reports UnknownActor; the host, not World, retires any scheduled targets. An old route can still name the same logical ID and position after readmission. Carry a lifetime stamp to reject it.
 
 ### Task
 
@@ -60633,13 +58564,12 @@ Fence deferred work with a lifetime stamp when a logical identifier can be readm
 Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -60652,15 +58582,6 @@ pub enum RouteApplyError {
     StaleOrigin,
     StaleLifetime,
     InvalidPath,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -60705,7 +58626,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get(&id)
@@ -60753,6 +58676,37 @@ fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position
 }
 ```
 
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+```
+
 #### `src/lib.rs` — readonly
 
 Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/starter/src/lib.rs`
@@ -60784,7 +58738,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -60792,9 +58745,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -60808,10 +58758,69 @@ pub use combat::*;
 mod worker;
 pub use worker::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
+mod policy;
+pub use policy::*;
+```
+
+#### `src/policy.rs` — readonly
+
+Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/starter/src/policy.rs`
+
+```rust
+use std::collections::BTreeMap;
+
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
+}
+
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
+            }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
+        }
+    }
+    reports
 }
 ```
 
@@ -60823,6 +58832,33 @@ Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/starter/src
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -60904,33 +58940,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -60950,9 +58959,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/starter/src/observation.rs`
+Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -61137,66 +59146,55 @@ pub fn select_worker<'a>(
 Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/starter/src/world.rs`
 
 ```rust
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
 #[cfg(test)]
 mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
+struct Actor {
     generation: u64,
     controller: ControllerId,
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
     GenerationExhausted,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
     generation: u64,
@@ -61204,19 +59202,10 @@ pub struct World {
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         let generation = self
@@ -61237,10 +59226,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         self.generation = generation;
         Ok(())
     }
@@ -61257,30 +59243,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -61293,13 +59261,6 @@ impl World {
     pub fn remove(&mut self, id: ActorId) -> Result<(), RemovalError> {
         let actor = self.actors.remove(&id).ok_or(RemovalError::UnknownActor)?;
         self.controllers.remove(&actor.controller);
-        for assignment in self.controllers.values_mut() {
-            if let ControlMode::Autonomous { target } = &mut assignment.mode
-                && *target == Some(id)
-            {
-                *target = None;
-            }
-        }
         Ok(())
     }
 }
@@ -61334,7 +59295,6 @@ mod domain_regression {
     fn setup(id: u32) -> ActorSetup {
         ActorSetup {
             controller: ControllerId(id),
-            mode: ControlMode::External,
             health: 20.try_into().unwrap(),
             position: Position { x: 0, y: 0 },
             attack_power: 5,
@@ -61347,29 +59307,13 @@ mod domain_regression {
     #[test]
     fn rejected_admissions_never_consume_a_generation_or_install_an_assignment() {
         let mut world = World {
-            generation: u64::MAX - 1,
+            generation: u64::MAX - 2,
             ..World::default()
         };
         let actor = ActorId(1);
         let fresh = ActorId(2);
-        let unknown = ActorId(99);
-        assert_eq!(
-            world.admit(
-                actor,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(unknown)
-                    },
-                    ..setup(1)
-                }
-            ),
-            Err(AdmissionError::UnknownAutonomousTarget)
-        );
-        assert_eq!(world.generation, u64::MAX - 1);
-        assert_eq!(world.life_of(actor), None);
-        assert_eq!(world.actor_for(ControllerId(1)), None);
         world.admit(actor, setup(1)).unwrap();
-        assert_eq!(world.actors[&actor].generation, u64::MAX);
+        assert_eq!(world.actors[&actor].generation, u64::MAX - 1);
         assert_eq!(
             world.admit(actor, setup(2)),
             Err(AdmissionError::ActorAlreadyExists)
@@ -61378,50 +59322,19 @@ mod domain_regression {
             world.admit(fresh, setup(1)),
             Err(AdmissionError::ControllerAlreadyAssigned)
         );
-        assert_eq!(
-            world.admit(fresh, setup(2)),
-            Err(AdmissionError::GenerationExhausted)
-        );
-        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.generation, u64::MAX - 1);
         assert_eq!(world.life_of(fresh), None);
         assert_eq!(world.actor_for(ControllerId(1)), Some(actor));
         assert_eq!(world.actor_for(ControllerId(2)), None);
-    }
-
-    #[test]
-    fn observation_reports_the_missing_participant_instead_of_skipping_the_bot() {
-        let mut world = World::default();
-        let target = ActorId(1);
-        let bot = ActorId(2);
-        let controller = ControllerId(2);
-        world.admit(target, setup(1)).unwrap();
-        world
-            .admit(
-                bot,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(target),
-                    },
-                    ..setup(2)
-                },
-            )
-            .unwrap();
-
-        // Public removal clears assignments. Inject an inconsistent registry so
-        // the defensive lookup can be checked without weakening that public contract.
-        world.actors.remove(&bot).unwrap();
+        world.admit(fresh, setup(2)).unwrap();
+        assert_eq!(world.actors[&fresh].generation, u64::MAX);
         assert_eq!(
-            world.observe(controller, target),
-            Err(crate::ObservationError::UnknownActor(bot))
+            world.admit(ActorId(3), setup(3)),
+            Err(AdmissionError::GenerationExhausted)
         );
-        assert_eq!(
-            world.run_autonomous(),
-            [AutonomousReport::ObservationRejected {
-                controller,
-                error: crate::ObservationError::UnknownActor(bot),
-            }]
-        );
-        assert_eq!(world.health(target), Some(20));
+        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.life_of(ActorId(3)), None);
+        assert_eq!(world.actor_for(ControllerId(3)), None);
     }
 }
 ```
@@ -61542,29 +59455,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 #### `src/world/combat_regression.rs` — readonly
@@ -61572,7 +59462,6 @@ impl AttackOutcome {
 Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -61587,7 +59476,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -61616,11 +59504,8 @@ fn rejected_preparation_preserves_installed_random_state() {
 Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{
-    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
-    Position,
-};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -61628,36 +59513,16 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
     OutOfRange,
     CoolingDown,
     ClockOverflow,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61687,11 +59552,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -61704,81 +59571,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionReport {
-    pub controller: ControllerId,
-    pub outcome: Result<ActionOutcome, ActionError>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AutonomousReport {
-    Action(ActionReport),
-    ObservationRejected {
-        controller: ControllerId,
-        error: ObservationError,
-    },
-}
-
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
-            }
-        }
-        reports
-    }
-}
 ```
 
 #### `src/world/loot.rs` — readonly
@@ -61786,13 +59578,12 @@ impl World {
 Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -61856,17 +59647,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -61920,6 +59704,7 @@ Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/tests/world
 
 ```rust
 use rust_daily_lesson::*;
+use std::collections::BTreeMap;
 
 const PLAYER: ActorId = ActorId(1);
 const PLAYER_CTL: ControllerId = ControllerId(10);
@@ -61936,7 +59721,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -62038,38 +59822,33 @@ fn only_the_assigned_living_actor_can_move() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(TARGET_CTL, Some(PLAYER))
-        .unwrap();
-    assert_eq!(world.run_autonomous().len(), 1);
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -62133,50 +59912,26 @@ fn loot_is_an_independent_authorized_transfer() {
 fn autonomous_actions_are_ordered_and_use_fresh_observations() {
     const TARGET_ID: ActorId = ActorId(9);
 
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    fn scenario(admission: [u32; 4]) -> World {
         let mut world = World::default();
         for id in admission {
-            // Controller order deliberately differs from actor order.
+            // Actor order differs from controller order; the third controller must not act.
             let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
             world
                 .admit(
                     ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
+                    actor(ControllerId(controller), health, 20, ORIGIN),
                 )
                 .unwrap();
         }
         world
     }
 
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
-        assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
-        );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
-    }
-
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
+    let mut manual = scenario([1, 2, 3, 9]);
     let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
         .into_iter()
         .map(|controller| {
-            let outcome = manual.submit(controller, intended);
+            let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
             assert!(outcome.is_ok());
             AutonomousReport::Action(ActionReport {
                 controller,
@@ -62186,127 +59941,118 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
         .collect();
     assert_eq!(manual.health(TARGET_ID), Some(0));
 
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+    for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+        for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+            let mut world = scenario(admission);
+            let mut roster = BTreeMap::new();
+            for id in insertion {
+                roster.insert(ControllerId(id), TARGET_ID);
+            }
+            assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+            assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+        }
     }
 }
 
 #[test]
-fn removal_clears_assignment_and_autonomous_target_references() {
+fn removal_invalidates_submissions_but_does_not_edit_the_host_roster() {
     let mut world = World::default();
-    let target = actor(TARGET_CTL, 80, 20, NEAR);
-    let controller = ActorSetup {
-        mode: ControlMode::Autonomous { target: None },
-        ..actor(PLAYER_CTL, 100, 15, ORIGIN)
-    };
-    world.admit(TARGET, target).unwrap();
-    world.admit(PLAYER, controller).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    assert_eq!(
-        world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(
-        world.create_route_request(PLAYER_CTL, FAR),
-        Err(RouteRequestError::NotExternal)
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NotExternal)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    let mut roster = BTreeMap::from([(PLAYER_CTL, TARGET), (TARGET_CTL, PLAYER)]);
     world.remove(TARGET).unwrap();
     assert_eq!(
         world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
         Err(ActionError::UnknownController)
     );
-    world.admit(TARGET, target).unwrap();
-    assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
-    world.remove(PLAYER).unwrap();
+    assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
-        Err(ControllerConfigurationError::UnknownController)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: PLAYER_CTL,
+                error: ObservationError::UnknownActor(TARGET)
+            },
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownController
+            },
+        ]
     );
+    // The host retires both the old target and the removed controller's scheduling entry.
+    assert_eq!(roster.remove(&PLAYER_CTL), Some(TARGET));
+    assert_eq!(roster.remove(&TARGET_CTL), Some(PLAYER));
     world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 15, ORIGIN))
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
         .unwrap();
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
+    assert!(run_autonomous_pass(&mut world, &roster).is_empty());
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
+    let missing_target = ActorId(99);
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    let unknown_controller = ControllerId(0);
+
+    assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
+    let roster = BTreeMap::from([
+        (unknown_controller, TARGET),
+        (TARGET_CTL, missing_target),
+        (PLAYER_CTL, TARGET),
+    ]);
     assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: unknown_controller,
+                error: ObservationError::UnknownController
+            },
+            AutonomousReport::Action(ActionReport {
+                controller: PLAYER_CTL,
+                outcome: Err(ActionError::CoolingDown)
+            }),
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownActor(missing_target)
+            },
+        ]
     );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    assert_eq!(world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
+    let mut world = World::default();
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
         .unwrap();
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -62333,7 +60079,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -62524,7 +60269,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -62624,7 +60368,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -62638,16 +60381,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
@@ -62762,13 +60500,12 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
 Source: `lessons/authoritative-world/131-distinguish-actor-lifetimes/solution/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -62781,15 +60518,6 @@ pub enum RouteApplyError {
     StaleOrigin,
     StaleLifetime,
     InvalidPath,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -62837,7 +60565,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get(&id)
@@ -62899,6 +60629,8 @@ Readmission cannot inherit outstanding work even at identical coordinates. A sin
 
 Admission and removal are supplied host operations. The test reapplies the old result at identical position and with the same controller assignment, then applies a current result.
 
+World removal does not edit policy state. The host must discard old roster targets before reusing a numerical actor ID; this exercise's generation stamp applies to navigation, not policy.
+
 ---
 
 ## 132. Reject stale decisions
@@ -62936,13 +60668,12 @@ Reject outdated proposals when facts change within the same actor lifetime.
 Source: `lessons/authoritative-world/132-reject-stale-navigation/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -62955,15 +60686,6 @@ pub enum RouteApplyError {
     StaleOrigin,
     StaleLifetime,
     InvalidPath,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -63011,7 +60733,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get(&id)
@@ -63063,6 +60787,37 @@ fn is_valid_route(origin: Position, destination: Position, waypoints: &[Position
 }
 ```
 
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/132-reject-stale-navigation/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+```
+
 #### `src/lib.rs` — readonly
 
 Source: `lessons/authoritative-world/132-reject-stale-navigation/starter/src/lib.rs`
@@ -63094,7 +60849,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -63102,9 +60856,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -63118,10 +60869,69 @@ pub use combat::*;
 mod worker;
 pub use worker::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
+mod policy;
+pub use policy::*;
+```
+
+#### `src/policy.rs` — readonly
+
+Source: `lessons/authoritative-world/132-reject-stale-navigation/starter/src/policy.rs`
+
+```rust
+use std::collections::BTreeMap;
+
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
+}
+
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
+            }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
+        }
+    }
+    reports
 }
 ```
 
@@ -63133,6 +60943,33 @@ Source: `lessons/authoritative-world/132-reject-stale-navigation/starter/src/com
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -63214,33 +61051,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -63260,9 +61070,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/132-reject-stale-navigation/starter/src/observation.rs`
+Source: `lessons/authoritative-world/132-reject-stale-navigation/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -63447,67 +61257,56 @@ pub fn select_worker<'a>(
 Source: `lessons/authoritative-world/132-reject-stale-navigation/starter/src/world.rs`
 
 ```rust
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
 #[cfg(test)]
 mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
+struct Actor {
     generation: u64,
     route_revision: u64,
     controller: ControllerId,
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
     GenerationExhausted,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
     generation: u64,
@@ -63515,19 +61314,10 @@ pub struct World {
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         let generation = self
@@ -63549,10 +61339,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         self.generation = generation;
         Ok(())
     }
@@ -63569,30 +61356,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -63605,13 +61374,6 @@ impl World {
     pub fn remove(&mut self, id: ActorId) -> Result<(), RemovalError> {
         let actor = self.actors.remove(&id).ok_or(RemovalError::UnknownActor)?;
         self.controllers.remove(&actor.controller);
-        for assignment in self.controllers.values_mut() {
-            if let ControlMode::Autonomous { target } = &mut assignment.mode
-                && *target == Some(id)
-            {
-                *target = None;
-            }
-        }
         Ok(())
     }
 }
@@ -63653,7 +61415,6 @@ mod domain_regression {
     fn setup(id: u32) -> ActorSetup {
         ActorSetup {
             controller: ControllerId(id),
-            mode: ControlMode::External,
             health: 20.try_into().unwrap(),
             position: Position { x: 0, y: 0 },
             attack_power: 5,
@@ -63666,29 +61427,13 @@ mod domain_regression {
     #[test]
     fn rejected_admissions_never_consume_a_generation_or_install_an_assignment() {
         let mut world = World {
-            generation: u64::MAX - 1,
+            generation: u64::MAX - 2,
             ..World::default()
         };
         let actor = ActorId(1);
         let fresh = ActorId(2);
-        let unknown = ActorId(99);
-        assert_eq!(
-            world.admit(
-                actor,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(unknown)
-                    },
-                    ..setup(1)
-                }
-            ),
-            Err(AdmissionError::UnknownAutonomousTarget)
-        );
-        assert_eq!(world.generation, u64::MAX - 1);
-        assert_eq!(world.life_of(actor), None);
-        assert_eq!(world.actor_for(ControllerId(1)), None);
         world.admit(actor, setup(1)).unwrap();
-        assert_eq!(world.actors[&actor].generation, u64::MAX);
+        assert_eq!(world.actors[&actor].generation, u64::MAX - 1);
         assert_eq!(
             world.admit(actor, setup(2)),
             Err(AdmissionError::ActorAlreadyExists)
@@ -63697,50 +61442,19 @@ mod domain_regression {
             world.admit(fresh, setup(1)),
             Err(AdmissionError::ControllerAlreadyAssigned)
         );
-        assert_eq!(
-            world.admit(fresh, setup(2)),
-            Err(AdmissionError::GenerationExhausted)
-        );
-        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.generation, u64::MAX - 1);
         assert_eq!(world.life_of(fresh), None);
         assert_eq!(world.actor_for(ControllerId(1)), Some(actor));
         assert_eq!(world.actor_for(ControllerId(2)), None);
-    }
-
-    #[test]
-    fn observation_reports_the_missing_participant_instead_of_skipping_the_bot() {
-        let mut world = World::default();
-        let target = ActorId(1);
-        let bot = ActorId(2);
-        let controller = ControllerId(2);
-        world.admit(target, setup(1)).unwrap();
-        world
-            .admit(
-                bot,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(target),
-                    },
-                    ..setup(2)
-                },
-            )
-            .unwrap();
-
-        // Public removal clears assignments. Inject an inconsistent registry so
-        // the defensive lookup can be checked without weakening that public contract.
-        world.actors.remove(&bot).unwrap();
+        world.admit(fresh, setup(2)).unwrap();
+        assert_eq!(world.actors[&fresh].generation, u64::MAX);
         assert_eq!(
-            world.observe(controller, target),
-            Err(crate::ObservationError::UnknownActor(bot))
+            world.admit(ActorId(3), setup(3)),
+            Err(AdmissionError::GenerationExhausted)
         );
-        assert_eq!(
-            world.run_autonomous(),
-            [AutonomousReport::ObservationRejected {
-                controller,
-                error: crate::ObservationError::UnknownActor(bot),
-            }]
-        );
-        assert_eq!(world.health(target), Some(20));
+        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.life_of(ActorId(3)), None);
+        assert_eq!(world.actor_for(ControllerId(3)), None);
     }
 
     #[test]
@@ -63895,29 +61609,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 #### `src/world/combat_regression.rs` — readonly
@@ -63925,7 +61616,6 @@ impl AttackOutcome {
 Source: `lessons/authoritative-world/132-reject-stale-navigation/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -63940,7 +61630,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -63969,11 +61658,8 @@ fn rejected_preparation_preserves_installed_random_state() {
 Source: `lessons/authoritative-world/132-reject-stale-navigation/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{
-    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
-    Position,
-};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -63981,21 +61667,10 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -64003,15 +61678,6 @@ pub enum ActionError {
     CoolingDown,
     ClockOverflow,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64043,11 +61709,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -64060,81 +61728,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionReport {
-    pub controller: ControllerId,
-    pub outcome: Result<ActionOutcome, ActionError>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AutonomousReport {
-    Action(ActionReport),
-    ObservationRejected {
-        controller: ControllerId,
-        error: ObservationError,
-    },
-}
-
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
-            }
-        }
-        reports
-    }
-}
 ```
 
 #### `src/world/loot.rs` — readonly
@@ -64142,13 +61735,12 @@ impl World {
 Source: `lessons/authoritative-world/132-reject-stale-navigation/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -64212,17 +61804,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -64276,6 +61861,7 @@ Source: `lessons/authoritative-world/132-reject-stale-navigation/tests/world.rs`
 
 ```rust
 use rust_daily_lesson::*;
+use std::collections::BTreeMap;
 
 const PLAYER: ActorId = ActorId(1);
 const PLAYER_CTL: ControllerId = ControllerId(10);
@@ -64292,7 +61878,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -64394,38 +61979,33 @@ fn only_the_assigned_living_actor_can_move() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(TARGET_CTL, Some(PLAYER))
-        .unwrap();
-    assert_eq!(world.run_autonomous().len(), 1);
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -64489,50 +62069,26 @@ fn loot_is_an_independent_authorized_transfer() {
 fn autonomous_actions_are_ordered_and_use_fresh_observations() {
     const TARGET_ID: ActorId = ActorId(9);
 
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    fn scenario(admission: [u32; 4]) -> World {
         let mut world = World::default();
         for id in admission {
-            // Controller order deliberately differs from actor order.
+            // Actor order differs from controller order; the third controller must not act.
             let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
             world
                 .admit(
                     ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
+                    actor(ControllerId(controller), health, 20, ORIGIN),
                 )
                 .unwrap();
         }
         world
     }
 
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
-        assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
-        );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
-    }
-
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
+    let mut manual = scenario([1, 2, 3, 9]);
     let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
         .into_iter()
         .map(|controller| {
-            let outcome = manual.submit(controller, intended);
+            let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
             assert!(outcome.is_ok());
             AutonomousReport::Action(ActionReport {
                 controller,
@@ -64542,127 +62098,118 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
         .collect();
     assert_eq!(manual.health(TARGET_ID), Some(0));
 
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+    for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+        for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+            let mut world = scenario(admission);
+            let mut roster = BTreeMap::new();
+            for id in insertion {
+                roster.insert(ControllerId(id), TARGET_ID);
+            }
+            assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+            assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+        }
     }
 }
 
 #[test]
-fn removal_clears_assignment_and_autonomous_target_references() {
+fn removal_invalidates_submissions_but_does_not_edit_the_host_roster() {
     let mut world = World::default();
-    let target = actor(TARGET_CTL, 80, 20, NEAR);
-    let controller = ActorSetup {
-        mode: ControlMode::Autonomous { target: None },
-        ..actor(PLAYER_CTL, 100, 15, ORIGIN)
-    };
-    world.admit(TARGET, target).unwrap();
-    world.admit(PLAYER, controller).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    assert_eq!(
-        world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(
-        world.create_route_request(PLAYER_CTL, FAR),
-        Err(RouteRequestError::NotExternal)
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NotExternal)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    let mut roster = BTreeMap::from([(PLAYER_CTL, TARGET), (TARGET_CTL, PLAYER)]);
     world.remove(TARGET).unwrap();
     assert_eq!(
         world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
         Err(ActionError::UnknownController)
     );
-    world.admit(TARGET, target).unwrap();
-    assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
-    world.remove(PLAYER).unwrap();
+    assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
-        Err(ControllerConfigurationError::UnknownController)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: PLAYER_CTL,
+                error: ObservationError::UnknownActor(TARGET)
+            },
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownController
+            },
+        ]
     );
+    // The host retires both the old target and the removed controller's scheduling entry.
+    assert_eq!(roster.remove(&PLAYER_CTL), Some(TARGET));
+    assert_eq!(roster.remove(&TARGET_CTL), Some(PLAYER));
     world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 15, ORIGIN))
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
         .unwrap();
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
+    assert!(run_autonomous_pass(&mut world, &roster).is_empty());
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
+    let missing_target = ActorId(99);
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    let unknown_controller = ControllerId(0);
+
+    assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
+    let roster = BTreeMap::from([
+        (unknown_controller, TARGET),
+        (TARGET_CTL, missing_target),
+        (PLAYER_CTL, TARGET),
+    ]);
     assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: unknown_controller,
+                error: ObservationError::UnknownController
+            },
+            AutonomousReport::Action(ActionReport {
+                controller: PLAYER_CTL,
+                outcome: Err(ActionError::CoolingDown)
+            }),
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownActor(missing_target)
+            },
+        ]
     );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    assert_eq!(world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
+    let mut world = World::default();
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
         .unwrap();
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -64689,7 +62236,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -64880,7 +62426,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -64980,7 +62525,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -64994,16 +62538,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&mut world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
@@ -65157,13 +62696,12 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
 Source: `lessons/authoritative-world/132-reject-stale-navigation/solution/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -65178,15 +62716,6 @@ pub enum RouteApplyError {
     StaleRevision,
     InvalidPath,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -65237,7 +62766,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -65436,6 +62967,37 @@ pub fn select_worker<'a>(
 }
 ```
 
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/133-return-rejected-work/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+```
+
 #### `src/lib.rs` — readonly
 
 Source: `lessons/authoritative-world/133-return-rejected-work/starter/src/lib.rs`
@@ -65467,7 +63029,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -65475,9 +63036,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -65491,10 +63049,69 @@ pub use combat::*;
 mod worker;
 pub use worker::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
+mod policy;
+pub use policy::*;
+```
+
+#### `src/policy.rs` — readonly
+
+Source: `lessons/authoritative-world/133-return-rejected-work/starter/src/policy.rs`
+
+```rust
+use std::collections::BTreeMap;
+
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
+}
+
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
+            }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
+        }
+    }
+    reports
 }
 ```
 
@@ -65506,6 +63123,33 @@ Source: `lessons/authoritative-world/133-return-rejected-work/starter/src/combat
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -65587,33 +63231,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -65633,9 +63250,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/133-return-rejected-work/starter/src/observation.rs`
+Source: `lessons/authoritative-world/133-return-rejected-work/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -65723,67 +63340,56 @@ impl World {
 Source: `lessons/authoritative-world/133-return-rejected-work/starter/src/world.rs`
 
 ```rust
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
 #[cfg(test)]
 mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
+struct Actor {
     generation: u64,
     route_revision: u64,
     controller: ControllerId,
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
     GenerationExhausted,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
     generation: u64,
@@ -65791,19 +63397,10 @@ pub struct World {
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         let generation = self
@@ -65825,10 +63422,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         self.generation = generation;
         Ok(())
     }
@@ -65845,30 +63439,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -65881,13 +63457,6 @@ impl World {
     pub fn remove(&mut self, id: ActorId) -> Result<(), RemovalError> {
         let actor = self.actors.remove(&id).ok_or(RemovalError::UnknownActor)?;
         self.controllers.remove(&actor.controller);
-        for assignment in self.controllers.values_mut() {
-            if let ControlMode::Autonomous { target } = &mut assignment.mode
-                && *target == Some(id)
-            {
-                *target = None;
-            }
-        }
         Ok(())
     }
 }
@@ -65929,7 +63498,6 @@ mod domain_regression {
     fn setup(id: u32) -> ActorSetup {
         ActorSetup {
             controller: ControllerId(id),
-            mode: ControlMode::External,
             health: 20.try_into().unwrap(),
             position: Position { x: 0, y: 0 },
             attack_power: 5,
@@ -65942,29 +63510,13 @@ mod domain_regression {
     #[test]
     fn rejected_admissions_never_consume_a_generation_or_install_an_assignment() {
         let mut world = World {
-            generation: u64::MAX - 1,
+            generation: u64::MAX - 2,
             ..World::default()
         };
         let actor = ActorId(1);
         let fresh = ActorId(2);
-        let unknown = ActorId(99);
-        assert_eq!(
-            world.admit(
-                actor,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(unknown)
-                    },
-                    ..setup(1)
-                }
-            ),
-            Err(AdmissionError::UnknownAutonomousTarget)
-        );
-        assert_eq!(world.generation, u64::MAX - 1);
-        assert_eq!(world.life_of(actor), None);
-        assert_eq!(world.actor_for(ControllerId(1)), None);
         world.admit(actor, setup(1)).unwrap();
-        assert_eq!(world.actors[&actor].generation, u64::MAX);
+        assert_eq!(world.actors[&actor].generation, u64::MAX - 1);
         assert_eq!(
             world.admit(actor, setup(2)),
             Err(AdmissionError::ActorAlreadyExists)
@@ -65973,50 +63525,19 @@ mod domain_regression {
             world.admit(fresh, setup(1)),
             Err(AdmissionError::ControllerAlreadyAssigned)
         );
-        assert_eq!(
-            world.admit(fresh, setup(2)),
-            Err(AdmissionError::GenerationExhausted)
-        );
-        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.generation, u64::MAX - 1);
         assert_eq!(world.life_of(fresh), None);
         assert_eq!(world.actor_for(ControllerId(1)), Some(actor));
         assert_eq!(world.actor_for(ControllerId(2)), None);
-    }
-
-    #[test]
-    fn observation_reports_the_missing_participant_instead_of_skipping_the_bot() {
-        let mut world = World::default();
-        let target = ActorId(1);
-        let bot = ActorId(2);
-        let controller = ControllerId(2);
-        world.admit(target, setup(1)).unwrap();
-        world
-            .admit(
-                bot,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(target),
-                    },
-                    ..setup(2)
-                },
-            )
-            .unwrap();
-
-        // Public removal clears assignments. Inject an inconsistent registry so
-        // the defensive lookup can be checked without weakening that public contract.
-        world.actors.remove(&bot).unwrap();
+        world.admit(fresh, setup(2)).unwrap();
+        assert_eq!(world.actors[&fresh].generation, u64::MAX);
         assert_eq!(
-            world.observe(controller, target),
-            Err(crate::ObservationError::UnknownActor(bot))
+            world.admit(ActorId(3), setup(3)),
+            Err(AdmissionError::GenerationExhausted)
         );
-        assert_eq!(
-            world.run_autonomous(),
-            [AutonomousReport::ObservationRejected {
-                controller,
-                error: crate::ObservationError::UnknownActor(bot),
-            }]
-        );
-        assert_eq!(world.health(target), Some(20));
+        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.life_of(ActorId(3)), None);
+        assert_eq!(world.actor_for(ControllerId(3)), None);
     }
 
     #[test]
@@ -66171,29 +63692,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 #### `src/world/combat_regression.rs` — readonly
@@ -66201,7 +63699,6 @@ impl AttackOutcome {
 Source: `lessons/authoritative-world/133-return-rejected-work/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -66216,7 +63713,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -66245,11 +63741,8 @@ fn rejected_preparation_preserves_installed_random_state() {
 Source: `lessons/authoritative-world/133-return-rejected-work/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{
-    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
-    Position,
-};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -66257,21 +63750,10 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -66279,15 +63761,6 @@ pub enum ActionError {
     CoolingDown,
     ClockOverflow,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66319,11 +63792,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -66336,81 +63811,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionReport {
-    pub controller: ControllerId,
-    pub outcome: Result<ActionOutcome, ActionError>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AutonomousReport {
-    Action(ActionReport),
-    ObservationRejected {
-        controller: ControllerId,
-        error: ObservationError,
-    },
-}
-
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
-            }
-        }
-        reports
-    }
-}
 ```
 
 #### `src/world/loot.rs` — readonly
@@ -66418,13 +63818,12 @@ impl World {
 Source: `lessons/authoritative-world/133-return-rejected-work/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -66488,17 +63887,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -66508,13 +63900,12 @@ impl From<AuthorityError> for LootError {
 Source: `lessons/authoritative-world/133-return-rejected-work/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -66529,15 +63920,6 @@ pub enum RouteApplyError {
     StaleRevision,
     InvalidPath,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -66588,7 +63970,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -66695,6 +64079,7 @@ Source: `lessons/authoritative-world/133-return-rejected-work/tests/world.rs`
 
 ```rust
 use rust_daily_lesson::*;
+use std::collections::BTreeMap;
 
 const PLAYER: ActorId = ActorId(1);
 const PLAYER_CTL: ControllerId = ControllerId(10);
@@ -66711,7 +64096,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -66813,38 +64197,33 @@ fn only_the_assigned_living_actor_can_move() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(TARGET_CTL, Some(PLAYER))
-        .unwrap();
-    assert_eq!(world.run_autonomous().len(), 1);
-    assert!(
+    let scenario = || {
+        let mut world = World::default();
         world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
     );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
 }
 
 #[test]
@@ -66908,50 +64287,26 @@ fn loot_is_an_independent_authorized_transfer() {
 fn autonomous_actions_are_ordered_and_use_fresh_observations() {
     const TARGET_ID: ActorId = ActorId(9);
 
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    fn scenario(admission: [u32; 4]) -> World {
         let mut world = World::default();
         for id in admission {
-            // Controller order deliberately differs from actor order.
+            // Actor order differs from controller order; the third controller must not act.
             let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
             world
                 .admit(
                     ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
+                    actor(ControllerId(controller), health, 20, ORIGIN),
                 )
                 .unwrap();
         }
         world
     }
 
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
-        assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
-        );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
-    }
-
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
+    let mut manual = scenario([1, 2, 3, 9]);
     let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
         .into_iter()
         .map(|controller| {
-            let outcome = manual.submit(controller, intended);
+            let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
             assert!(outcome.is_ok());
             AutonomousReport::Action(ActionReport {
                 controller,
@@ -66961,127 +64316,118 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
         .collect();
     assert_eq!(manual.health(TARGET_ID), Some(0));
 
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+    for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+        for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+            let mut world = scenario(admission);
+            let mut roster = BTreeMap::new();
+            for id in insertion {
+                roster.insert(ControllerId(id), TARGET_ID);
+            }
+            assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+            assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+        }
     }
 }
 
 #[test]
-fn removal_clears_assignment_and_autonomous_target_references() {
+fn removal_invalidates_submissions_but_does_not_edit_the_host_roster() {
     let mut world = World::default();
-    let target = actor(TARGET_CTL, 80, 20, NEAR);
-    let controller = ActorSetup {
-        mode: ControlMode::Autonomous { target: None },
-        ..actor(PLAYER_CTL, 100, 15, ORIGIN)
-    };
-    world.admit(TARGET, target).unwrap();
-    world.admit(PLAYER, controller).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    assert_eq!(
-        world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(
-        world.create_route_request(PLAYER_CTL, FAR),
-        Err(RouteRequestError::NotExternal)
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NotExternal)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    let mut roster = BTreeMap::from([(PLAYER_CTL, TARGET), (TARGET_CTL, PLAYER)]);
     world.remove(TARGET).unwrap();
     assert_eq!(
         world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
         Err(ActionError::UnknownController)
     );
-    world.admit(TARGET, target).unwrap();
-    assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
-    world.remove(PLAYER).unwrap();
+    assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
-        Err(ControllerConfigurationError::UnknownController)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: PLAYER_CTL,
+                error: ObservationError::UnknownActor(TARGET)
+            },
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownController
+            },
+        ]
     );
+    // The host retires both the old target and the removed controller's scheduling entry.
+    assert_eq!(roster.remove(&PLAYER_CTL), Some(TARGET));
+    assert_eq!(roster.remove(&TARGET_CTL), Some(PLAYER));
     world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 15, ORIGIN))
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
         .unwrap();
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
+    assert!(run_autonomous_pass(&mut world, &roster).is_empty());
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
+    let missing_target = ActorId(99);
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+        .unwrap();
+    let unknown_controller = ControllerId(0);
+
+    assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
+    let roster = BTreeMap::from([
+        (unknown_controller, TARGET),
+        (TARGET_CTL, missing_target),
+        (PLAYER_CTL, TARGET),
+    ]);
     assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: unknown_controller,
+                error: ObservationError::UnknownController
+            },
+            AutonomousReport::Action(ActionReport {
+                controller: PLAYER_CTL,
+                outcome: Err(ActionError::CoolingDown)
+            }),
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownActor(missing_target)
+            },
+        ]
     );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    assert_eq!(world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
+    let mut world = World::default();
+    world
+        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+        .unwrap();
     world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
         .unwrap();
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }
 ```
 
@@ -67108,7 +64454,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -67299,7 +64644,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -67399,7 +64743,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -67413,16 +64756,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&mut world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
@@ -67842,6 +65180,14 @@ impl World {
         }
     }
 }
+```
+
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CombatConsequence(CombatFact);
@@ -67916,6 +65262,68 @@ pub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {
 }
 ```
 
+#### `src/policy.rs` — readonly
+
+Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/policy.rs`
+
+```rust
+use std::collections::BTreeMap;
+
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
+}
+
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
+            }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
+        }
+    }
+    reports
+}
+```
+
 #### `src/lib.rs` — readonly
 
 Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/lib.rs`
@@ -67947,7 +65355,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -67955,9 +65362,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -67974,11 +65378,8 @@ pub use worker::*;
 mod publication;
 pub use publication::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
+mod policy;
+pub use policy::*;
 ```
 
 #### `src/combat.rs` — readonly
@@ -67989,6 +65390,33 @@ Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/com
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -68063,33 +65491,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -68109,9 +65510,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/observation.rs`
+Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -68296,67 +65697,56 @@ pub fn select_worker<'a>(
 Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/world.rs`
 
 ```rust
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
 #[cfg(test)]
 mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
+struct Actor {
     generation: u64,
     route_revision: u64,
     controller: ControllerId,
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
     GenerationExhausted,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
     generation: u64,
@@ -68364,19 +65754,10 @@ pub struct World {
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         let generation = self
@@ -68398,10 +65779,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         self.generation = generation;
         Ok(())
     }
@@ -68418,30 +65796,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -68454,13 +65814,6 @@ impl World {
     pub fn remove(&mut self, id: ActorId) -> Result<(), RemovalError> {
         let actor = self.actors.remove(&id).ok_or(RemovalError::UnknownActor)?;
         self.controllers.remove(&actor.controller);
-        for assignment in self.controllers.values_mut() {
-            if let ControlMode::Autonomous { target } = &mut assignment.mode
-                && *target == Some(id)
-            {
-                *target = None;
-            }
-        }
         Ok(())
     }
 }
@@ -68502,7 +65855,6 @@ mod domain_regression {
     fn setup(id: u32) -> ActorSetup {
         ActorSetup {
             controller: ControllerId(id),
-            mode: ControlMode::External,
             health: 20.try_into().unwrap(),
             position: Position { x: 0, y: 0 },
             attack_power: 5,
@@ -68515,29 +65867,13 @@ mod domain_regression {
     #[test]
     fn rejected_admissions_never_consume_a_generation_or_install_an_assignment() {
         let mut world = World {
-            generation: u64::MAX - 1,
+            generation: u64::MAX - 2,
             ..World::default()
         };
         let actor = ActorId(1);
         let fresh = ActorId(2);
-        let unknown = ActorId(99);
-        assert_eq!(
-            world.admit(
-                actor,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(unknown)
-                    },
-                    ..setup(1)
-                }
-            ),
-            Err(AdmissionError::UnknownAutonomousTarget)
-        );
-        assert_eq!(world.generation, u64::MAX - 1);
-        assert_eq!(world.life_of(actor), None);
-        assert_eq!(world.actor_for(ControllerId(1)), None);
         world.admit(actor, setup(1)).unwrap();
-        assert_eq!(world.actors[&actor].generation, u64::MAX);
+        assert_eq!(world.actors[&actor].generation, u64::MAX - 1);
         assert_eq!(
             world.admit(actor, setup(2)),
             Err(AdmissionError::ActorAlreadyExists)
@@ -68546,50 +65882,19 @@ mod domain_regression {
             world.admit(fresh, setup(1)),
             Err(AdmissionError::ControllerAlreadyAssigned)
         );
-        assert_eq!(
-            world.admit(fresh, setup(2)),
-            Err(AdmissionError::GenerationExhausted)
-        );
-        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.generation, u64::MAX - 1);
         assert_eq!(world.life_of(fresh), None);
         assert_eq!(world.actor_for(ControllerId(1)), Some(actor));
         assert_eq!(world.actor_for(ControllerId(2)), None);
-    }
-
-    #[test]
-    fn observation_reports_the_missing_participant_instead_of_skipping_the_bot() {
-        let mut world = World::default();
-        let target = ActorId(1);
-        let bot = ActorId(2);
-        let controller = ControllerId(2);
-        world.admit(target, setup(1)).unwrap();
-        world
-            .admit(
-                bot,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(target),
-                    },
-                    ..setup(2)
-                },
-            )
-            .unwrap();
-
-        // Public removal clears assignments. Inject an inconsistent registry so
-        // the defensive lookup can be checked without weakening that public contract.
-        world.actors.remove(&bot).unwrap();
+        world.admit(fresh, setup(2)).unwrap();
+        assert_eq!(world.actors[&fresh].generation, u64::MAX);
         assert_eq!(
-            world.observe(controller, target),
-            Err(crate::ObservationError::UnknownActor(bot))
+            world.admit(ActorId(3), setup(3)),
+            Err(AdmissionError::GenerationExhausted)
         );
-        assert_eq!(
-            world.run_autonomous(),
-            [AutonomousReport::ObservationRejected {
-                controller,
-                error: crate::ObservationError::UnknownActor(bot),
-            }]
-        );
-        assert_eq!(world.health(target), Some(20));
+        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.life_of(ActorId(3)), None);
+        assert_eq!(world.actor_for(ControllerId(3)), None);
     }
 
     #[test]
@@ -68633,7 +65938,6 @@ mod domain_regression {
 Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -68648,7 +65952,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -68677,11 +65980,8 @@ fn rejected_preparation_preserves_installed_random_state() {
 Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{
-    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
-    Position,
-};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -68689,21 +65989,10 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -68711,15 +66000,6 @@ pub enum ActionError {
     CoolingDown,
     ClockOverflow,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68751,11 +66031,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -68768,81 +66050,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionReport {
-    pub controller: ControllerId,
-    pub outcome: Result<ActionOutcome, ActionError>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AutonomousReport {
-    Action(ActionReport),
-    ObservationRejected {
-        controller: ControllerId,
-        error: ObservationError,
-    },
-}
-
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
-            }
-        }
-        reports
-    }
-}
 ```
 
 #### `src/world/loot.rs` — readonly
@@ -68850,13 +66057,12 @@ impl World {
 Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -68920,17 +66126,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -68940,13 +66139,12 @@ impl From<AuthorityError> for LootError {
 Source: `lessons/authoritative-world/134-capture-committed-facts/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -68961,15 +66159,6 @@ pub enum RouteApplyError {
     StaleRevision,
     InvalidPath,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -69020,7 +66209,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -69121,649 +66312,608 @@ impl World {
 pub struct ClockOverflow;
 ```
 
-#### `tests/world.rs` — test
+#### `tests/gameplay.rs` — test
 
-Source: `lessons/authoritative-world/134-capture-committed-facts/tests/world.rs`
+Source: `lessons/authoritative-world/134-capture-committed-facts/tests/gameplay.rs`
 
 ```rust
-use rust_daily_lesson::*;
+mod world {
+    use rust_daily_lesson::*;
+    use std::collections::BTreeMap;
 
-const PLAYER: ActorId = ActorId(1);
-const PLAYER_CTL: ControllerId = ControllerId(10);
-const TARGET_CTL: ControllerId = ControllerId(20);
-const TARGET: ActorId = ActorId(2);
-const ORIGIN: Position = Position { x: 0, y: 0 };
-const NEAR: Position = Position { x: 1, y: 0 };
-const FAR: Position = Position { x: 5, y: 0 };
+    const PLAYER: ActorId = ActorId(1);
+    const PLAYER_CTL: ControllerId = ControllerId(10);
+    const TARGET_CTL: ControllerId = ControllerId(20);
+    const TARGET: ActorId = ActorId(2);
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    const NEAR: Position = Position { x: 1, y: 0 };
+    const FAR: Position = Position { x: 5, y: 0 };
 
-fn actor(
-    controller: ControllerId,
-    health: u16,
-    attack_power: u16,
-    position: Position,
-) -> ActorSetup {
-    ActorSetup {
-        mode: ControlMode::External,
-        controller,
-        health: health.try_into().unwrap(),
-        attack_power,
-        position,
-        armor: 0,
-        exposed: false,
-        potential_drop: None,
+    fn actor(
+        controller: ControllerId,
+        health: u16,
+        attack_power: u16,
+        position: Position,
+    ) -> ActorSetup {
+        ActorSetup {
+            controller,
+            health: health.try_into().unwrap(),
+            attack_power,
+            position,
+            armor: 0,
+            exposed: false,
+            potential_drop: None,
+        }
     }
-}
-fn attack(
-    world: &mut World,
-    controller: ControllerId,
-    target: ActorId,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Attack { target })
-}
+    fn attack(
+        world: &mut World,
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Attack { target })
+    }
 
-fn relocate(
-    world: &mut World,
-    controller: ControllerId,
-    destination: Position,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Move { destination })
-}
+    fn relocate(
+        world: &mut World,
+        controller: ControllerId,
+        destination: Position,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Move { destination })
+    }
 
-#[test]
-fn duplicate_admission_preserves_the_live_actor() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    assert_eq!(
-        world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
-        Err(AdmissionError::ActorAlreadyExists)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(world.position(PLAYER), Some(ORIGIN));
-}
-
-#[test]
-fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
-        .unwrap();
-    assert_eq!(
-        world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
-        Err(AdmissionError::ControllerAlreadyAssigned)
-    );
-    assert_eq!(
-        attack(&mut world, ControllerId(99), PLAYER),
-        Err(ActionError::UnknownController)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
-    assert_eq!(world.health(PLAYER), Some(87));
-}
-
-#[test]
-fn only_the_assigned_living_actor_can_move() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
-        .unwrap();
-    assert_eq!(
-        relocate(&mut world, ControllerId(99), FAR),
-        Err(ActionError::UnknownController)
-    );
-    assert_eq!(
-        relocate(&mut world, PLAYER_CTL, ORIGIN),
-        Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
-            actor: PLAYER
-        }))
-    );
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        relocate(&mut world, TARGET_CTL, FAR),
-        Err(ActionError::ActorDefeated)
-    );
-    assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = relocate(&mut world, PLAYER_CTL, FAR);
-    relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
-    assert_eq!(
-        first,
-        Ok(ActionOutcome::Movement(MovementOutcome::Moved {
-            actor: PLAYER,
-            from: ORIGIN,
-            to: FAR
-        }))
-    );
-    assert_eq!(world.position(PLAYER), Some(ORIGIN));
-}
-
-#[test]
-fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(TARGET_CTL, Some(PLAYER))
-        .unwrap();
-    assert_eq!(world.run_autonomous().len(), 1);
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
-}
-
-#[test]
-fn loot_is_an_independent_authorized_transfer() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                potential_drop: Some(Item::Hide),
-                ..actor(TARGET_CTL, 20, 13, NEAR)
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::TargetAlive)
-    );
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        world.life_of(TARGET),
-        Some(ActorLife::Dead {
-            loot: Some(Item::Hide)
-        })
-    );
-    assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
-    assert_eq!(
-        world.collect_loot(ControllerId(99), TARGET),
-        Err(LootError::UnknownController)
-    );
-    assert_eq!(
-        world.collect_loot(TARGET_CTL, TARGET),
-        Err(LootError::CollectorDefeated)
-    );
-    assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::OutOfRange)
-    );
-    assert_eq!(world.health(TARGET), Some(0));
-    assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Ok(LootCollected {
-            collector: PLAYER,
-            defeated: TARGET,
-            item: Item::Hide
-        })
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NoLoot)
-    );
-    assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
-}
-
-#[test]
-fn autonomous_actions_are_ordered_and_use_fresh_observations() {
-    const TARGET_ID: ActorId = ActorId(9);
-
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    #[test]
+    fn duplicate_admission_preserves_the_live_actor() {
         let mut world = World::default();
-        for id in admission {
-            // Controller order deliberately differs from actor order.
-            let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
-            world
-                .admit(
-                    ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
-                )
-                .unwrap();
-        }
         world
-    }
-
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
+            world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
+            Err(AdmissionError::ActorAlreadyExists)
         );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
     }
 
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
-    let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
-        .into_iter()
-        .map(|controller| {
-            let outcome = manual.submit(controller, intended);
-            assert!(outcome.is_ok());
-            AutonomousReport::Action(ActionReport {
-                controller,
-                outcome,
-            })
-        })
-        .collect();
-    assert_eq!(manual.health(TARGET_ID), Some(0));
-
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
-    }
-}
-
-#[test]
-fn removal_clears_assignment_and_autonomous_target_references() {
-    let mut world = World::default();
-    let target = actor(TARGET_CTL, 80, 20, NEAR);
-    let controller = ActorSetup {
-        mode: ControlMode::Autonomous { target: None },
-        ..actor(PLAYER_CTL, 100, 15, ORIGIN)
-    };
-    world.admit(TARGET, target).unwrap();
-    world.admit(PLAYER, controller).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    assert_eq!(
-        world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(
-        world.create_route_request(PLAYER_CTL, FAR),
-        Err(RouteRequestError::NotExternal)
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NotExternal)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world.remove(TARGET).unwrap();
-    assert_eq!(
-        world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
-        Err(ActionError::UnknownController)
-    );
-    world.admit(TARGET, target).unwrap();
-    assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
-    world.remove(PLAYER).unwrap();
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 15, ORIGIN))
-        .unwrap();
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
-}
-
-#[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
-    let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
-        .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
-}
-```
-
-#### `tests/combat.rs` — test
-
-Source: `lessons/authoritative-world/134-capture-committed-facts/tests/combat.rs`
-
-```rust
-use rust_daily_lesson::*;
-use std::time::Duration;
-
-const PLAYER: ActorId = ActorId(1);
-const PLAYER_CTL: ControllerId = ControllerId(10);
-const TARGET_CTL: ControllerId = ControllerId(20);
-const TARGET: ActorId = ActorId(2);
-const ORIGIN: Position = Position { x: 0, y: 0 };
-const NEAR: Position = Position { x: 1, y: 0 };
-const FAR: Position = Position { x: 5, y: 0 };
-
-fn actor(
-    controller: ControllerId,
-    health: u16,
-    attack_power: u16,
-    position: Position,
-) -> ActorSetup {
-    ActorSetup {
-        mode: ControlMode::External,
-        controller,
-        health: health.try_into().unwrap(),
-        attack_power,
-        position,
-        armor: 0,
-        exposed: false,
-        potential_drop: None,
-    }
-}
-fn attack(
-    world: &mut World,
-    controller: ControllerId,
-    target: ActorId,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Attack { target })
-}
-
-fn relocate(
-    world: &mut World,
-    controller: ControllerId,
-    destination: Position,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Move { destination })
-}
-
-#[test]
-fn attack_eligibility_uses_current_living_participants_and_range() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, PLAYER),
-        Err(ActionError::SelfTarget)
-    );
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::OutOfRange)
-    );
-    assert_eq!(world.health(TARGET), Some(20));
-    assert!(relocate(&mut world, TARGET_CTL, NEAR).is_ok());
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::TargetDefeated)
-    );
-    assert_eq!(
-        attack(&mut world, TARGET_CTL, PLAYER),
-        Err(ActionError::ActorDefeated)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-}
-
-#[test]
-fn elapsed_time_is_monotonic_and_clock_overflow_is_atomic() {
-    let mut world = World::default();
-    world.advance(Duration::from_secs(9)).unwrap();
-    world.advance(Duration::ZERO).unwrap();
-    world.advance(Duration::from_secs(1)).unwrap();
-    assert_eq!(world.now(), Duration::from_secs(10));
-    assert_eq!(world.advance(Duration::MAX), Err(ClockOverflow));
-    assert_eq!(world.now(), Duration::from_secs(10));
-}
-
-#[test]
-fn critical_rolls_are_explicit_and_reproducible() {
-    let facts = DamageFacts {
-        power: 21,
-        armor: 8,
-        exposed: true,
-    };
-    assert_eq!(damage_amount(facts, AttackRoll::Normal), 19);
-    assert_eq!(damage_amount(facts, AttackRoll::Critical), 38);
-    assert_eq!(
-        damage_amount(
-            DamageFacts {
-                power: 3,
-                armor: 4,
-                exposed: true
-            },
-            AttackRoll::Critical
-        ),
-        0
-    );
-    assert_eq!(
-        damage_amount(
-            DamageFacts {
-                power: u16::MAX,
-                armor: 0,
-                exposed: false
-            },
-            AttackRoll::Critical
-        ),
-        u16::MAX
-    );
-    fn first_attack(seed: u64) -> (ActionOutcome, u16) {
-        let mut world = World::with_roll_seed(seed);
+    #[test]
+    fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
+        let mut world = World::default();
         world
             .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
             .unwrap();
         world
             .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
             .unwrap();
-        let hit = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
-        (hit, world.health(TARGET).unwrap())
-    }
-    assert_eq!(first_attack(0).1, 60);
-    let first = first_attack(8);
-    assert_eq!(first.1, 40);
-    assert_eq!(first, first_attack(8));
-}
-
-#[test]
-fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
-    let mut world = World::with_roll_seed(1); // Normal, then critical.
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                armor: 20,
-                ..actor(TARGET_CTL, 100, 10, NEAR)
-            },
-        )
-        .unwrap();
-    let other = ActorId(3);
-    world
-        .admit(other, actor(ControllerId(30), 100, 10, NEAR))
-        .unwrap();
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
-    );
-    let follow_up = Intent::Attack { target: other };
-    assert_eq!(
-        world.submit(PLAYER_CTL, follow_up),
-        Err(ActionError::CoolingDown)
-    );
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
-    assert_eq!(world.health(other), Some(60));
-    assert_eq!(
-        world.life_of(TARGET),
-        Some(ActorLife::Alive {
-            health: 100.try_into().unwrap(),
-            potential_drop: None
-        })
-    );
-}
-
-#[test]
-fn each_committed_attack_owns_its_history() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
-        .unwrap();
-    let hit = Intent::Attack { target: TARGET };
-    let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
-        panic!("expected combat");
-    };
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
-        panic!("expected combat");
-    };
-    assert_eq!(world.health(TARGET), Some(40));
-    world.remove(TARGET).unwrap();
-    assert_eq!(world.health(TARGET), None);
-    for (outcome, health) in [(first, 70), (second, 40)] {
-        let AttackOutcome::Applied(hit) = outcome else {
-            panic!("expected a committed hit");
-        };
-        assert_eq!(hit.source(), PLAYER);
-        assert_eq!(hit.target(), TARGET);
-        assert_eq!(hit.damage().get(), 30);
         assert_eq!(
-            hit.target_state(),
-            PostHitState::Survived(health.try_into().unwrap())
+            world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
+            Err(AdmissionError::ControllerAlreadyAssigned)
+        );
+        assert_eq!(
+            attack(&mut world, ControllerId(99), PLAYER),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
+        assert_eq!(world.health(PLAYER), Some(87));
+    }
+
+    #[test]
+    fn only_the_assigned_living_actor_can_move() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
+            .unwrap();
+        assert_eq!(
+            relocate(&mut world, ControllerId(99), FAR),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(
+            relocate(&mut world, PLAYER_CTL, ORIGIN),
+            Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
+                actor: PLAYER
+            }))
+        );
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            relocate(&mut world, TARGET_CTL, FAR),
+            Err(ActionError::ActorDefeated)
+        );
+        assert_eq!(world.position(TARGET), Some(NEAR));
+        let first = relocate(&mut world, PLAYER_CTL, FAR);
+        relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
+        assert_eq!(
+            first,
+            Ok(ActionOutcome::Movement(MovementOutcome::Moved {
+                actor: PLAYER,
+                from: ORIGIN,
+                to: FAR
+            }))
+        );
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
+    }
+
+    #[test]
+    fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
+        let scenario = || {
+            let mut world = World::default();
+            world
+                .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+                .unwrap();
+            world
+                .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+                .unwrap();
+            world
+        };
+        let mut policy_world = scenario();
+        let mut manual_world = scenario();
+        let chosen = Intent::Attack { target: TARGET };
+        let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+        let proposal = decide_attack(&observation).unwrap();
+        assert_eq!(proposal, chosen);
+        assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+        assert_eq!(
+            policy_world.submit(ControllerId(99), proposal),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(policy_world.health(TARGET), Some(80));
+        let manual = manual_world.submit(PLAYER_CTL, chosen);
+        assert!(manual.is_ok());
+        assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+        assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+        assert_eq!(policy_world.health(TARGET), Some(60));
+    }
+
+    #[test]
+    fn loot_is_an_independent_authorized_transfer() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    potential_drop: Some(Item::Hide),
+                    ..actor(TARGET_CTL, 20, 13, NEAR)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::TargetAlive)
+        );
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            world.life_of(TARGET),
+            Some(ActorLife::Dead {
+                loot: Some(Item::Hide)
+            })
+        );
+        assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
+        assert_eq!(
+            world.collect_loot(ControllerId(99), TARGET),
+            Err(LootError::UnknownController)
+        );
+        assert_eq!(
+            world.collect_loot(TARGET_CTL, TARGET),
+            Err(LootError::CollectorDefeated)
+        );
+        assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::OutOfRange)
+        );
+        assert_eq!(world.health(TARGET), Some(0));
+        assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Ok(LootCollected {
+                collector: PLAYER,
+                defeated: TARGET,
+                item: Item::Hide
+            })
+        );
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::NoLoot)
+        );
+        assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
+    }
+
+    #[test]
+    fn autonomous_actions_are_ordered_and_use_fresh_observations() {
+        const TARGET_ID: ActorId = ActorId(9);
+
+        fn scenario(admission: [u32; 4]) -> World {
+            let mut world = World::default();
+            for id in admission {
+                // Actor order differs from controller order; the third controller must not act.
+                let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
+                world
+                    .admit(
+                        ActorId(id),
+                        actor(ControllerId(controller), health, 20, ORIGIN),
+                    )
+                    .unwrap();
+            }
+            world
+        }
+
+        let mut manual = scenario([1, 2, 3, 9]);
+        let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
+            .into_iter()
+            .map(|controller| {
+                let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
+                assert!(outcome.is_ok());
+                AutonomousReport::Action(ActionReport {
+                    controller,
+                    outcome,
+                })
+            })
+            .collect();
+        assert_eq!(manual.health(TARGET_ID), Some(0));
+
+        for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+            for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+                let mut world = scenario(admission);
+                let mut roster = BTreeMap::new();
+                for id in insertion {
+                    roster.insert(ControllerId(id), TARGET_ID);
+                }
+                assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+                assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+            }
+        }
+    }
+
+    #[test]
+    fn removal_invalidates_submissions_but_does_not_edit_the_host_roster() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let mut roster = BTreeMap::from([(PLAYER_CTL, TARGET), (TARGET_CTL, PLAYER)]);
+        world.remove(TARGET).unwrap();
+        assert_eq!(
+            world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(
+            run_autonomous_pass(&mut world, &roster),
+            [
+                AutonomousReport::ObservationRejected {
+                    controller: PLAYER_CTL,
+                    error: ObservationError::UnknownActor(TARGET)
+                },
+                AutonomousReport::ObservationRejected {
+                    controller: TARGET_CTL,
+                    error: ObservationError::UnknownController
+                },
+            ]
+        );
+        // The host retires both the old target and the removed controller's scheduling entry.
+        assert_eq!(roster.remove(&PLAYER_CTL), Some(TARGET));
+        assert_eq!(roster.remove(&TARGET_CTL), Some(PLAYER));
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        assert!(run_autonomous_pass(&mut world, &roster).is_empty());
+    }
+
+    #[test]
+    fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
+        let mut world = World::default();
+        let missing_target = ActorId(99);
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let unknown_controller = ControllerId(0);
+
+        assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .unwrap();
+        let roster = BTreeMap::from([
+            (unknown_controller, TARGET),
+            (TARGET_CTL, missing_target),
+            (PLAYER_CTL, TARGET),
+        ]);
+        assert_eq!(
+            run_autonomous_pass(&mut world, &roster),
+            [
+                AutonomousReport::ObservationRejected {
+                    controller: unknown_controller,
+                    error: ObservationError::UnknownController
+                },
+                AutonomousReport::Action(ActionReport {
+                    controller: PLAYER_CTL,
+                    outcome: Err(ActionError::CoolingDown)
+                }),
+                AutonomousReport::ObservationRejected {
+                    controller: TARGET_CTL,
+                    error: ObservationError::UnknownActor(missing_target)
+                },
+            ]
+        );
+        assert_eq!(world.health(TARGET), Some(60));
+    }
+
+    #[test]
+    fn defeated_participants_remain_observable() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
+            .unwrap();
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .unwrap();
+        assert_eq!(
+            world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+            Liveness::Dead
+        );
+        assert_eq!(
+            world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+            ObservedLife::Dead
         );
     }
-    let events: Vec<_> = [first, second]
-        .into_iter()
-        .flat_map(AttackOutcome::damage_consequence)
-        .collect();
-    assert_eq!(
-        project_combat(&events),
-        [
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 70
-            },
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 40
-            },
-        ]
-    );
 }
 
-#[test]
-fn a_cooldown_is_ready_at_the_exact_deadline_but_not_one_nanosecond_before() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
-        .unwrap();
-    let start = Duration::from_nanos(67);
-    let hit = Intent::Attack { target: TARGET };
-    world.advance(start).unwrap();
-    assert!(world.submit(PLAYER_CTL, hit).is_ok());
-    world
-        .advance(ATTACK_COOLDOWN - Duration::from_nanos(1))
-        .unwrap();
-    assert_eq!(world.submit(PLAYER_CTL, hit), Err(ActionError::CoolingDown));
-    world.advance(Duration::from_nanos(1)).unwrap();
-    assert!(world.submit(PLAYER_CTL, hit).is_ok());
+mod combat {
+    use rust_daily_lesson::*;
+    use std::time::Duration;
+
+    const PLAYER: ActorId = ActorId(1);
+    const PLAYER_CTL: ControllerId = ControllerId(10);
+    const TARGET_CTL: ControllerId = ControllerId(20);
+    const TARGET: ActorId = ActorId(2);
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    const NEAR: Position = Position { x: 1, y: 0 };
+    const FAR: Position = Position { x: 5, y: 0 };
+
+    fn actor(
+        controller: ControllerId,
+        health: u16,
+        attack_power: u16,
+        position: Position,
+    ) -> ActorSetup {
+        ActorSetup {
+            controller,
+            health: health.try_into().unwrap(),
+            attack_power,
+            position,
+            armor: 0,
+            exposed: false,
+            potential_drop: None,
+        }
+    }
+    fn attack(
+        world: &mut World,
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Attack { target })
+    }
+
+    fn relocate(
+        world: &mut World,
+        controller: ControllerId,
+        destination: Position,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Move { destination })
+    }
+
+    #[test]
+    fn attack_eligibility_uses_current_living_participants_and_range() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, PLAYER),
+            Err(ActionError::SelfTarget)
+        );
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::OutOfRange)
+        );
+        assert_eq!(world.health(TARGET), Some(20));
+        assert!(relocate(&mut world, TARGET_CTL, NEAR).is_ok());
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::TargetDefeated)
+        );
+        assert_eq!(
+            attack(&mut world, TARGET_CTL, PLAYER),
+            Err(ActionError::ActorDefeated)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+    }
+
+    #[test]
+    fn elapsed_time_is_monotonic_and_clock_overflow_is_atomic() {
+        let mut world = World::default();
+        world.advance(Duration::from_secs(9)).unwrap();
+        world.advance(Duration::ZERO).unwrap();
+        world.advance(Duration::from_secs(1)).unwrap();
+        assert_eq!(world.now(), Duration::from_secs(10));
+        assert_eq!(world.advance(Duration::MAX), Err(ClockOverflow));
+        assert_eq!(world.now(), Duration::from_secs(10));
+    }
+
+    #[test]
+    fn critical_rolls_are_explicit_and_reproducible() {
+        let facts = DamageFacts {
+            power: 21,
+            armor: 8,
+            exposed: true,
+        };
+        assert_eq!(damage_amount(facts, AttackRoll::Normal), 19);
+        assert_eq!(damage_amount(facts, AttackRoll::Critical), 38);
+        assert_eq!(
+            damage_amount(
+                DamageFacts {
+                    power: 3,
+                    armor: 4,
+                    exposed: true
+                },
+                AttackRoll::Critical
+            ),
+            0
+        );
+        assert_eq!(
+            damage_amount(
+                DamageFacts {
+                    power: u16::MAX,
+                    armor: 0,
+                    exposed: false
+                },
+                AttackRoll::Critical
+            ),
+            u16::MAX
+        );
+        fn first_attack(seed: u64) -> (ActionOutcome, u16) {
+            let mut world = World::with_roll_seed(seed);
+            world
+                .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+                .unwrap();
+            world
+                .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+                .unwrap();
+            let hit = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
+            (hit, world.health(TARGET).unwrap())
+        }
+        assert_eq!(first_attack(0).1, 60);
+        let first = first_attack(8);
+        assert_eq!(first.1, 40);
+        assert_eq!(first, first_attack(8));
+    }
+
+    #[test]
+    fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
+        let mut world = World::with_roll_seed(1); // Normal, then critical.
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    armor: 20,
+                    ..actor(TARGET_CTL, 100, 10, NEAR)
+                },
+            )
+            .unwrap();
+        let other = ActorId(3);
+        world
+            .admit(other, actor(ControllerId(30), 100, 10, NEAR))
+            .unwrap();
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
+        );
+        let follow_up = Intent::Attack { target: other };
+        assert_eq!(
+            world.submit(PLAYER_CTL, follow_up),
+            Err(ActionError::CoolingDown)
+        );
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
+        assert_eq!(world.health(other), Some(60));
+        assert_eq!(
+            world.life_of(TARGET),
+            Some(ActorLife::Alive {
+                health: 100.try_into().unwrap(),
+                potential_drop: None
+            })
+        );
+    }
+
+    #[test]
+    fn each_committed_attack_owns_its_history() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
+            .unwrap();
+        let hit = Intent::Attack { target: TARGET };
+        let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
+            panic!("expected combat");
+        };
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
+            panic!("expected combat");
+        };
+        assert_eq!(world.health(TARGET), Some(40));
+        world.remove(TARGET).unwrap();
+        assert_eq!(world.health(TARGET), None);
+        for (outcome, health) in [(first, 70), (second, 40)] {
+            let AttackOutcome::Applied(hit) = outcome else {
+                panic!("expected a committed hit");
+            };
+            assert_eq!(hit.source(), PLAYER);
+            assert_eq!(hit.target(), TARGET);
+            assert_eq!(hit.damage().get(), 30);
+            assert_eq!(
+                hit.target_state(),
+                PostHitState::Survived(health.try_into().unwrap())
+            );
+        }
+        let events: Vec<_> = [first, second]
+            .into_iter()
+            .flat_map(AttackOutcome::damage_consequence)
+            .collect();
+        assert_eq!(
+            project_combat(&events),
+            [
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 70
+                },
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 40
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cooldown_is_ready_at_the_exact_deadline_but_not_one_nanosecond_before() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let start = Duration::from_nanos(67);
+        let hit = Intent::Attack { target: TARGET };
+        world.advance(start).unwrap();
+        assert!(world.submit(PLAYER_CTL, hit).is_ok());
+        world
+            .advance(ATTACK_COOLDOWN - Duration::from_nanos(1))
+            .unwrap();
+        assert_eq!(world.submit(PLAYER_CTL, hit), Err(ActionError::CoolingDown));
+        world.advance(Duration::from_nanos(1)).unwrap();
+        assert!(world.submit(PLAYER_CTL, hit).is_ok());
+    }
 }
 ```
 
@@ -69782,7 +66932,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -69882,7 +67031,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -69896,16 +67044,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&mut world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
@@ -70059,12 +67202,8 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
   "dependencySet": "std",
   "testFiles": [
     {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
+      "path": "tests/gameplay.rs",
+      "sourcePath": "tests/gameplay.rs"
     },
     {
       "path": "tests/navigation.rs",
@@ -70196,29 +67335,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 ### Completion explanation
@@ -70252,7 +67368,7 @@ An autonomous controller can already read its own life and an opponent’s liven
 
 ### Task
 
-Edit src/observation.rs. Add inventory_items: usize to OwnActor and derive it from the assigned actor’s inventory length in observe. Use the same borrowed actor already fetched by World::actor; do not add a second lookup or expose an item list. Keep the detached ObservedLife and target Liveness unchanged.
+Edit src/world/observation.rs. Add inventory_items: usize to OwnActor and derive it from the assigned actor’s inventory length in observe. Use the same borrowed actor already fetched by World::actor; do not add a second lookup or expose an item list. Keep the detached ObservedLife and target Liveness unchanged.
 
 ### Concept context
 
@@ -70263,9 +67379,9 @@ Separate facts a controller needs about itself from those it should see about an
 
 ### Starter project files
 
-#### `src/observation.rs` — editable
+#### `src/world/observation.rs` — editable
 
-Source: `lessons/authoritative-world/135-scope-controller-observations/starter/src/observation.rs`
+Source: `lessons/authoritative-world/135-scope-controller-observations/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -70348,6 +67464,37 @@ impl World {
 }
 ```
 
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/135-scope-controller-observations/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+```
+
 #### `src/lib.rs` — readonly
 
 Source: `lessons/authoritative-world/135-scope-controller-observations/starter/src/lib.rs`
@@ -70379,7 +67526,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -70387,9 +67533,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -70406,10 +67549,69 @@ pub use worker::*;
 mod publication;
 pub use publication::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
+mod policy;
+pub use policy::*;
+```
+
+#### `src/policy.rs` — readonly
+
+Source: `lessons/authoritative-world/135-scope-controller-observations/starter/src/policy.rs`
+
+```rust
+use std::collections::BTreeMap;
+
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
+}
+
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
+            }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
+        }
+    }
+    reports
 }
 ```
 
@@ -70421,6 +67623,33 @@ Source: `lessons/authoritative-world/135-scope-controller-observations/starter/s
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -70493,33 +67722,6 @@ impl ActorLife {
             Self::Dead { .. } => 0,
         }
     }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
 }
 
 #[derive(Default)]
@@ -70692,67 +67894,56 @@ pub fn select_worker<'a>(
 Source: `lessons/authoritative-world/135-scope-controller-observations/starter/src/world.rs`
 
 ```rust
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
 #[cfg(test)]
 mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
+struct Actor {
     generation: u64,
     route_revision: u64,
     controller: ControllerId,
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
     GenerationExhausted,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
     generation: u64,
@@ -70760,19 +67951,10 @@ pub struct World {
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         let generation = self
@@ -70794,10 +67976,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         self.generation = generation;
         Ok(())
     }
@@ -70814,30 +67993,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -70850,13 +68011,6 @@ impl World {
     pub fn remove(&mut self, id: ActorId) -> Result<(), RemovalError> {
         let actor = self.actors.remove(&id).ok_or(RemovalError::UnknownActor)?;
         self.controllers.remove(&actor.controller);
-        for assignment in self.controllers.values_mut() {
-            if let ControlMode::Autonomous { target } = &mut assignment.mode
-                && *target == Some(id)
-            {
-                *target = None;
-            }
-        }
         Ok(())
     }
 }
@@ -70898,7 +68052,6 @@ mod domain_regression {
     fn setup(id: u32) -> ActorSetup {
         ActorSetup {
             controller: ControllerId(id),
-            mode: ControlMode::External,
             health: 20.try_into().unwrap(),
             position: Position { x: 0, y: 0 },
             attack_power: 5,
@@ -70911,29 +68064,13 @@ mod domain_regression {
     #[test]
     fn rejected_admissions_never_consume_a_generation_or_install_an_assignment() {
         let mut world = World {
-            generation: u64::MAX - 1,
+            generation: u64::MAX - 2,
             ..World::default()
         };
         let actor = ActorId(1);
         let fresh = ActorId(2);
-        let unknown = ActorId(99);
-        assert_eq!(
-            world.admit(
-                actor,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(unknown)
-                    },
-                    ..setup(1)
-                }
-            ),
-            Err(AdmissionError::UnknownAutonomousTarget)
-        );
-        assert_eq!(world.generation, u64::MAX - 1);
-        assert_eq!(world.life_of(actor), None);
-        assert_eq!(world.actor_for(ControllerId(1)), None);
         world.admit(actor, setup(1)).unwrap();
-        assert_eq!(world.actors[&actor].generation, u64::MAX);
+        assert_eq!(world.actors[&actor].generation, u64::MAX - 1);
         assert_eq!(
             world.admit(actor, setup(2)),
             Err(AdmissionError::ActorAlreadyExists)
@@ -70942,50 +68079,19 @@ mod domain_regression {
             world.admit(fresh, setup(1)),
             Err(AdmissionError::ControllerAlreadyAssigned)
         );
-        assert_eq!(
-            world.admit(fresh, setup(2)),
-            Err(AdmissionError::GenerationExhausted)
-        );
-        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.generation, u64::MAX - 1);
         assert_eq!(world.life_of(fresh), None);
         assert_eq!(world.actor_for(ControllerId(1)), Some(actor));
         assert_eq!(world.actor_for(ControllerId(2)), None);
-    }
-
-    #[test]
-    fn observation_reports_the_missing_participant_instead_of_skipping_the_bot() {
-        let mut world = World::default();
-        let target = ActorId(1);
-        let bot = ActorId(2);
-        let controller = ControllerId(2);
-        world.admit(target, setup(1)).unwrap();
-        world
-            .admit(
-                bot,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(target),
-                    },
-                    ..setup(2)
-                },
-            )
-            .unwrap();
-
-        // Public removal clears assignments. Inject an inconsistent registry so
-        // the defensive lookup can be checked without weakening that public contract.
-        world.actors.remove(&bot).unwrap();
+        world.admit(fresh, setup(2)).unwrap();
+        assert_eq!(world.actors[&fresh].generation, u64::MAX);
         assert_eq!(
-            world.observe(controller, target),
-            Err(crate::ObservationError::UnknownActor(bot))
+            world.admit(ActorId(3), setup(3)),
+            Err(AdmissionError::GenerationExhausted)
         );
-        assert_eq!(
-            world.run_autonomous(),
-            [AutonomousReport::ObservationRejected {
-                controller,
-                error: crate::ObservationError::UnknownActor(bot),
-            }]
-        );
-        assert_eq!(world.health(target), Some(20));
+        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.life_of(ActorId(3)), None);
+        assert_eq!(world.actor_for(ControllerId(3)), None);
     }
 
     #[test]
@@ -71144,29 +68250,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
 ```
 
 #### `src/world/combat_regression.rs` — readonly
@@ -71174,7 +68257,6 @@ impl AttackOutcome {
 Source: `lessons/authoritative-world/135-scope-controller-observations/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -71189,7 +68271,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -71218,11 +68299,8 @@ fn rejected_preparation_preserves_installed_random_state() {
 Source: `lessons/authoritative-world/135-scope-controller-observations/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{
-    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
-    Position,
-};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -71230,21 +68308,10 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -71252,15 +68319,6 @@ pub enum ActionError {
     CoolingDown,
     ClockOverflow,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71292,11 +68350,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -71309,81 +68369,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionReport {
-    pub controller: ControllerId,
-    pub outcome: Result<ActionOutcome, ActionError>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AutonomousReport {
-    Action(ActionReport),
-    ObservationRejected {
-        controller: ControllerId,
-        error: ObservationError,
-    },
-}
-
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
-            }
-        }
-        reports
-    }
-}
 ```
 
 #### `src/world/loot.rs` — readonly
@@ -71391,13 +68376,12 @@ impl World {
 Source: `lessons/authoritative-world/135-scope-controller-observations/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -71461,17 +68445,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -71481,13 +68458,12 @@ impl From<AuthorityError> for LootError {
 Source: `lessons/authoritative-world/135-scope-controller-observations/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -71502,15 +68478,6 @@ pub enum RouteApplyError {
     StaleRevision,
     InvalidPath,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -71561,7 +68528,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -71662,643 +68631,607 @@ impl World {
 pub struct ClockOverflow;
 ```
 
-#### `tests/world.rs` — test
+#### `tests/gameplay.rs` — test
 
-Source: `lessons/authoritative-world/135-scope-controller-observations/tests/world.rs`
+Source: `lessons/authoritative-world/135-scope-controller-observations/tests/gameplay.rs`
 
 ```rust
-use rust_daily_lesson::*;
+mod world {
+    use rust_daily_lesson::*;
+    use std::collections::BTreeMap;
 
-const PLAYER: ActorId = ActorId(1);
-const PLAYER_CTL: ControllerId = ControllerId(10);
-const TARGET_CTL: ControllerId = ControllerId(20);
-const TARGET: ActorId = ActorId(2);
-const ORIGIN: Position = Position { x: 0, y: 0 };
-const NEAR: Position = Position { x: 1, y: 0 };
-const FAR: Position = Position { x: 5, y: 0 };
+    const PLAYER: ActorId = ActorId(1);
+    const PLAYER_CTL: ControllerId = ControllerId(10);
+    const TARGET_CTL: ControllerId = ControllerId(20);
+    const TARGET: ActorId = ActorId(2);
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    const NEAR: Position = Position { x: 1, y: 0 };
+    const FAR: Position = Position { x: 5, y: 0 };
 
-fn actor(
-    controller: ControllerId,
-    health: u16,
-    attack_power: u16,
-    position: Position,
-) -> ActorSetup {
-    ActorSetup {
-        mode: ControlMode::External,
-        controller,
-        health: health.try_into().unwrap(),
-        attack_power,
-        position,
-        armor: 0,
-        exposed: false,
-        potential_drop: None,
+    fn actor(
+        controller: ControllerId,
+        health: u16,
+        attack_power: u16,
+        position: Position,
+    ) -> ActorSetup {
+        ActorSetup {
+            controller,
+            health: health.try_into().unwrap(),
+            attack_power,
+            position,
+            armor: 0,
+            exposed: false,
+            potential_drop: None,
+        }
     }
-}
-fn attack(
-    world: &mut World,
-    controller: ControllerId,
-    target: ActorId,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Attack { target })
-}
+    fn attack(
+        world: &mut World,
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Attack { target })
+    }
 
-fn relocate(
-    world: &mut World,
-    controller: ControllerId,
-    destination: Position,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Move { destination })
-}
+    fn relocate(
+        world: &mut World,
+        controller: ControllerId,
+        destination: Position,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Move { destination })
+    }
 
-#[test]
-fn duplicate_admission_preserves_the_live_actor() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    assert_eq!(
-        world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
-        Err(AdmissionError::ActorAlreadyExists)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(world.position(PLAYER), Some(ORIGIN));
-}
-
-#[test]
-fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
-        .unwrap();
-    assert_eq!(
-        world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
-        Err(AdmissionError::ControllerAlreadyAssigned)
-    );
-    assert_eq!(
-        attack(&mut world, ControllerId(99), PLAYER),
-        Err(ActionError::UnknownController)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
-    assert_eq!(world.health(PLAYER), Some(87));
-}
-
-#[test]
-fn only_the_assigned_living_actor_can_move() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
-        .unwrap();
-    assert_eq!(
-        relocate(&mut world, ControllerId(99), FAR),
-        Err(ActionError::UnknownController)
-    );
-    assert_eq!(
-        relocate(&mut world, PLAYER_CTL, ORIGIN),
-        Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
-            actor: PLAYER
-        }))
-    );
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        relocate(&mut world, TARGET_CTL, FAR),
-        Err(ActionError::ActorDefeated)
-    );
-    assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = relocate(&mut world, PLAYER_CTL, FAR);
-    relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
-    assert_eq!(
-        first,
-        Ok(ActionOutcome::Movement(MovementOutcome::Moved {
-            actor: PLAYER,
-            from: ORIGIN,
-            to: FAR
-        }))
-    );
-    assert_eq!(world.position(PLAYER), Some(ORIGIN));
-}
-
-#[test]
-fn loot_is_an_independent_authorized_transfer() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                potential_drop: Some(Item::Hide),
-                ..actor(TARGET_CTL, 20, 13, NEAR)
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::TargetAlive)
-    );
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        world.life_of(TARGET),
-        Some(ActorLife::Dead {
-            loot: Some(Item::Hide)
-        })
-    );
-    assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
-    assert_eq!(
-        world.collect_loot(ControllerId(99), TARGET),
-        Err(LootError::UnknownController)
-    );
-    assert_eq!(
-        world.collect_loot(TARGET_CTL, TARGET),
-        Err(LootError::CollectorDefeated)
-    );
-    assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::OutOfRange)
-    );
-    assert_eq!(world.health(TARGET), Some(0));
-    assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Ok(LootCollected {
-            collector: PLAYER,
-            defeated: TARGET,
-            item: Item::Hide
-        })
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NoLoot)
-    );
-    assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
-}
-
-#[test]
-fn autonomous_actions_are_ordered_and_use_fresh_observations() {
-    const TARGET_ID: ActorId = ActorId(9);
-
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    #[test]
+    fn duplicate_admission_preserves_the_live_actor() {
         let mut world = World::default();
-        for id in admission {
-            // Controller order deliberately differs from actor order.
-            let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
-            world
-                .admit(
-                    ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
-                )
-                .unwrap();
-        }
         world
-    }
-
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
+            world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
+            Err(AdmissionError::ActorAlreadyExists)
         );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
     }
 
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
-    let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
-        .into_iter()
-        .map(|controller| {
-            let outcome = manual.submit(controller, intended);
-            assert!(outcome.is_ok());
-            AutonomousReport::Action(ActionReport {
-                controller,
-                outcome,
-            })
-        })
-        .collect();
-    assert_eq!(manual.health(TARGET_ID), Some(0));
-
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
-    }
-}
-
-#[test]
-fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                potential_drop: Some(Item::IronOre),
-                ..actor(TARGET_CTL, 17, 13, NEAR)
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
-        ObservedLife::Alive(17.try_into().unwrap())
-    );
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
-        Liveness::Alive
-    );
-    attack(&mut world, PLAYER_CTL, TARGET).unwrap();
-    world.collect_loot(PLAYER_CTL, TARGET).unwrap();
-    let observer = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(observer.own.inventory_items, 1);
-    assert_eq!(observer.target.liveness, Liveness::Dead);
-}
-
-#[test]
-fn removal_clears_assignment_and_autonomous_target_references() {
-    let mut world = World::default();
-    let target = actor(TARGET_CTL, 80, 20, NEAR);
-    let controller = ActorSetup {
-        mode: ControlMode::Autonomous { target: None },
-        ..actor(PLAYER_CTL, 100, 15, ORIGIN)
-    };
-    world.admit(TARGET, target).unwrap();
-    world.admit(PLAYER, controller).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    assert_eq!(
-        world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(
-        world.create_route_request(PLAYER_CTL, FAR),
-        Err(RouteRequestError::NotExternal)
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NotExternal)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world.remove(TARGET).unwrap();
-    assert_eq!(
-        world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
-        Err(ActionError::UnknownController)
-    );
-    world.admit(TARGET, target).unwrap();
-    assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
-    world.remove(PLAYER).unwrap();
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 15, ORIGIN))
-        .unwrap();
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
-}
-
-#[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
-    let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
-        .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
-}
-```
-
-#### `tests/combat.rs` — test
-
-Source: `lessons/authoritative-world/135-scope-controller-observations/tests/combat.rs`
-
-```rust
-use rust_daily_lesson::*;
-use std::time::Duration;
-
-const PLAYER: ActorId = ActorId(1);
-const PLAYER_CTL: ControllerId = ControllerId(10);
-const TARGET_CTL: ControllerId = ControllerId(20);
-const TARGET: ActorId = ActorId(2);
-const ORIGIN: Position = Position { x: 0, y: 0 };
-const NEAR: Position = Position { x: 1, y: 0 };
-const FAR: Position = Position { x: 5, y: 0 };
-
-fn actor(
-    controller: ControllerId,
-    health: u16,
-    attack_power: u16,
-    position: Position,
-) -> ActorSetup {
-    ActorSetup {
-        mode: ControlMode::External,
-        controller,
-        health: health.try_into().unwrap(),
-        attack_power,
-        position,
-        armor: 0,
-        exposed: false,
-        potential_drop: None,
-    }
-}
-fn attack(
-    world: &mut World,
-    controller: ControllerId,
-    target: ActorId,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Attack { target })
-}
-
-fn relocate(
-    world: &mut World,
-    controller: ControllerId,
-    destination: Position,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Move { destination })
-}
-
-#[test]
-fn attack_eligibility_uses_current_living_participants_and_range() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, PLAYER),
-        Err(ActionError::SelfTarget)
-    );
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::OutOfRange)
-    );
-    assert_eq!(world.health(TARGET), Some(20));
-    assert!(relocate(&mut world, TARGET_CTL, NEAR).is_ok());
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::TargetDefeated)
-    );
-    assert_eq!(
-        attack(&mut world, TARGET_CTL, PLAYER),
-        Err(ActionError::ActorDefeated)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-}
-
-#[test]
-fn elapsed_time_is_monotonic_and_clock_overflow_is_atomic() {
-    let mut world = World::default();
-    world.advance(Duration::from_secs(9)).unwrap();
-    world.advance(Duration::ZERO).unwrap();
-    world.advance(Duration::from_secs(1)).unwrap();
-    assert_eq!(world.now(), Duration::from_secs(10));
-    assert_eq!(world.advance(Duration::MAX), Err(ClockOverflow));
-    assert_eq!(world.now(), Duration::from_secs(10));
-}
-
-#[test]
-fn critical_rolls_are_explicit_and_reproducible() {
-    let facts = DamageFacts {
-        power: 21,
-        armor: 8,
-        exposed: true,
-    };
-    assert_eq!(damage_amount(facts, AttackRoll::Normal), 19);
-    assert_eq!(damage_amount(facts, AttackRoll::Critical), 38);
-    assert_eq!(
-        damage_amount(
-            DamageFacts {
-                power: 3,
-                armor: 4,
-                exposed: true
-            },
-            AttackRoll::Critical
-        ),
-        0
-    );
-    assert_eq!(
-        damage_amount(
-            DamageFacts {
-                power: u16::MAX,
-                armor: 0,
-                exposed: false
-            },
-            AttackRoll::Critical
-        ),
-        u16::MAX
-    );
-    fn first_attack(seed: u64) -> (ActionOutcome, u16) {
-        let mut world = World::with_roll_seed(seed);
+    #[test]
+    fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
+        let mut world = World::default();
         world
             .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
             .unwrap();
         world
             .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
             .unwrap();
-        let hit = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
-        (hit, world.health(TARGET).unwrap())
-    }
-    assert_eq!(first_attack(0).1, 60);
-    let first = first_attack(8);
-    assert_eq!(first.1, 40);
-    assert_eq!(first, first_attack(8));
-}
-
-#[test]
-fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
-    let mut world = World::with_roll_seed(1); // Normal, then critical.
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                armor: 20,
-                ..actor(TARGET_CTL, 100, 10, NEAR)
-            },
-        )
-        .unwrap();
-    let other = ActorId(3);
-    world
-        .admit(other, actor(ControllerId(30), 100, 10, NEAR))
-        .unwrap();
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
-    );
-    let follow_up = Intent::Attack { target: other };
-    assert_eq!(
-        world.submit(PLAYER_CTL, follow_up),
-        Err(ActionError::CoolingDown)
-    );
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
-    assert_eq!(world.health(other), Some(60));
-    assert_eq!(
-        world.life_of(TARGET),
-        Some(ActorLife::Alive {
-            health: 100.try_into().unwrap(),
-            potential_drop: None
-        })
-    );
-}
-
-#[test]
-fn each_committed_attack_owns_its_history() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
-        .unwrap();
-    let hit = Intent::Attack { target: TARGET };
-    let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
-        panic!("expected combat");
-    };
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
-        panic!("expected combat");
-    };
-    assert_eq!(world.health(TARGET), Some(40));
-    world.remove(TARGET).unwrap();
-    assert_eq!(world.health(TARGET), None);
-    for (outcome, health) in [(first, 70), (second, 40)] {
-        let AttackOutcome::Applied(hit) = outcome else {
-            panic!("expected a committed hit");
-        };
-        assert_eq!(hit.source(), PLAYER);
-        assert_eq!(hit.target(), TARGET);
-        assert_eq!(hit.damage().get(), 30);
         assert_eq!(
-            hit.target_state(),
-            PostHitState::Survived(health.try_into().unwrap())
+            world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
+            Err(AdmissionError::ControllerAlreadyAssigned)
+        );
+        assert_eq!(
+            attack(&mut world, ControllerId(99), PLAYER),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
+        assert_eq!(world.health(PLAYER), Some(87));
+    }
+
+    #[test]
+    fn only_the_assigned_living_actor_can_move() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
+            .unwrap();
+        assert_eq!(
+            relocate(&mut world, ControllerId(99), FAR),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(
+            relocate(&mut world, PLAYER_CTL, ORIGIN),
+            Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
+                actor: PLAYER
+            }))
+        );
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            relocate(&mut world, TARGET_CTL, FAR),
+            Err(ActionError::ActorDefeated)
+        );
+        assert_eq!(world.position(TARGET), Some(NEAR));
+        let first = relocate(&mut world, PLAYER_CTL, FAR);
+        relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
+        assert_eq!(
+            first,
+            Ok(ActionOutcome::Movement(MovementOutcome::Moved {
+                actor: PLAYER,
+                from: ORIGIN,
+                to: FAR
+            }))
+        );
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
+    }
+
+    #[test]
+    fn loot_is_an_independent_authorized_transfer() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    potential_drop: Some(Item::Hide),
+                    ..actor(TARGET_CTL, 20, 13, NEAR)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::TargetAlive)
+        );
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            world.life_of(TARGET),
+            Some(ActorLife::Dead {
+                loot: Some(Item::Hide)
+            })
+        );
+        assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
+        assert_eq!(
+            world.collect_loot(ControllerId(99), TARGET),
+            Err(LootError::UnknownController)
+        );
+        assert_eq!(
+            world.collect_loot(TARGET_CTL, TARGET),
+            Err(LootError::CollectorDefeated)
+        );
+        assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::OutOfRange)
+        );
+        assert_eq!(world.health(TARGET), Some(0));
+        assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Ok(LootCollected {
+                collector: PLAYER,
+                defeated: TARGET,
+                item: Item::Hide
+            })
+        );
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::NoLoot)
+        );
+        assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
+    }
+
+    #[test]
+    fn autonomous_actions_are_ordered_and_use_fresh_observations() {
+        const TARGET_ID: ActorId = ActorId(9);
+
+        fn scenario(admission: [u32; 4]) -> World {
+            let mut world = World::default();
+            for id in admission {
+                // Actor order differs from controller order; the third controller must not act.
+                let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
+                world
+                    .admit(
+                        ActorId(id),
+                        actor(ControllerId(controller), health, 20, ORIGIN),
+                    )
+                    .unwrap();
+            }
+            world
+        }
+
+        let mut manual = scenario([1, 2, 3, 9]);
+        let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
+            .into_iter()
+            .map(|controller| {
+                let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
+                assert!(outcome.is_ok());
+                AutonomousReport::Action(ActionReport {
+                    controller,
+                    outcome,
+                })
+            })
+            .collect();
+        assert_eq!(manual.health(TARGET_ID), Some(0));
+
+        for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+            for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+                let mut world = scenario(admission);
+                let mut roster = BTreeMap::new();
+                for id in insertion {
+                    roster.insert(ControllerId(id), TARGET_ID);
+                }
+                assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+                assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    potential_drop: Some(Item::IronOre),
+                    ..actor(TARGET_CTL, 17, 13, NEAR)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+            ObservedLife::Alive(17.try_into().unwrap())
+        );
+        assert_eq!(
+            world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+            Liveness::Alive
+        );
+        attack(&mut world, PLAYER_CTL, TARGET).unwrap();
+        world.collect_loot(PLAYER_CTL, TARGET).unwrap();
+        let observer = world.observe(PLAYER_CTL, TARGET).unwrap();
+        assert_eq!(observer.own.inventory_items, 1);
+        assert_eq!(observer.target.liveness, Liveness::Dead);
+    }
+
+    #[test]
+    fn removal_invalidates_submissions_but_does_not_edit_the_host_roster() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let mut roster = BTreeMap::from([(PLAYER_CTL, TARGET), (TARGET_CTL, PLAYER)]);
+        world.remove(TARGET).unwrap();
+        assert_eq!(
+            world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(
+            run_autonomous_pass(&mut world, &roster),
+            [
+                AutonomousReport::ObservationRejected {
+                    controller: PLAYER_CTL,
+                    error: ObservationError::UnknownActor(TARGET)
+                },
+                AutonomousReport::ObservationRejected {
+                    controller: TARGET_CTL,
+                    error: ObservationError::UnknownController
+                },
+            ]
+        );
+        // The host retires both the old target and the removed controller's scheduling entry.
+        assert_eq!(roster.remove(&PLAYER_CTL), Some(TARGET));
+        assert_eq!(roster.remove(&TARGET_CTL), Some(PLAYER));
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        assert!(run_autonomous_pass(&mut world, &roster).is_empty());
+    }
+
+    #[test]
+    fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
+        let mut world = World::default();
+        let missing_target = ActorId(99);
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let unknown_controller = ControllerId(0);
+
+        assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .unwrap();
+        let roster = BTreeMap::from([
+            (unknown_controller, TARGET),
+            (TARGET_CTL, missing_target),
+            (PLAYER_CTL, TARGET),
+        ]);
+        assert_eq!(
+            run_autonomous_pass(&mut world, &roster),
+            [
+                AutonomousReport::ObservationRejected {
+                    controller: unknown_controller,
+                    error: ObservationError::UnknownController
+                },
+                AutonomousReport::Action(ActionReport {
+                    controller: PLAYER_CTL,
+                    outcome: Err(ActionError::CoolingDown)
+                }),
+                AutonomousReport::ObservationRejected {
+                    controller: TARGET_CTL,
+                    error: ObservationError::UnknownActor(missing_target)
+                },
+            ]
+        );
+        assert_eq!(world.health(TARGET), Some(60));
+    }
+
+    #[test]
+    fn defeated_participants_remain_observable() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
+            .unwrap();
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .unwrap();
+        assert_eq!(
+            world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+            Liveness::Dead
+        );
+        assert_eq!(
+            world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+            ObservedLife::Dead
         );
     }
-    let events: Vec<_> = [first, second]
-        .into_iter()
-        .flat_map(AttackOutcome::damage_consequence)
-        .collect();
-    assert_eq!(
-        project_combat(&events),
-        [
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 70
-            },
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 40
-            },
-        ]
-    );
 }
 
-#[test]
-fn a_cooldown_is_ready_at_the_exact_deadline_but_not_one_nanosecond_before() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
-        .unwrap();
-    let start = Duration::from_nanos(67);
-    let hit = Intent::Attack { target: TARGET };
-    world.advance(start).unwrap();
-    assert!(world.submit(PLAYER_CTL, hit).is_ok());
-    world
-        .advance(ATTACK_COOLDOWN - Duration::from_nanos(1))
-        .unwrap();
-    assert_eq!(world.submit(PLAYER_CTL, hit), Err(ActionError::CoolingDown));
-    world.advance(Duration::from_nanos(1)).unwrap();
-    assert!(world.submit(PLAYER_CTL, hit).is_ok());
+mod combat {
+    use rust_daily_lesson::*;
+    use std::time::Duration;
+
+    const PLAYER: ActorId = ActorId(1);
+    const PLAYER_CTL: ControllerId = ControllerId(10);
+    const TARGET_CTL: ControllerId = ControllerId(20);
+    const TARGET: ActorId = ActorId(2);
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    const NEAR: Position = Position { x: 1, y: 0 };
+    const FAR: Position = Position { x: 5, y: 0 };
+
+    fn actor(
+        controller: ControllerId,
+        health: u16,
+        attack_power: u16,
+        position: Position,
+    ) -> ActorSetup {
+        ActorSetup {
+            controller,
+            health: health.try_into().unwrap(),
+            attack_power,
+            position,
+            armor: 0,
+            exposed: false,
+            potential_drop: None,
+        }
+    }
+    fn attack(
+        world: &mut World,
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Attack { target })
+    }
+
+    fn relocate(
+        world: &mut World,
+        controller: ControllerId,
+        destination: Position,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Move { destination })
+    }
+
+    #[test]
+    fn attack_eligibility_uses_current_living_participants_and_range() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, PLAYER),
+            Err(ActionError::SelfTarget)
+        );
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::OutOfRange)
+        );
+        assert_eq!(world.health(TARGET), Some(20));
+        assert!(relocate(&mut world, TARGET_CTL, NEAR).is_ok());
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::TargetDefeated)
+        );
+        assert_eq!(
+            attack(&mut world, TARGET_CTL, PLAYER),
+            Err(ActionError::ActorDefeated)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+    }
+
+    #[test]
+    fn elapsed_time_is_monotonic_and_clock_overflow_is_atomic() {
+        let mut world = World::default();
+        world.advance(Duration::from_secs(9)).unwrap();
+        world.advance(Duration::ZERO).unwrap();
+        world.advance(Duration::from_secs(1)).unwrap();
+        assert_eq!(world.now(), Duration::from_secs(10));
+        assert_eq!(world.advance(Duration::MAX), Err(ClockOverflow));
+        assert_eq!(world.now(), Duration::from_secs(10));
+    }
+
+    #[test]
+    fn critical_rolls_are_explicit_and_reproducible() {
+        let facts = DamageFacts {
+            power: 21,
+            armor: 8,
+            exposed: true,
+        };
+        assert_eq!(damage_amount(facts, AttackRoll::Normal), 19);
+        assert_eq!(damage_amount(facts, AttackRoll::Critical), 38);
+        assert_eq!(
+            damage_amount(
+                DamageFacts {
+                    power: 3,
+                    armor: 4,
+                    exposed: true
+                },
+                AttackRoll::Critical
+            ),
+            0
+        );
+        assert_eq!(
+            damage_amount(
+                DamageFacts {
+                    power: u16::MAX,
+                    armor: 0,
+                    exposed: false
+                },
+                AttackRoll::Critical
+            ),
+            u16::MAX
+        );
+        fn first_attack(seed: u64) -> (ActionOutcome, u16) {
+            let mut world = World::with_roll_seed(seed);
+            world
+                .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+                .unwrap();
+            world
+                .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+                .unwrap();
+            let hit = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
+            (hit, world.health(TARGET).unwrap())
+        }
+        assert_eq!(first_attack(0).1, 60);
+        let first = first_attack(8);
+        assert_eq!(first.1, 40);
+        assert_eq!(first, first_attack(8));
+    }
+
+    #[test]
+    fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
+        let mut world = World::with_roll_seed(1); // Normal, then critical.
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    armor: 20,
+                    ..actor(TARGET_CTL, 100, 10, NEAR)
+                },
+            )
+            .unwrap();
+        let other = ActorId(3);
+        world
+            .admit(other, actor(ControllerId(30), 100, 10, NEAR))
+            .unwrap();
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
+        );
+        let follow_up = Intent::Attack { target: other };
+        assert_eq!(
+            world.submit(PLAYER_CTL, follow_up),
+            Err(ActionError::CoolingDown)
+        );
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
+        assert_eq!(world.health(other), Some(60));
+        assert_eq!(
+            world.life_of(TARGET),
+            Some(ActorLife::Alive {
+                health: 100.try_into().unwrap(),
+                potential_drop: None
+            })
+        );
+    }
+
+    #[test]
+    fn each_committed_attack_owns_its_history() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
+            .unwrap();
+        let hit = Intent::Attack { target: TARGET };
+        let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
+            panic!("expected combat");
+        };
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
+            panic!("expected combat");
+        };
+        assert_eq!(world.health(TARGET), Some(40));
+        world.remove(TARGET).unwrap();
+        assert_eq!(world.health(TARGET), None);
+        for (outcome, health) in [(first, 70), (second, 40)] {
+            let AttackOutcome::Applied(hit) = outcome else {
+                panic!("expected a committed hit");
+            };
+            assert_eq!(hit.source(), PLAYER);
+            assert_eq!(hit.target(), TARGET);
+            assert_eq!(hit.damage().get(), 30);
+            assert_eq!(
+                hit.target_state(),
+                PostHitState::Survived(health.try_into().unwrap())
+            );
+        }
+        let events: Vec<_> = [first, second]
+            .into_iter()
+            .flat_map(AttackOutcome::damage_consequence)
+            .collect();
+        assert_eq!(
+            project_combat(&events),
+            [
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 70
+                },
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 40
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cooldown_is_ready_at_the_exact_deadline_but_not_one_nanosecond_before() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let start = Duration::from_nanos(67);
+        let hit = Intent::Attack { target: TARGET };
+        world.advance(start).unwrap();
+        assert!(world.submit(PLAYER_CTL, hit).is_ok());
+        world
+            .advance(ATTACK_COOLDOWN - Duration::from_nanos(1))
+            .unwrap();
+        assert_eq!(world.submit(PLAYER_CTL, hit), Err(ActionError::CoolingDown));
+        world.advance(Duration::from_nanos(1)).unwrap();
+        assert!(world.submit(PLAYER_CTL, hit).is_ok());
+    }
 }
 ```
 
@@ -72317,7 +69250,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -72417,7 +69349,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -72431,16 +69362,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&mut world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
@@ -72597,12 +69523,8 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
       "dependencySet": "std",
       "testFiles": [
         {
-          "path": "tests/world.rs",
-          "sourcePath": "tests/world.rs"
-        },
-        {
-          "path": "tests/combat.rs",
-          "sourcePath": "tests/combat.rs"
+          "path": "tests/gameplay.rs",
+          "sourcePath": "tests/gameplay.rs"
         },
         {
           "path": "tests/navigation.rs",
@@ -72665,9 +69587,9 @@ fn main() {}
 
 ### Authored solution
 
-#### `src/observation.rs`
+#### `src/world/observation.rs`
 
-Source: `lessons/authoritative-world/135-scope-controller-observations/solution/src/observation.rs`
+Source: `lessons/authoritative-world/135-scope-controller-observations/solution/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -72783,7 +69705,7 @@ Combat now supplies a sealed Defeated consequence derived from an applied hit. T
 
 ### Task
 
-Edit ClientProjection::render in src/publication.rs. Trace the two paths that can emit ClientUpdate::Defeated. Keep the Health update for every DamageApplied fact, including a lethal hit, and emit Defeated only for CombatFact::Defeated. Do not deduplicate the vector or change combat. If you need to check the authoritative producer, read AttackOutcome::defeat_consequence in src/world/attack.rs.
+Edit ClientProjection::render in src/publication.rs. Trace the two paths that can emit ClientUpdate::Defeated. Keep the Health update for every DamageApplied fact, including a lethal hit, and emit Defeated only for CombatFact::Defeated. Do not deduplicate the vector or change combat. If you need to check the authoritative producer, read AttackOutcome::defeat_consequence in src/world/consequences.rs.
 
 ### Concept context
 
@@ -72846,6 +69768,52 @@ fn project_with<P: CombatProjection>(
 
 pub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {
     project_with(events, ClientProjection)
+}
+```
+
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+use crate::{ActorId, PostHitState};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+    Defeated { actor: ActorId },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+
+impl AttackOutcome {
+    pub fn defeat_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Applied(attack) if attack.target_state() == PostHitState::Defeated => {
+                Some(CombatConsequence(CombatFact::Defeated {
+                    actor: attack.target(),
+                }))
+            }
+            _ => None,
+        }
+    }
 }
 ```
 
@@ -72969,42 +69937,67 @@ impl World {
         }
     }
 }
+```
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
+#### `src/policy.rs` — readonly
 
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
+Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/policy.rs`
+
+```rust
+use std::collections::BTreeMap;
+
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-    Defeated { actor: ActorId },
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
 }
 
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
 }
 
-impl AttackOutcome {
-    pub fn defeat_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Applied(attack) if attack.target_state == PostHitState::Defeated => {
-                Some(CombatConsequence(CombatFact::Defeated {
-                    actor: attack.target,
-                }))
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
             }
-            _ => None,
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
         }
     }
+    reports
 }
 ```
 
@@ -73039,7 +70032,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -73047,9 +70039,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -73066,11 +70055,8 @@ pub use worker::*;
 mod publication;
 pub use publication::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
+mod policy;
+pub use policy::*;
 ```
 
 #### `src/combat.rs` — readonly
@@ -73081,6 +70067,33 @@ Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/c
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -73155,33 +70168,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -73201,9 +70187,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/observation.rs`
+Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -73390,67 +70376,56 @@ pub fn select_worker<'a>(
 Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/world.rs`
 
 ```rust
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
 #[cfg(test)]
 mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
+struct Actor {
     generation: u64,
     route_revision: u64,
     controller: ControllerId,
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
     GenerationExhausted,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
     generation: u64,
@@ -73458,19 +70433,10 @@ pub struct World {
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         let generation = self
@@ -73492,10 +70458,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         self.generation = generation;
         Ok(())
     }
@@ -73512,30 +70475,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -73548,13 +70493,6 @@ impl World {
     pub fn remove(&mut self, id: ActorId) -> Result<(), RemovalError> {
         let actor = self.actors.remove(&id).ok_or(RemovalError::UnknownActor)?;
         self.controllers.remove(&actor.controller);
-        for assignment in self.controllers.values_mut() {
-            if let ControlMode::Autonomous { target } = &mut assignment.mode
-                && *target == Some(id)
-            {
-                *target = None;
-            }
-        }
         Ok(())
     }
 }
@@ -73596,7 +70534,6 @@ mod domain_regression {
     fn setup(id: u32) -> ActorSetup {
         ActorSetup {
             controller: ControllerId(id),
-            mode: ControlMode::External,
             health: 20.try_into().unwrap(),
             position: Position { x: 0, y: 0 },
             attack_power: 5,
@@ -73609,29 +70546,13 @@ mod domain_regression {
     #[test]
     fn rejected_admissions_never_consume_a_generation_or_install_an_assignment() {
         let mut world = World {
-            generation: u64::MAX - 1,
+            generation: u64::MAX - 2,
             ..World::default()
         };
         let actor = ActorId(1);
         let fresh = ActorId(2);
-        let unknown = ActorId(99);
-        assert_eq!(
-            world.admit(
-                actor,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(unknown)
-                    },
-                    ..setup(1)
-                }
-            ),
-            Err(AdmissionError::UnknownAutonomousTarget)
-        );
-        assert_eq!(world.generation, u64::MAX - 1);
-        assert_eq!(world.life_of(actor), None);
-        assert_eq!(world.actor_for(ControllerId(1)), None);
         world.admit(actor, setup(1)).unwrap();
-        assert_eq!(world.actors[&actor].generation, u64::MAX);
+        assert_eq!(world.actors[&actor].generation, u64::MAX - 1);
         assert_eq!(
             world.admit(actor, setup(2)),
             Err(AdmissionError::ActorAlreadyExists)
@@ -73640,50 +70561,19 @@ mod domain_regression {
             world.admit(fresh, setup(1)),
             Err(AdmissionError::ControllerAlreadyAssigned)
         );
-        assert_eq!(
-            world.admit(fresh, setup(2)),
-            Err(AdmissionError::GenerationExhausted)
-        );
-        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.generation, u64::MAX - 1);
         assert_eq!(world.life_of(fresh), None);
         assert_eq!(world.actor_for(ControllerId(1)), Some(actor));
         assert_eq!(world.actor_for(ControllerId(2)), None);
-    }
-
-    #[test]
-    fn observation_reports_the_missing_participant_instead_of_skipping_the_bot() {
-        let mut world = World::default();
-        let target = ActorId(1);
-        let bot = ActorId(2);
-        let controller = ControllerId(2);
-        world.admit(target, setup(1)).unwrap();
-        world
-            .admit(
-                bot,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(target),
-                    },
-                    ..setup(2)
-                },
-            )
-            .unwrap();
-
-        // Public removal clears assignments. Inject an inconsistent registry so
-        // the defensive lookup can be checked without weakening that public contract.
-        world.actors.remove(&bot).unwrap();
+        world.admit(fresh, setup(2)).unwrap();
+        assert_eq!(world.actors[&fresh].generation, u64::MAX);
         assert_eq!(
-            world.observe(controller, target),
-            Err(crate::ObservationError::UnknownActor(bot))
+            world.admit(ActorId(3), setup(3)),
+            Err(AdmissionError::GenerationExhausted)
         );
-        assert_eq!(
-            world.run_autonomous(),
-            [AutonomousReport::ObservationRejected {
-                controller,
-                error: crate::ObservationError::UnknownActor(bot),
-            }]
-        );
-        assert_eq!(world.health(target), Some(20));
+        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.life_of(ActorId(3)), None);
+        assert_eq!(world.actor_for(ControllerId(3)), None);
     }
 
     #[test]
@@ -73727,7 +70617,6 @@ mod domain_regression {
 Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -73742,7 +70631,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -73771,11 +70659,8 @@ fn rejected_preparation_preserves_installed_random_state() {
 Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{
-    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
-    Position,
-};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -73783,21 +70668,10 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -73805,15 +70679,6 @@ pub enum ActionError {
     CoolingDown,
     ClockOverflow,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73845,11 +70710,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -73862,81 +70729,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionReport {
-    pub controller: ControllerId,
-    pub outcome: Result<ActionOutcome, ActionError>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AutonomousReport {
-    Action(ActionReport),
-    ObservationRejected {
-        controller: ControllerId,
-        error: ObservationError,
-    },
-}
-
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
-            }
-        }
-        reports
-    }
-}
 ```
 
 #### `src/world/loot.rs` — readonly
@@ -73944,13 +70736,12 @@ impl World {
 Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -74014,17 +70805,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -74034,13 +70818,12 @@ impl From<AuthorityError> for LootError {
 Source: `lessons/authoritative-world/136-one-owner-per-consequence/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -74055,15 +70838,6 @@ pub enum RouteApplyError {
     StaleRevision,
     InvalidPath,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -74114,7 +70888,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -74215,616 +70991,581 @@ impl World {
 pub struct ClockOverflow;
 ```
 
-#### `tests/world.rs` — test
+#### `tests/gameplay.rs` — test
 
-Source: `lessons/authoritative-world/136-one-owner-per-consequence/tests/world.rs`
+Source: `lessons/authoritative-world/136-one-owner-per-consequence/tests/gameplay.rs`
 
 ```rust
-use rust_daily_lesson::*;
+mod world {
+    use rust_daily_lesson::*;
+    use std::collections::BTreeMap;
 
-const PLAYER: ActorId = ActorId(1);
-const PLAYER_CTL: ControllerId = ControllerId(10);
-const TARGET_CTL: ControllerId = ControllerId(20);
-const TARGET: ActorId = ActorId(2);
-const ORIGIN: Position = Position { x: 0, y: 0 };
-const NEAR: Position = Position { x: 1, y: 0 };
-const FAR: Position = Position { x: 5, y: 0 };
+    const PLAYER: ActorId = ActorId(1);
+    const PLAYER_CTL: ControllerId = ControllerId(10);
+    const TARGET_CTL: ControllerId = ControllerId(20);
+    const TARGET: ActorId = ActorId(2);
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    const NEAR: Position = Position { x: 1, y: 0 };
+    const FAR: Position = Position { x: 5, y: 0 };
 
-fn actor(
-    controller: ControllerId,
-    health: u16,
-    attack_power: u16,
-    position: Position,
-) -> ActorSetup {
-    ActorSetup {
-        mode: ControlMode::External,
-        controller,
-        health: health.try_into().unwrap(),
-        attack_power,
-        position,
-        armor: 0,
-        exposed: false,
-        potential_drop: None,
+    fn actor(
+        controller: ControllerId,
+        health: u16,
+        attack_power: u16,
+        position: Position,
+    ) -> ActorSetup {
+        ActorSetup {
+            controller,
+            health: health.try_into().unwrap(),
+            attack_power,
+            position,
+            armor: 0,
+            exposed: false,
+            potential_drop: None,
+        }
     }
-}
-fn attack(
-    world: &mut World,
-    controller: ControllerId,
-    target: ActorId,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Attack { target })
-}
+    fn attack(
+        world: &mut World,
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Attack { target })
+    }
 
-fn relocate(
-    world: &mut World,
-    controller: ControllerId,
-    destination: Position,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Move { destination })
-}
+    fn relocate(
+        world: &mut World,
+        controller: ControllerId,
+        destination: Position,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Move { destination })
+    }
 
-#[test]
-fn duplicate_admission_preserves_the_live_actor() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    assert_eq!(
-        world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
-        Err(AdmissionError::ActorAlreadyExists)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(world.position(PLAYER), Some(ORIGIN));
-}
-
-#[test]
-fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
-        .unwrap();
-    assert_eq!(
-        world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
-        Err(AdmissionError::ControllerAlreadyAssigned)
-    );
-    assert_eq!(
-        attack(&mut world, ControllerId(99), PLAYER),
-        Err(ActionError::UnknownController)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
-    assert_eq!(world.health(PLAYER), Some(87));
-}
-
-#[test]
-fn only_the_assigned_living_actor_can_move() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
-        .unwrap();
-    assert_eq!(
-        relocate(&mut world, ControllerId(99), FAR),
-        Err(ActionError::UnknownController)
-    );
-    assert_eq!(
-        relocate(&mut world, PLAYER_CTL, ORIGIN),
-        Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
-            actor: PLAYER
-        }))
-    );
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        relocate(&mut world, TARGET_CTL, FAR),
-        Err(ActionError::ActorDefeated)
-    );
-    assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = relocate(&mut world, PLAYER_CTL, FAR);
-    relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
-    assert_eq!(
-        first,
-        Ok(ActionOutcome::Movement(MovementOutcome::Moved {
-            actor: PLAYER,
-            from: ORIGIN,
-            to: FAR
-        }))
-    );
-    assert_eq!(world.position(PLAYER), Some(ORIGIN));
-}
-
-#[test]
-fn loot_is_an_independent_authorized_transfer() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                potential_drop: Some(Item::Hide),
-                ..actor(TARGET_CTL, 20, 13, NEAR)
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::TargetAlive)
-    );
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        world.life_of(TARGET),
-        Some(ActorLife::Dead {
-            loot: Some(Item::Hide)
-        })
-    );
-    assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
-    assert_eq!(
-        world.collect_loot(ControllerId(99), TARGET),
-        Err(LootError::UnknownController)
-    );
-    assert_eq!(
-        world.collect_loot(TARGET_CTL, TARGET),
-        Err(LootError::CollectorDefeated)
-    );
-    assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::OutOfRange)
-    );
-    assert_eq!(world.health(TARGET), Some(0));
-    assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Ok(LootCollected {
-            collector: PLAYER,
-            defeated: TARGET,
-            item: Item::Hide
-        })
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NoLoot)
-    );
-    assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
-}
-
-#[test]
-fn autonomous_actions_are_ordered_and_use_fresh_observations() {
-    const TARGET_ID: ActorId = ActorId(9);
-
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    #[test]
+    fn duplicate_admission_preserves_the_live_actor() {
         let mut world = World::default();
-        for id in admission {
-            // Controller order deliberately differs from actor order.
-            let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
-            world
-                .admit(
-                    ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
-                )
-                .unwrap();
-        }
         world
-    }
-
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
+            world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
+            Err(AdmissionError::ActorAlreadyExists)
         );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
     }
 
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
-    let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
-        .into_iter()
-        .map(|controller| {
-            let outcome = manual.submit(controller, intended);
-            assert!(outcome.is_ok());
-            AutonomousReport::Action(ActionReport {
-                controller,
-                outcome,
+    #[test]
+    fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        assert_eq!(
+            world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
+            Err(AdmissionError::ControllerAlreadyAssigned)
+        );
+        assert_eq!(
+            attack(&mut world, ControllerId(99), PLAYER),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
+        assert_eq!(world.health(PLAYER), Some(87));
+    }
+
+    #[test]
+    fn only_the_assigned_living_actor_can_move() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
+            .unwrap();
+        assert_eq!(
+            relocate(&mut world, ControllerId(99), FAR),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(
+            relocate(&mut world, PLAYER_CTL, ORIGIN),
+            Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
+                actor: PLAYER
+            }))
+        );
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            relocate(&mut world, TARGET_CTL, FAR),
+            Err(ActionError::ActorDefeated)
+        );
+        assert_eq!(world.position(TARGET), Some(NEAR));
+        let first = relocate(&mut world, PLAYER_CTL, FAR);
+        relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
+        assert_eq!(
+            first,
+            Ok(ActionOutcome::Movement(MovementOutcome::Moved {
+                actor: PLAYER,
+                from: ORIGIN,
+                to: FAR
+            }))
+        );
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
+    }
+
+    #[test]
+    fn loot_is_an_independent_authorized_transfer() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    potential_drop: Some(Item::Hide),
+                    ..actor(TARGET_CTL, 20, 13, NEAR)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::TargetAlive)
+        );
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            world.life_of(TARGET),
+            Some(ActorLife::Dead {
+                loot: Some(Item::Hide)
             })
-        })
-        .collect();
-    assert_eq!(manual.health(TARGET_ID), Some(0));
-
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+        );
+        assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
+        assert_eq!(
+            world.collect_loot(ControllerId(99), TARGET),
+            Err(LootError::UnknownController)
+        );
+        assert_eq!(
+            world.collect_loot(TARGET_CTL, TARGET),
+            Err(LootError::CollectorDefeated)
+        );
+        assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::OutOfRange)
+        );
+        assert_eq!(world.health(TARGET), Some(0));
+        assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Ok(LootCollected {
+                collector: PLAYER,
+                defeated: TARGET,
+                item: Item::Hide
+            })
+        );
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::NoLoot)
+        );
+        assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
     }
-}
 
-#[test]
-fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                potential_drop: Some(Item::IronOre),
-                ..actor(TARGET_CTL, 17, 13, NEAR)
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
-        ObservedLife::Alive(17.try_into().unwrap())
-    );
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
-        Liveness::Alive
-    );
-    attack(&mut world, PLAYER_CTL, TARGET).unwrap();
-    world.collect_loot(PLAYER_CTL, TARGET).unwrap();
-    let observer = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(observer.own.inventory_items, 1);
-    assert_eq!(observer.target.liveness, Liveness::Dead);
-}
+    #[test]
+    fn autonomous_actions_are_ordered_and_use_fresh_observations() {
+        const TARGET_ID: ActorId = ActorId(9);
 
-#[test]
-fn removal_clears_assignment_and_autonomous_target_references() {
-    let mut world = World::default();
-    let target = actor(TARGET_CTL, 80, 20, NEAR);
-    let controller = ActorSetup {
-        mode: ControlMode::Autonomous { target: None },
-        ..actor(PLAYER_CTL, 100, 15, ORIGIN)
-    };
-    world.admit(TARGET, target).unwrap();
-    world.admit(PLAYER, controller).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    assert_eq!(
-        world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(
-        world.create_route_request(PLAYER_CTL, FAR),
-        Err(RouteRequestError::NotExternal)
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NotExternal)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world.remove(TARGET).unwrap();
-    assert_eq!(
-        world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
-        Err(ActionError::UnknownController)
-    );
-    world.admit(TARGET, target).unwrap();
-    assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
-    world.remove(PLAYER).unwrap();
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 15, ORIGIN))
-        .unwrap();
-    assert!(
+        fn scenario(admission: [u32; 4]) -> World {
+            let mut world = World::default();
+            for id in admission {
+                // Actor order differs from controller order; the third controller must not act.
+                let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
+                world
+                    .admit(
+                        ActorId(id),
+                        actor(ControllerId(controller), health, 20, ORIGIN),
+                    )
+                    .unwrap();
+            }
+            world
+        }
+
+        let mut manual = scenario([1, 2, 3, 9]);
+        let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
+            .into_iter()
+            .map(|controller| {
+                let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
+                assert!(outcome.is_ok());
+                AutonomousReport::Action(ActionReport {
+                    controller,
+                    outcome,
+                })
+            })
+            .collect();
+        assert_eq!(manual.health(TARGET_ID), Some(0));
+
+        for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+            for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+                let mut world = scenario(admission);
+                let mut roster = BTreeMap::new();
+                for id in insertion {
+                    roster.insert(ControllerId(id), TARGET_ID);
+                }
+                assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+                assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    potential_drop: Some(Item::IronOre),
+                    ..actor(TARGET_CTL, 17, 13, NEAR)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+            ObservedLife::Alive(17.try_into().unwrap())
+        );
+        assert_eq!(
+            world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+            Liveness::Alive
+        );
+        attack(&mut world, PLAYER_CTL, TARGET).unwrap();
+        world.collect_loot(PLAYER_CTL, TARGET).unwrap();
+        let observer = world.observe(PLAYER_CTL, TARGET).unwrap();
+        assert_eq!(observer.own.inventory_items, 1);
+        assert_eq!(observer.target.liveness, Liveness::Dead);
+    }
+
+    #[test]
+    fn removal_invalidates_submissions_but_does_not_edit_the_host_roster() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let mut roster = BTreeMap::from([(PLAYER_CTL, TARGET), (TARGET_CTL, PLAYER)]);
+        world.remove(TARGET).unwrap();
+        assert_eq!(
+            world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(
+            run_autonomous_pass(&mut world, &roster),
+            [
+                AutonomousReport::ObservationRejected {
+                    controller: PLAYER_CTL,
+                    error: ObservationError::UnknownActor(TARGET)
+                },
+                AutonomousReport::ObservationRejected {
+                    controller: TARGET_CTL,
+                    error: ObservationError::UnknownController
+                },
+            ]
+        );
+        // The host retires both the old target and the removed controller's scheduling entry.
+        assert_eq!(roster.remove(&PLAYER_CTL), Some(TARGET));
+        assert_eq!(roster.remove(&TARGET_CTL), Some(PLAYER));
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        assert!(run_autonomous_pass(&mut world, &roster).is_empty());
+    }
+
+    #[test]
+    fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
+        let mut world = World::default();
+        let missing_target = ActorId(99);
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let unknown_controller = ControllerId(0);
+
+        assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
         world
             .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
-}
+            .unwrap();
+        let roster = BTreeMap::from([
+            (unknown_controller, TARGET),
+            (TARGET_CTL, missing_target),
+            (PLAYER_CTL, TARGET),
+        ]);
+        assert_eq!(
+            run_autonomous_pass(&mut world, &roster),
+            [
+                AutonomousReport::ObservationRejected {
+                    controller: unknown_controller,
+                    error: ObservationError::UnknownController
+                },
+                AutonomousReport::Action(ActionReport {
+                    controller: PLAYER_CTL,
+                    outcome: Err(ActionError::CoolingDown)
+                }),
+                AutonomousReport::ObservationRejected {
+                    controller: TARGET_CTL,
+                    error: ObservationError::UnknownActor(missing_target)
+                },
+            ]
+        );
+        assert_eq!(world.health(TARGET), Some(60));
+    }
 
-#[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
-    let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
-        .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
-}
-```
-
-#### `tests/combat.rs` — test
-
-Source: `lessons/authoritative-world/136-one-owner-per-consequence/tests/combat.rs`
-
-```rust
-use rust_daily_lesson::*;
-use std::time::Duration;
-
-const PLAYER: ActorId = ActorId(1);
-const PLAYER_CTL: ControllerId = ControllerId(10);
-const TARGET_CTL: ControllerId = ControllerId(20);
-const TARGET: ActorId = ActorId(2);
-const ORIGIN: Position = Position { x: 0, y: 0 };
-const NEAR: Position = Position { x: 1, y: 0 };
-const FAR: Position = Position { x: 5, y: 0 };
-
-fn actor(
-    controller: ControllerId,
-    health: u16,
-    attack_power: u16,
-    position: Position,
-) -> ActorSetup {
-    ActorSetup {
-        mode: ControlMode::External,
-        controller,
-        health: health.try_into().unwrap(),
-        attack_power,
-        position,
-        armor: 0,
-        exposed: false,
-        potential_drop: None,
+    #[test]
+    fn defeated_participants_remain_observable() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
+            .unwrap();
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .unwrap();
+        assert_eq!(
+            world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+            Liveness::Dead
+        );
+        assert_eq!(
+            world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+            ObservedLife::Dead
+        );
     }
 }
-fn attack(
-    world: &mut World,
-    controller: ControllerId,
-    target: ActorId,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Attack { target })
-}
 
-fn relocate(
-    world: &mut World,
-    controller: ControllerId,
-    destination: Position,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Move { destination })
-}
+mod combat {
+    use rust_daily_lesson::*;
+    use std::time::Duration;
 
-#[test]
-fn attack_eligibility_uses_current_living_participants_and_range() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, PLAYER),
-        Err(ActionError::SelfTarget)
-    );
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::OutOfRange)
-    );
-    assert_eq!(world.health(TARGET), Some(20));
-    assert!(relocate(&mut world, TARGET_CTL, NEAR).is_ok());
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::TargetDefeated)
-    );
-    assert_eq!(
-        attack(&mut world, TARGET_CTL, PLAYER),
-        Err(ActionError::ActorDefeated)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-}
+    const PLAYER: ActorId = ActorId(1);
+    const PLAYER_CTL: ControllerId = ControllerId(10);
+    const TARGET_CTL: ControllerId = ControllerId(20);
+    const TARGET: ActorId = ActorId(2);
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    const NEAR: Position = Position { x: 1, y: 0 };
+    const FAR: Position = Position { x: 5, y: 0 };
 
-#[test]
-fn a_cooldown_is_ready_at_the_exact_deadline_but_not_one_nanosecond_before() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
-        .unwrap();
-    let start = Duration::from_nanos(67);
-    let hit = Intent::Attack { target: TARGET };
-    world.advance(start).unwrap();
-    assert!(world.submit(PLAYER_CTL, hit).is_ok());
-    world
-        .advance(ATTACK_COOLDOWN - Duration::from_nanos(1))
-        .unwrap();
-    assert_eq!(world.submit(PLAYER_CTL, hit), Err(ActionError::CoolingDown));
-    world.advance(Duration::from_nanos(1)).unwrap();
-    assert!(world.submit(PLAYER_CTL, hit).is_ok());
-}
+    fn actor(
+        controller: ControllerId,
+        health: u16,
+        attack_power: u16,
+        position: Position,
+    ) -> ActorSetup {
+        ActorSetup {
+            controller,
+            health: health.try_into().unwrap(),
+            attack_power,
+            position,
+            armor: 0,
+            exposed: false,
+            potential_drop: None,
+        }
+    }
+    fn attack(
+        world: &mut World,
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Attack { target })
+    }
 
-#[test]
-fn elapsed_time_is_monotonic_and_clock_overflow_is_atomic() {
-    let mut world = World::default();
-    world.advance(Duration::from_secs(9)).unwrap();
-    world.advance(Duration::ZERO).unwrap();
-    world.advance(Duration::from_secs(1)).unwrap();
-    assert_eq!(world.now(), Duration::from_secs(10));
-    assert_eq!(world.advance(Duration::MAX), Err(ClockOverflow));
-    assert_eq!(world.now(), Duration::from_secs(10));
-}
+    fn relocate(
+        world: &mut World,
+        controller: ControllerId,
+        destination: Position,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Move { destination })
+    }
 
-#[test]
-fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
-    let mut world = World::with_roll_seed(1); // Normal, then critical.
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                armor: 20,
-                ..actor(TARGET_CTL, 100, 10, NEAR)
-            },
-        )
-        .unwrap();
-    let other = ActorId(3);
-    world
-        .admit(other, actor(ControllerId(30), 100, 10, NEAR))
-        .unwrap();
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
-    );
-    let follow_up = Intent::Attack { target: other };
-    assert_eq!(
-        world.submit(PLAYER_CTL, follow_up),
-        Err(ActionError::CoolingDown)
-    );
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
-    assert_eq!(world.health(other), Some(60));
-    assert_eq!(
-        world.life_of(TARGET),
-        Some(ActorLife::Alive {
-            health: 100.try_into().unwrap(),
-            potential_drop: None
-        })
-    );
-}
+    #[test]
+    fn attack_eligibility_uses_current_living_participants_and_range() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, PLAYER),
+            Err(ActionError::SelfTarget)
+        );
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::OutOfRange)
+        );
+        assert_eq!(world.health(TARGET), Some(20));
+        assert!(relocate(&mut world, TARGET_CTL, NEAR).is_ok());
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::TargetDefeated)
+        );
+        assert_eq!(
+            attack(&mut world, TARGET_CTL, PLAYER),
+            Err(ActionError::ActorDefeated)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+    }
 
-#[test]
-fn delayed_projection_does_not_read_present_health() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
-        .unwrap();
-    let hit = Intent::Attack { target: TARGET };
-    let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
-        panic!("expected combat");
-    };
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
-        panic!("expected combat");
-    };
-    assert_eq!(world.health(TARGET), Some(40));
-    let events: Vec<_> = [first, second]
-        .into_iter()
-        .flat_map(AttackOutcome::damage_consequence)
-        .collect();
-    assert_eq!(
-        project_combat(&events),
-        [
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 70
-            },
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 40
-            },
-        ]
-    );
-}
+    #[test]
+    fn a_cooldown_is_ready_at_the_exact_deadline_but_not_one_nanosecond_before() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let start = Duration::from_nanos(67);
+        let hit = Intent::Attack { target: TARGET };
+        world.advance(start).unwrap();
+        assert!(world.submit(PLAYER_CTL, hit).is_ok());
+        world
+            .advance(ATTACK_COOLDOWN - Duration::from_nanos(1))
+            .unwrap();
+        assert_eq!(world.submit(PLAYER_CTL, hit), Err(ActionError::CoolingDown));
+        world.advance(Duration::from_nanos(1)).unwrap();
+        assert!(world.submit(PLAYER_CTL, hit).is_ok());
+    }
 
-#[test]
-fn projection_only_renders_defeat_from_its_authoritative_event() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 31, 20, NEAR))
-        .unwrap();
-    let ActionOutcome::Attack(survived) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
-        panic!("expected combat");
-    };
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    let ActionOutcome::Attack(lethal) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
-        panic!("expected combat");
-    };
-    assert_eq!(world.health(TARGET), Some(0));
-    let death = lethal.defeat_consequence().expect("missing defeat");
-    assert!(matches!(
-        death.fact(),
-        CombatFact::Defeated { actor: TARGET }
-    ));
-    let damage = lethal.damage_consequence().expect("missing damage");
-    let health = ClientUpdate::Health {
-        actor: TARGET,
-        remaining: 0,
-    };
-    let defeated = ClientUpdate::Defeated { actor: TARGET };
-    assert_eq!(project_combat(&[damage, death]), [health, defeated]);
-    assert_eq!(project_combat(&[damage]), [health]);
-    assert_eq!(project_combat(&[death]), [defeated]);
-    assert_eq!(survived.defeat_consequence(), None);
-    assert_eq!(AttackOutcome::Blocked.defeat_consequence(), None);
+    #[test]
+    fn elapsed_time_is_monotonic_and_clock_overflow_is_atomic() {
+        let mut world = World::default();
+        world.advance(Duration::from_secs(9)).unwrap();
+        world.advance(Duration::ZERO).unwrap();
+        world.advance(Duration::from_secs(1)).unwrap();
+        assert_eq!(world.now(), Duration::from_secs(10));
+        assert_eq!(world.advance(Duration::MAX), Err(ClockOverflow));
+        assert_eq!(world.now(), Duration::from_secs(10));
+    }
+
+    #[test]
+    fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
+        let mut world = World::with_roll_seed(1); // Normal, then critical.
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    armor: 20,
+                    ..actor(TARGET_CTL, 100, 10, NEAR)
+                },
+            )
+            .unwrap();
+        let other = ActorId(3);
+        world
+            .admit(other, actor(ControllerId(30), 100, 10, NEAR))
+            .unwrap();
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
+        );
+        let follow_up = Intent::Attack { target: other };
+        assert_eq!(
+            world.submit(PLAYER_CTL, follow_up),
+            Err(ActionError::CoolingDown)
+        );
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
+        assert_eq!(world.health(other), Some(60));
+        assert_eq!(
+            world.life_of(TARGET),
+            Some(ActorLife::Alive {
+                health: 100.try_into().unwrap(),
+                potential_drop: None
+            })
+        );
+    }
+
+    #[test]
+    fn delayed_projection_does_not_read_present_health() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
+            .unwrap();
+        let hit = Intent::Attack { target: TARGET };
+        let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
+            panic!("expected combat");
+        };
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
+            panic!("expected combat");
+        };
+        assert_eq!(world.health(TARGET), Some(40));
+        let events: Vec<_> = [first, second]
+            .into_iter()
+            .flat_map(AttackOutcome::damage_consequence)
+            .collect();
+        assert_eq!(
+            project_combat(&events),
+            [
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 70
+                },
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 40
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn projection_only_renders_defeat_from_its_authoritative_event() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 31, 20, NEAR))
+            .unwrap();
+        let ActionOutcome::Attack(survived) = attack(&mut world, PLAYER_CTL, TARGET).unwrap()
+        else {
+            panic!("expected combat");
+        };
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        let ActionOutcome::Attack(lethal) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+            panic!("expected combat");
+        };
+        assert_eq!(world.health(TARGET), Some(0));
+        let death = lethal.defeat_consequence().expect("missing defeat");
+        assert!(matches!(
+            death.fact(),
+            CombatFact::Defeated { actor: TARGET }
+        ));
+        let damage = lethal.damage_consequence().expect("missing damage");
+        let health = ClientUpdate::Health {
+            actor: TARGET,
+            remaining: 0,
+        };
+        let defeated = ClientUpdate::Defeated { actor: TARGET };
+        assert_eq!(project_combat(&[damage, death]), [health, defeated]);
+        assert_eq!(project_combat(&[damage]), [health]);
+        assert_eq!(project_combat(&[death]), [defeated]);
+        assert_eq!(survived.defeat_consequence(), None);
+        assert_eq!(AttackOutcome::Blocked.defeat_consequence(), None);
+    }
 }
 ```
 
@@ -74843,7 +71584,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -74943,7 +71683,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -74957,16 +71696,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&mut world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
@@ -75123,12 +71857,8 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
       "dependencySet": "std",
       "testFiles": [
         {
-          "path": "tests/world.rs",
-          "sourcePath": "tests/world.rs"
-        },
-        {
-          "path": "tests/combat.rs",
-          "sourcePath": "tests/combat.rs"
+          "path": "tests/gameplay.rs",
+          "sourcePath": "tests/gameplay.rs"
         },
         {
           "path": "tests/navigation.rs",
@@ -75250,7 +71980,7 @@ The client must see the final damage update before it retires a defeated actor. 
 
 ### Task
 
-Edit AttackOutcome::consequences in src/world/attack.rs. Return an iterator over the existing damage_consequence followed by defeat_consequence. A block yields neither, a surviving hit yields just damage, and a lethal hit adds exactly one defeat last. Make the component helpers private; do not sort, allocate an event list in the outcome, or change world state.
+Edit AttackOutcome::consequences in src/world/consequences.rs. Return an iterator over the existing damage_consequence followed by defeat_consequence. A block yields neither, a surviving hit yields just damage, and a lethal hit adds exactly one defeat last. Make the component helpers private; do not sort, allocate an event list in the outcome, or change world state.
 
 ### Concept context
 
@@ -75261,7 +71991,59 @@ Produce prerequisite facts before outcomes that depend on them, at their common 
 
 ### Starter project files
 
-#### `src/world/attack.rs` — editable
+#### `src/world/consequences.rs` — editable
+
+Source: `lessons/authoritative-world/137-preserve-output-order/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+use crate::{ActorId, PostHitState};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+    Defeated { actor: ActorId },
+}
+
+impl AttackOutcome {
+    pub fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+
+impl AttackOutcome {
+    pub fn defeat_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Applied(attack) if attack.target_state() == PostHitState::Defeated => {
+                Some(CombatConsequence(CombatFact::Defeated {
+                    actor: attack.target(),
+                }))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl AttackOutcome {
+    pub fn consequences(self) -> impl Iterator<Item = CombatConsequence> {
+        todo!("damage first, then its optional defeat")
+    }
+}
+```
+
+#### `src/world/attack.rs` — readonly
 
 Source: `lessons/authoritative-world/137-preserve-output-order/starter/src/world/attack.rs`
 
@@ -75381,49 +72163,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-    Defeated { actor: ActorId },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
-
-impl AttackOutcome {
-    pub fn defeat_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Applied(attack) if attack.target_state == PostHitState::Defeated => {
-                Some(CombatConsequence(CombatFact::Defeated {
-                    actor: attack.target,
-                }))
-            }
-            _ => None,
-        }
-    }
-}
-
-impl AttackOutcome {
-    pub fn consequences(self) -> impl Iterator<Item = CombatConsequence> {
-        todo!("damage first, then its optional defeat")
-    }
-}
 ```
 
 #### `src/lib.rs` — readonly
@@ -75457,7 +72196,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -75465,9 +72203,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -75484,10 +72219,69 @@ pub use worker::*;
 mod publication;
 pub use publication::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
+mod policy;
+pub use policy::*;
+```
+
+#### `src/policy.rs` — readonly
+
+Source: `lessons/authoritative-world/137-preserve-output-order/starter/src/policy.rs`
+
+```rust
+use std::collections::BTreeMap;
+
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
+}
+
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
+            }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
+        }
+    }
+    reports
 }
 ```
 
@@ -75499,6 +72293,33 @@ Source: `lessons/authoritative-world/137-preserve-output-order/starter/src/comba
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -75573,33 +72394,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -75619,9 +72413,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/137-preserve-output-order/starter/src/observation.rs`
+Source: `lessons/authoritative-world/137-preserve-output-order/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -75858,67 +72652,56 @@ pub fn select_worker<'a>(
 Source: `lessons/authoritative-world/137-preserve-output-order/starter/src/world.rs`
 
 ```rust
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
 #[cfg(test)]
 mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
+struct Actor {
     generation: u64,
     route_revision: u64,
     controller: ControllerId,
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
     GenerationExhausted,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
     generation: u64,
@@ -75926,19 +72709,10 @@ pub struct World {
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         let generation = self
@@ -75960,10 +72734,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         self.generation = generation;
         Ok(())
     }
@@ -75980,30 +72751,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -76016,13 +72769,6 @@ impl World {
     pub fn remove(&mut self, id: ActorId) -> Result<(), RemovalError> {
         let actor = self.actors.remove(&id).ok_or(RemovalError::UnknownActor)?;
         self.controllers.remove(&actor.controller);
-        for assignment in self.controllers.values_mut() {
-            if let ControlMode::Autonomous { target } = &mut assignment.mode
-                && *target == Some(id)
-            {
-                *target = None;
-            }
-        }
         Ok(())
     }
 }
@@ -76064,7 +72810,6 @@ mod domain_regression {
     fn setup(id: u32) -> ActorSetup {
         ActorSetup {
             controller: ControllerId(id),
-            mode: ControlMode::External,
             health: 20.try_into().unwrap(),
             position: Position { x: 0, y: 0 },
             attack_power: 5,
@@ -76077,29 +72822,13 @@ mod domain_regression {
     #[test]
     fn rejected_admissions_never_consume_a_generation_or_install_an_assignment() {
         let mut world = World {
-            generation: u64::MAX - 1,
+            generation: u64::MAX - 2,
             ..World::default()
         };
         let actor = ActorId(1);
         let fresh = ActorId(2);
-        let unknown = ActorId(99);
-        assert_eq!(
-            world.admit(
-                actor,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(unknown)
-                    },
-                    ..setup(1)
-                }
-            ),
-            Err(AdmissionError::UnknownAutonomousTarget)
-        );
-        assert_eq!(world.generation, u64::MAX - 1);
-        assert_eq!(world.life_of(actor), None);
-        assert_eq!(world.actor_for(ControllerId(1)), None);
         world.admit(actor, setup(1)).unwrap();
-        assert_eq!(world.actors[&actor].generation, u64::MAX);
+        assert_eq!(world.actors[&actor].generation, u64::MAX - 1);
         assert_eq!(
             world.admit(actor, setup(2)),
             Err(AdmissionError::ActorAlreadyExists)
@@ -76108,50 +72837,19 @@ mod domain_regression {
             world.admit(fresh, setup(1)),
             Err(AdmissionError::ControllerAlreadyAssigned)
         );
-        assert_eq!(
-            world.admit(fresh, setup(2)),
-            Err(AdmissionError::GenerationExhausted)
-        );
-        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.generation, u64::MAX - 1);
         assert_eq!(world.life_of(fresh), None);
         assert_eq!(world.actor_for(ControllerId(1)), Some(actor));
         assert_eq!(world.actor_for(ControllerId(2)), None);
-    }
-
-    #[test]
-    fn observation_reports_the_missing_participant_instead_of_skipping_the_bot() {
-        let mut world = World::default();
-        let target = ActorId(1);
-        let bot = ActorId(2);
-        let controller = ControllerId(2);
-        world.admit(target, setup(1)).unwrap();
-        world
-            .admit(
-                bot,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(target),
-                    },
-                    ..setup(2)
-                },
-            )
-            .unwrap();
-
-        // Public removal clears assignments. Inject an inconsistent registry so
-        // the defensive lookup can be checked without weakening that public contract.
-        world.actors.remove(&bot).unwrap();
+        world.admit(fresh, setup(2)).unwrap();
+        assert_eq!(world.actors[&fresh].generation, u64::MAX);
         assert_eq!(
-            world.observe(controller, target),
-            Err(crate::ObservationError::UnknownActor(bot))
+            world.admit(ActorId(3), setup(3)),
+            Err(AdmissionError::GenerationExhausted)
         );
-        assert_eq!(
-            world.run_autonomous(),
-            [AutonomousReport::ObservationRejected {
-                controller,
-                error: crate::ObservationError::UnknownActor(bot),
-            }]
-        );
-        assert_eq!(world.health(target), Some(20));
+        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.life_of(ActorId(3)), None);
+        assert_eq!(world.actor_for(ControllerId(3)), None);
     }
 
     #[test]
@@ -76195,7 +72893,6 @@ mod domain_regression {
 Source: `lessons/authoritative-world/137-preserve-output-order/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -76210,7 +72907,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -76239,11 +72935,8 @@ fn rejected_preparation_preserves_installed_random_state() {
 Source: `lessons/authoritative-world/137-preserve-output-order/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{
-    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
-    Position,
-};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -76251,21 +72944,10 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -76273,15 +72955,6 @@ pub enum ActionError {
     CoolingDown,
     ClockOverflow,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76313,11 +72986,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -76330,81 +73005,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionReport {
-    pub controller: ControllerId,
-    pub outcome: Result<ActionOutcome, ActionError>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AutonomousReport {
-    Action(ActionReport),
-    ObservationRejected {
-        controller: ControllerId,
-        error: ObservationError,
-    },
-}
-
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
-            }
-        }
-        reports
-    }
-}
 ```
 
 #### `src/world/loot.rs` — readonly
@@ -76412,13 +73012,12 @@ impl World {
 Source: `lessons/authoritative-world/137-preserve-output-order/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -76482,17 +73081,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -76502,13 +73094,12 @@ impl From<AuthorityError> for LootError {
 Source: `lessons/authoritative-world/137-preserve-output-order/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -76523,15 +73114,6 @@ pub enum RouteApplyError {
     StaleRevision,
     InvalidPath,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -76582,7 +73164,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -76683,640 +73267,605 @@ impl World {
 pub struct ClockOverflow;
 ```
 
-#### `tests/world.rs` — test
+#### `tests/gameplay.rs` — test
 
-Source: `lessons/authoritative-world/137-preserve-output-order/tests/world.rs`
+Source: `lessons/authoritative-world/137-preserve-output-order/tests/gameplay.rs`
 
 ```rust
-use rust_daily_lesson::*;
+mod world {
+    use rust_daily_lesson::*;
+    use std::collections::BTreeMap;
 
-const PLAYER: ActorId = ActorId(1);
-const PLAYER_CTL: ControllerId = ControllerId(10);
-const TARGET_CTL: ControllerId = ControllerId(20);
-const TARGET: ActorId = ActorId(2);
-const ORIGIN: Position = Position { x: 0, y: 0 };
-const NEAR: Position = Position { x: 1, y: 0 };
-const FAR: Position = Position { x: 5, y: 0 };
+    const PLAYER: ActorId = ActorId(1);
+    const PLAYER_CTL: ControllerId = ControllerId(10);
+    const TARGET_CTL: ControllerId = ControllerId(20);
+    const TARGET: ActorId = ActorId(2);
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    const NEAR: Position = Position { x: 1, y: 0 };
+    const FAR: Position = Position { x: 5, y: 0 };
 
-fn actor(
-    controller: ControllerId,
-    health: u16,
-    attack_power: u16,
-    position: Position,
-) -> ActorSetup {
-    ActorSetup {
-        mode: ControlMode::External,
-        controller,
-        health: health.try_into().unwrap(),
-        attack_power,
-        position,
-        armor: 0,
-        exposed: false,
-        potential_drop: None,
+    fn actor(
+        controller: ControllerId,
+        health: u16,
+        attack_power: u16,
+        position: Position,
+    ) -> ActorSetup {
+        ActorSetup {
+            controller,
+            health: health.try_into().unwrap(),
+            attack_power,
+            position,
+            armor: 0,
+            exposed: false,
+            potential_drop: None,
+        }
     }
-}
-fn attack(
-    world: &mut World,
-    controller: ControllerId,
-    target: ActorId,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Attack { target })
-}
+    fn attack(
+        world: &mut World,
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Attack { target })
+    }
 
-fn relocate(
-    world: &mut World,
-    controller: ControllerId,
-    destination: Position,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Move { destination })
-}
+    fn relocate(
+        world: &mut World,
+        controller: ControllerId,
+        destination: Position,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Move { destination })
+    }
 
-#[test]
-fn duplicate_admission_preserves_the_live_actor() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    assert_eq!(
-        world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
-        Err(AdmissionError::ActorAlreadyExists)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(world.position(PLAYER), Some(ORIGIN));
-}
-
-#[test]
-fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
-        .unwrap();
-    assert_eq!(
-        world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
-        Err(AdmissionError::ControllerAlreadyAssigned)
-    );
-    assert_eq!(
-        attack(&mut world, ControllerId(99), PLAYER),
-        Err(ActionError::UnknownController)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
-    assert_eq!(world.health(PLAYER), Some(87));
-}
-
-#[test]
-fn only_the_assigned_living_actor_can_move() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
-        .unwrap();
-    assert_eq!(
-        relocate(&mut world, ControllerId(99), FAR),
-        Err(ActionError::UnknownController)
-    );
-    assert_eq!(
-        relocate(&mut world, PLAYER_CTL, ORIGIN),
-        Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
-            actor: PLAYER
-        }))
-    );
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        relocate(&mut world, TARGET_CTL, FAR),
-        Err(ActionError::ActorDefeated)
-    );
-    assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = relocate(&mut world, PLAYER_CTL, FAR);
-    relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
-    assert_eq!(
-        first,
-        Ok(ActionOutcome::Movement(MovementOutcome::Moved {
-            actor: PLAYER,
-            from: ORIGIN,
-            to: FAR
-        }))
-    );
-    assert_eq!(world.position(PLAYER), Some(ORIGIN));
-}
-
-#[test]
-fn loot_is_an_independent_authorized_transfer() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                potential_drop: Some(Item::Hide),
-                ..actor(TARGET_CTL, 20, 13, NEAR)
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::TargetAlive)
-    );
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        world.life_of(TARGET),
-        Some(ActorLife::Dead {
-            loot: Some(Item::Hide)
-        })
-    );
-    assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
-    assert_eq!(
-        world.collect_loot(ControllerId(99), TARGET),
-        Err(LootError::UnknownController)
-    );
-    assert_eq!(
-        world.collect_loot(TARGET_CTL, TARGET),
-        Err(LootError::CollectorDefeated)
-    );
-    assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::OutOfRange)
-    );
-    assert_eq!(world.health(TARGET), Some(0));
-    assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Ok(LootCollected {
-            collector: PLAYER,
-            defeated: TARGET,
-            item: Item::Hide
-        })
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NoLoot)
-    );
-    assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
-}
-
-#[test]
-fn autonomous_actions_are_ordered_and_use_fresh_observations() {
-    const TARGET_ID: ActorId = ActorId(9);
-
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    #[test]
+    fn duplicate_admission_preserves_the_live_actor() {
         let mut world = World::default();
-        for id in admission {
-            // Controller order deliberately differs from actor order.
-            let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
-            world
-                .admit(
-                    ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
-                )
-                .unwrap();
-        }
         world
-    }
-
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
+            world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
+            Err(AdmissionError::ActorAlreadyExists)
         );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
     }
 
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
-    let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
-        .into_iter()
-        .map(|controller| {
-            let outcome = manual.submit(controller, intended);
-            assert!(outcome.is_ok());
-            AutonomousReport::Action(ActionReport {
-                controller,
-                outcome,
+    #[test]
+    fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        assert_eq!(
+            world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
+            Err(AdmissionError::ControllerAlreadyAssigned)
+        );
+        assert_eq!(
+            attack(&mut world, ControllerId(99), PLAYER),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
+        assert_eq!(world.health(PLAYER), Some(87));
+    }
+
+    #[test]
+    fn only_the_assigned_living_actor_can_move() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
+            .unwrap();
+        assert_eq!(
+            relocate(&mut world, ControllerId(99), FAR),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(
+            relocate(&mut world, PLAYER_CTL, ORIGIN),
+            Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
+                actor: PLAYER
+            }))
+        );
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            relocate(&mut world, TARGET_CTL, FAR),
+            Err(ActionError::ActorDefeated)
+        );
+        assert_eq!(world.position(TARGET), Some(NEAR));
+        let first = relocate(&mut world, PLAYER_CTL, FAR);
+        relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
+        assert_eq!(
+            first,
+            Ok(ActionOutcome::Movement(MovementOutcome::Moved {
+                actor: PLAYER,
+                from: ORIGIN,
+                to: FAR
+            }))
+        );
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
+    }
+
+    #[test]
+    fn loot_is_an_independent_authorized_transfer() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    potential_drop: Some(Item::Hide),
+                    ..actor(TARGET_CTL, 20, 13, NEAR)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::TargetAlive)
+        );
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            world.life_of(TARGET),
+            Some(ActorLife::Dead {
+                loot: Some(Item::Hide)
             })
-        })
-        .collect();
-    assert_eq!(manual.health(TARGET_ID), Some(0));
-
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+        );
+        assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
+        assert_eq!(
+            world.collect_loot(ControllerId(99), TARGET),
+            Err(LootError::UnknownController)
+        );
+        assert_eq!(
+            world.collect_loot(TARGET_CTL, TARGET),
+            Err(LootError::CollectorDefeated)
+        );
+        assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::OutOfRange)
+        );
+        assert_eq!(world.health(TARGET), Some(0));
+        assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Ok(LootCollected {
+                collector: PLAYER,
+                defeated: TARGET,
+                item: Item::Hide
+            })
+        );
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::NoLoot)
+        );
+        assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
     }
-}
 
-#[test]
-fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                potential_drop: Some(Item::IronOre),
-                ..actor(TARGET_CTL, 17, 13, NEAR)
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
-        ObservedLife::Alive(17.try_into().unwrap())
-    );
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
-        Liveness::Alive
-    );
-    attack(&mut world, PLAYER_CTL, TARGET).unwrap();
-    world.collect_loot(PLAYER_CTL, TARGET).unwrap();
-    let observer = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(observer.own.inventory_items, 1);
-    assert_eq!(observer.target.liveness, Liveness::Dead);
-}
+    #[test]
+    fn autonomous_actions_are_ordered_and_use_fresh_observations() {
+        const TARGET_ID: ActorId = ActorId(9);
 
-#[test]
-fn removal_clears_assignment_and_autonomous_target_references() {
-    let mut world = World::default();
-    let target = actor(TARGET_CTL, 80, 20, NEAR);
-    let controller = ActorSetup {
-        mode: ControlMode::Autonomous { target: None },
-        ..actor(PLAYER_CTL, 100, 15, ORIGIN)
-    };
-    world.admit(TARGET, target).unwrap();
-    world.admit(PLAYER, controller).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    assert_eq!(
-        world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(
-        world.create_route_request(PLAYER_CTL, FAR),
-        Err(RouteRequestError::NotExternal)
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NotExternal)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world.remove(TARGET).unwrap();
-    assert_eq!(
-        world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
-        Err(ActionError::UnknownController)
-    );
-    world.admit(TARGET, target).unwrap();
-    assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
-    world.remove(PLAYER).unwrap();
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 15, ORIGIN))
-        .unwrap();
-    assert!(
+        fn scenario(admission: [u32; 4]) -> World {
+            let mut world = World::default();
+            for id in admission {
+                // Actor order differs from controller order; the third controller must not act.
+                let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
+                world
+                    .admit(
+                        ActorId(id),
+                        actor(ControllerId(controller), health, 20, ORIGIN),
+                    )
+                    .unwrap();
+            }
+            world
+        }
+
+        let mut manual = scenario([1, 2, 3, 9]);
+        let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
+            .into_iter()
+            .map(|controller| {
+                let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
+                assert!(outcome.is_ok());
+                AutonomousReport::Action(ActionReport {
+                    controller,
+                    outcome,
+                })
+            })
+            .collect();
+        assert_eq!(manual.health(TARGET_ID), Some(0));
+
+        for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+            for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+                let mut world = scenario(admission);
+                let mut roster = BTreeMap::new();
+                for id in insertion {
+                    roster.insert(ControllerId(id), TARGET_ID);
+                }
+                assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+                assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    potential_drop: Some(Item::IronOre),
+                    ..actor(TARGET_CTL, 17, 13, NEAR)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+            ObservedLife::Alive(17.try_into().unwrap())
+        );
+        assert_eq!(
+            world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+            Liveness::Alive
+        );
+        attack(&mut world, PLAYER_CTL, TARGET).unwrap();
+        world.collect_loot(PLAYER_CTL, TARGET).unwrap();
+        let observer = world.observe(PLAYER_CTL, TARGET).unwrap();
+        assert_eq!(observer.own.inventory_items, 1);
+        assert_eq!(observer.target.liveness, Liveness::Dead);
+    }
+
+    #[test]
+    fn removal_invalidates_submissions_but_does_not_edit_the_host_roster() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let mut roster = BTreeMap::from([(PLAYER_CTL, TARGET), (TARGET_CTL, PLAYER)]);
+        world.remove(TARGET).unwrap();
+        assert_eq!(
+            world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(
+            run_autonomous_pass(&mut world, &roster),
+            [
+                AutonomousReport::ObservationRejected {
+                    controller: PLAYER_CTL,
+                    error: ObservationError::UnknownActor(TARGET)
+                },
+                AutonomousReport::ObservationRejected {
+                    controller: TARGET_CTL,
+                    error: ObservationError::UnknownController
+                },
+            ]
+        );
+        // The host retires both the old target and the removed controller's scheduling entry.
+        assert_eq!(roster.remove(&PLAYER_CTL), Some(TARGET));
+        assert_eq!(roster.remove(&TARGET_CTL), Some(PLAYER));
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        assert!(run_autonomous_pass(&mut world, &roster).is_empty());
+    }
+
+    #[test]
+    fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
+        let mut world = World::default();
+        let missing_target = ActorId(99);
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let unknown_controller = ControllerId(0);
+
+        assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
         world
             .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
-}
+            .unwrap();
+        let roster = BTreeMap::from([
+            (unknown_controller, TARGET),
+            (TARGET_CTL, missing_target),
+            (PLAYER_CTL, TARGET),
+        ]);
+        assert_eq!(
+            run_autonomous_pass(&mut world, &roster),
+            [
+                AutonomousReport::ObservationRejected {
+                    controller: unknown_controller,
+                    error: ObservationError::UnknownController
+                },
+                AutonomousReport::Action(ActionReport {
+                    controller: PLAYER_CTL,
+                    outcome: Err(ActionError::CoolingDown)
+                }),
+                AutonomousReport::ObservationRejected {
+                    controller: TARGET_CTL,
+                    error: ObservationError::UnknownActor(missing_target)
+                },
+            ]
+        );
+        assert_eq!(world.health(TARGET), Some(60));
+    }
 
-#[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
-    let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
-        .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
-}
-```
-
-#### `tests/combat.rs` — test
-
-Source: `lessons/authoritative-world/137-preserve-output-order/tests/combat.rs`
-
-```rust
-use rust_daily_lesson::*;
-use std::time::Duration;
-
-const PLAYER: ActorId = ActorId(1);
-const PLAYER_CTL: ControllerId = ControllerId(10);
-const TARGET_CTL: ControllerId = ControllerId(20);
-const TARGET: ActorId = ActorId(2);
-const ORIGIN: Position = Position { x: 0, y: 0 };
-const NEAR: Position = Position { x: 1, y: 0 };
-const FAR: Position = Position { x: 5, y: 0 };
-
-fn actor(
-    controller: ControllerId,
-    health: u16,
-    attack_power: u16,
-    position: Position,
-) -> ActorSetup {
-    ActorSetup {
-        mode: ControlMode::External,
-        controller,
-        health: health.try_into().unwrap(),
-        attack_power,
-        position,
-        armor: 0,
-        exposed: false,
-        potential_drop: None,
+    #[test]
+    fn defeated_participants_remain_observable() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
+            .unwrap();
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .unwrap();
+        assert_eq!(
+            world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+            Liveness::Dead
+        );
+        assert_eq!(
+            world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+            ObservedLife::Dead
+        );
     }
 }
-fn attack(
-    world: &mut World,
-    controller: ControllerId,
-    target: ActorId,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Attack { target })
-}
 
-fn relocate(
-    world: &mut World,
-    controller: ControllerId,
-    destination: Position,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Move { destination })
-}
+mod combat {
+    use rust_daily_lesson::*;
+    use std::time::Duration;
 
-#[test]
-fn attack_eligibility_uses_current_living_participants_and_range() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, PLAYER),
-        Err(ActionError::SelfTarget)
-    );
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::OutOfRange)
-    );
-    assert_eq!(world.health(TARGET), Some(20));
-    assert!(relocate(&mut world, TARGET_CTL, NEAR).is_ok());
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::TargetDefeated)
-    );
-    assert_eq!(
-        attack(&mut world, TARGET_CTL, PLAYER),
-        Err(ActionError::ActorDefeated)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-}
+    const PLAYER: ActorId = ActorId(1);
+    const PLAYER_CTL: ControllerId = ControllerId(10);
+    const TARGET_CTL: ControllerId = ControllerId(20);
+    const TARGET: ActorId = ActorId(2);
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    const NEAR: Position = Position { x: 1, y: 0 };
+    const FAR: Position = Position { x: 5, y: 0 };
 
-#[test]
-fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
-    let mut world = World::with_roll_seed(1); // Normal, then critical.
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                armor: 20,
-                ..actor(TARGET_CTL, 100, 10, NEAR)
-            },
-        )
-        .unwrap();
-    let other = ActorId(3);
-    world
-        .admit(other, actor(ControllerId(30), 100, 10, NEAR))
-        .unwrap();
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
-    );
-    let follow_up = Intent::Attack { target: other };
-    assert_eq!(
-        world.submit(PLAYER_CTL, follow_up),
-        Err(ActionError::CoolingDown)
-    );
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
-    assert_eq!(world.health(other), Some(60));
-    assert_eq!(
-        world.life_of(TARGET),
-        Some(ActorLife::Alive {
-            health: 100.try_into().unwrap(),
-            potential_drop: None
-        })
-    );
-}
+    fn actor(
+        controller: ControllerId,
+        health: u16,
+        attack_power: u16,
+        position: Position,
+    ) -> ActorSetup {
+        ActorSetup {
+            controller,
+            health: health.try_into().unwrap(),
+            attack_power,
+            position,
+            armor: 0,
+            exposed: false,
+            potential_drop: None,
+        }
+    }
+    fn attack(
+        world: &mut World,
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Attack { target })
+    }
 
-#[test]
-fn delayed_projection_does_not_read_present_health() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
-        .unwrap();
-    let hit = Intent::Attack { target: TARGET };
-    let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
-        panic!("expected combat");
-    };
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
-        panic!("expected combat");
-    };
-    assert_eq!(world.health(TARGET), Some(40));
-    let events: Vec<_> = [first, second]
-        .into_iter()
-        .flat_map(AttackOutcome::consequences)
-        .collect();
-    assert_eq!(
-        project_combat(&events),
-        [
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 70
-            },
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 40
-            },
-        ]
-    );
-}
+    fn relocate(
+        world: &mut World,
+        controller: ControllerId,
+        destination: Position,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Move { destination })
+    }
 
-#[test]
-fn projection_only_renders_defeat_from_its_authoritative_event() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 31, 20, NEAR))
-        .unwrap();
-    let ActionOutcome::Attack(survived) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
-        panic!("expected combat");
-    };
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    let ActionOutcome::Attack(lethal) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
-        panic!("expected combat");
-    };
-    assert_eq!(world.health(TARGET), Some(0));
-    let death = lethal.consequences().nth(1).expect("missing defeat");
-    assert!(matches!(
-        death.fact(),
-        CombatFact::Defeated { actor: TARGET }
-    ));
-    assert_eq!(
-        project_combat(&[death]),
-        [ClientUpdate::Defeated { actor: TARGET }]
-    );
-    assert_eq!(survived.consequences().count(), 1);
-    assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
-}
+    #[test]
+    fn attack_eligibility_uses_current_living_participants_and_range() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, PLAYER),
+            Err(ActionError::SelfTarget)
+        );
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::OutOfRange)
+        );
+        assert_eq!(world.health(TARGET), Some(20));
+        assert!(relocate(&mut world, TARGET_CTL, NEAR).is_ok());
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::TargetDefeated)
+        );
+        assert_eq!(
+            attack(&mut world, TARGET_CTL, PLAYER),
+            Err(ActionError::ActorDefeated)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+    }
 
-#[test]
-fn a_lethal_attack_publishes_final_health_before_defeat() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 13, 13, NEAR))
-        .unwrap();
-    let ActionOutcome::Attack(hit) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
-        panic!("expected combat");
-    };
-    let events: Vec<_> = hit.consequences().collect();
-    let facts: Vec<_> = events.iter().map(|event| event.fact()).collect();
-    let [
-        CombatFact::DamageApplied { attack: applied },
-        CombatFact::Defeated { actor: TARGET },
-    ] = facts.as_slice()
-    else {
-        panic!("expected damage then one defeat, got {events:?}");
-    };
-    assert_eq!(applied.damage().get(), 13);
-    assert_eq!(applied.target_state(), PostHitState::Defeated);
-    assert_eq!(
-        project_combat(&events),
-        [
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 0
-            },
-            ClientUpdate::Defeated { actor: TARGET },
-        ]
-    );
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::TargetDefeated)
-    );
-    assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
-}
+    #[test]
+    fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
+        let mut world = World::with_roll_seed(1); // Normal, then critical.
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    armor: 20,
+                    ..actor(TARGET_CTL, 100, 10, NEAR)
+                },
+            )
+            .unwrap();
+        let other = ActorId(3);
+        world
+            .admit(other, actor(ControllerId(30), 100, 10, NEAR))
+            .unwrap();
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
+        );
+        let follow_up = Intent::Attack { target: other };
+        assert_eq!(
+            world.submit(PLAYER_CTL, follow_up),
+            Err(ActionError::CoolingDown)
+        );
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
+        assert_eq!(world.health(other), Some(60));
+        assert_eq!(
+            world.life_of(TARGET),
+            Some(ActorLife::Alive {
+                health: 100.try_into().unwrap(),
+                potential_drop: None
+            })
+        );
+    }
 
-#[test]
-fn a_cooldown_is_ready_at_the_exact_deadline_but_not_one_nanosecond_before() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
-        .unwrap();
-    let start = Duration::from_nanos(67);
-    let hit = Intent::Attack { target: TARGET };
-    world.advance(start).unwrap();
-    assert!(world.submit(PLAYER_CTL, hit).is_ok());
-    world
-        .advance(ATTACK_COOLDOWN - Duration::from_nanos(1))
-        .unwrap();
-    assert_eq!(world.submit(PLAYER_CTL, hit), Err(ActionError::CoolingDown));
-    world.advance(Duration::from_nanos(1)).unwrap();
-    assert!(world.submit(PLAYER_CTL, hit).is_ok());
+    #[test]
+    fn delayed_projection_does_not_read_present_health() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
+            .unwrap();
+        let hit = Intent::Attack { target: TARGET };
+        let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
+            panic!("expected combat");
+        };
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
+            panic!("expected combat");
+        };
+        assert_eq!(world.health(TARGET), Some(40));
+        let events: Vec<_> = [first, second]
+            .into_iter()
+            .flat_map(AttackOutcome::consequences)
+            .collect();
+        assert_eq!(
+            project_combat(&events),
+            [
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 70
+                },
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 40
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn projection_only_renders_defeat_from_its_authoritative_event() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 31, 20, NEAR))
+            .unwrap();
+        let ActionOutcome::Attack(survived) = attack(&mut world, PLAYER_CTL, TARGET).unwrap()
+        else {
+            panic!("expected combat");
+        };
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        let ActionOutcome::Attack(lethal) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+            panic!("expected combat");
+        };
+        assert_eq!(world.health(TARGET), Some(0));
+        let death = lethal.consequences().nth(1).expect("missing defeat");
+        assert!(matches!(
+            death.fact(),
+            CombatFact::Defeated { actor: TARGET }
+        ));
+        assert_eq!(
+            project_combat(&[death]),
+            [ClientUpdate::Defeated { actor: TARGET }]
+        );
+        assert_eq!(survived.consequences().count(), 1);
+        assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
+    }
+
+    #[test]
+    fn a_lethal_attack_publishes_final_health_before_defeat() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 13, 13, NEAR))
+            .unwrap();
+        let ActionOutcome::Attack(hit) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+            panic!("expected combat");
+        };
+        let events: Vec<_> = hit.consequences().collect();
+        let facts: Vec<_> = events.iter().map(|event| event.fact()).collect();
+        let [
+            CombatFact::DamageApplied { attack: applied },
+            CombatFact::Defeated { actor: TARGET },
+        ] = facts.as_slice()
+        else {
+            panic!("expected damage then one defeat, got {events:?}");
+        };
+        assert_eq!(applied.damage().get(), 13);
+        assert_eq!(applied.target_state(), PostHitState::Defeated);
+        assert_eq!(
+            project_combat(&events),
+            [
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 0
+                },
+                ClientUpdate::Defeated { actor: TARGET },
+            ]
+        );
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::TargetDefeated)
+        );
+        assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
+    }
+
+    #[test]
+    fn a_cooldown_is_ready_at_the_exact_deadline_but_not_one_nanosecond_before() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let start = Duration::from_nanos(67);
+        let hit = Intent::Attack { target: TARGET };
+        world.advance(start).unwrap();
+        assert!(world.submit(PLAYER_CTL, hit).is_ok());
+        world
+            .advance(ATTACK_COOLDOWN - Duration::from_nanos(1))
+            .unwrap();
+        assert_eq!(world.submit(PLAYER_CTL, hit), Err(ActionError::CoolingDown));
+        world.advance(Duration::from_nanos(1)).unwrap();
+        assert!(world.submit(PLAYER_CTL, hit).is_ok());
+    }
 }
 ```
 
@@ -77335,7 +73884,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -77435,7 +73983,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -77449,16 +73996,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&mut world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
@@ -77615,12 +74157,8 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
       "dependencySet": "std",
       "testFiles": [
         {
-          "path": "tests/world.rs",
-          "sourcePath": "tests/world.rs"
-        },
-        {
-          "path": "tests/combat.rs",
-          "sourcePath": "tests/combat.rs"
+          "path": "tests/gameplay.rs",
+          "sourcePath": "tests/gameplay.rs"
         },
         {
           "path": "tests/navigation.rs",
@@ -77661,126 +74199,13 @@ fn main() {
 
 ### Authored solution
 
-#### `src/world/attack.rs`
+#### `src/world/consequences.rs`
 
-Source: `lessons/authoritative-world/137-preserve-output-order/solution/src/world/attack.rs`
+Source: `lessons/authoritative-world/137-preserve-output-order/solution/src/world/consequences.rs`
 
 ```rust
-use std::num::NonZeroU16;
-
-use super::{ActionError, World};
-use crate::combat::LivingTarget;
-use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, DamageFacts, Position, PostHitState, damage_amount};
-
-struct AttackFacts {
-    source_alive: bool,
-    target_life: Option<LivingTarget>,
-    source_position: Position,
-    target_position: Position,
-}
-
-impl World {
-    pub(super) fn attack(
-        &mut self,
-        source: ActorId,
-        target: ActorId,
-    ) -> Result<AttackOutcome, ActionError> {
-        if source == target {
-            return Err(ActionError::SelfTarget);
-        }
-        let now = self.now();
-        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);
-        let attacker = attacker.ok_or(ActionError::UnknownActor(source))?;
-        let defender = defender.ok_or(ActionError::UnknownActor(target))?;
-        let target_life = check_attack(AttackFacts {
-            source_alive: attacker.life.is_alive(),
-            target_life: defender.life.living_target(),
-            source_position: attacker.position,
-            target_position: defender.position,
-        })?;
-        if !attacker.cooldown.is_ready(now) {
-            return Err(ActionError::CoolingDown);
-        }
-        let power = attacker.attack_power;
-        let facts = DamageFacts {
-            power,
-            armor: defender.armor,
-            exposed: defender.exposed,
-        };
-        let cooldown = super::Cooldown::after_attack(now).ok_or(ActionError::ClockOverflow)?;
-        let damage = damage_amount(facts, self.rolls.next()).min(target_life.health().get());
-        attacker.cooldown = cooldown;
-        let Some(damage) = NonZeroU16::new(damage) else {
-            return Ok(AttackOutcome::Blocked);
-        };
-        let life_after = target_life.after_damage(damage);
-        let target_state = match life_after {
-            ActorLife::Alive { health, .. } => PostHitState::Survived(health),
-            ActorLife::Dead { .. } => PostHitState::Defeated,
-        };
-        defender.life = life_after;
-        Ok(AttackOutcome::Applied(AppliedAttack {
-            source,
-            target,
-            damage,
-            target_state,
-        }))
-    }
-}
-
-fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
-    if !facts.source_alive {
-        return Err(ActionError::ActorDefeated);
-    }
-    let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
-    if facts
-        .source_position
-        .manhattan_distance(facts.target_position)
-        > 1
-    {
-        return Err(ActionError::OutOfRange);
-    }
-    Ok(target_life)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackOutcome {
-    Blocked,
-    Applied(AppliedAttack),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AppliedAttack {
-    source: ActorId,
-    target: ActorId,
-    damage: NonZeroU16,
-    target_state: PostHitState,
-}
-
-impl AppliedAttack {
-    pub fn source(&self) -> ActorId {
-        self.source
-    }
-    pub fn target(&self) -> ActorId {
-        self.target
-    }
-    pub fn damage(&self) -> NonZeroU16 {
-        self.damage
-    }
-    pub fn target_state(&self) -> PostHitState {
-        self.target_state
-    }
-}
-
-impl World {
-    pub fn with_roll_seed(seed: u64) -> Self {
-        Self {
-            rolls: RollStream(seed),
-            ..Self::default()
-        }
-    }
-}
+use super::{AppliedAttack, AttackOutcome};
+use crate::{ActorId, PostHitState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CombatConsequence(CombatFact);
@@ -77809,9 +74234,9 @@ impl AttackOutcome {
 impl AttackOutcome {
     fn defeat_consequence(self) -> Option<CombatConsequence> {
         match self {
-            Self::Applied(attack) if attack.target_state == PostHitState::Defeated => {
+            Self::Applied(attack) if attack.target_state() == PostHitState::Defeated => {
                 Some(CombatConsequence(CombatFact::Defeated {
-                    actor: attack.target,
+                    actor: attack.target(),
                 }))
             }
             _ => None,
@@ -77836,7 +74261,7 @@ The operation is committed before either fact is derived. One cardinality-limite
 
 **December 28, 2026 · Semantic consequence ordering**
 
-Tests exercise the public outcome and the resulting client order; a subsequent attack on the same defeated actor is rejected.
+The editable consequence module contains both semantic producers and no attack execution code. Learn the ordering from those two helpers without reading the clock or attack rules. Tests exercise the public outcome and the resulting client order; a subsequent attack on the same defeated actor is rejected.
 
 ---
 
@@ -77859,7 +74284,7 @@ The supplied unit-test module now has a cooldown regression in addition to the e
 
 ### Task
 
-Edit src/world/combat_regression.rs. Refactor a_second_attack_waits_for_the_first_attacks_cooldown to set the cooldown through World::submit. Start with a successful attack and assert actual health loss. Keep both rejection checks (immediately and one nanosecond before expiry), assert no extra damage from rejections, and use World::advance to reach the exact deadline and attack again. Do not read or write the actor registry or construct a cooldown directly.
+Edit the first test in src/world/combat_regression.rs. Leave the supplied random-state regression below it unchanged. Refactor a_second_attack_waits_for_the_first_attacks_cooldown to set the cooldown through World::submit. Start with a successful attack and assert actual health loss. Keep both rejection checks (immediately and one nanosecond before expiry), assert no extra damage from rejections, and use World::advance to reach the exact deadline and attack again. Do not read or write the actor registry or construct a cooldown directly.
 
 ### Concept context
 
@@ -77875,7 +74300,6 @@ Drive earlier state transitions through public operations so a test can detect w
 Source: `lessons/authoritative-world/138-test-through-production-apis/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -77894,7 +74318,6 @@ fn a_second_attack_waits_for_the_first_attacks_cooldown() {
             .admit(
                 id,
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller,
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -77934,7 +74357,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -77955,6 +74377,60 @@ fn rejected_preparation_preserves_installed_random_state() {
     );
     assert_eq!(world.health(ActorId(2)), Some(100));
     assert_eq!(world.rolls.0, before);
+}
+```
+
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/138-test-through-production-apis/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+use crate::{ActorId, PostHitState};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+    Defeated { actor: ActorId },
+}
+
+impl AttackOutcome {
+    fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+
+impl AttackOutcome {
+    fn defeat_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Applied(attack) if attack.target_state() == PostHitState::Defeated => {
+                Some(CombatConsequence(CombatFact::Defeated {
+                    actor: attack.target(),
+                }))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl AttackOutcome {
+    pub fn consequences(self) -> impl Iterator<Item = CombatConsequence> {
+        self.damage_consequence()
+            .into_iter()
+            .chain(self.defeat_consequence())
+    }
 }
 ```
 
@@ -77989,7 +74465,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -77997,9 +74472,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -78016,10 +74488,69 @@ pub use worker::*;
 mod publication;
 pub use publication::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
+mod policy;
+pub use policy::*;
+```
+
+#### `src/policy.rs` — readonly
+
+Source: `lessons/authoritative-world/138-test-through-production-apis/starter/src/policy.rs`
+
+```rust
+use std::collections::BTreeMap;
+
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
+}
+
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
+            }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
+        }
+    }
+    reports
 }
 ```
 
@@ -78031,6 +74562,33 @@ Source: `lessons/authoritative-world/138-test-through-production-apis/starter/sr
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -78105,33 +74663,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -78151,9 +74682,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/138-test-through-production-apis/starter/src/observation.rs`
+Source: `lessons/authoritative-world/138-test-through-production-apis/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -78390,67 +74921,56 @@ pub fn select_worker<'a>(
 Source: `lessons/authoritative-world/138-test-through-production-apis/starter/src/world.rs`
 
 ```rust
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
 #[cfg(test)]
 mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
+struct Actor {
     generation: u64,
     route_revision: u64,
     controller: ControllerId,
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
     GenerationExhausted,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
     generation: u64,
@@ -78458,19 +74978,10 @@ pub struct World {
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         let generation = self
@@ -78492,10 +75003,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         self.generation = generation;
         Ok(())
     }
@@ -78512,30 +75020,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -78548,13 +75038,6 @@ impl World {
     pub fn remove(&mut self, id: ActorId) -> Result<(), RemovalError> {
         let actor = self.actors.remove(&id).ok_or(RemovalError::UnknownActor)?;
         self.controllers.remove(&actor.controller);
-        for assignment in self.controllers.values_mut() {
-            if let ControlMode::Autonomous { target } = &mut assignment.mode
-                && *target == Some(id)
-            {
-                *target = None;
-            }
-        }
         Ok(())
     }
 }
@@ -78596,7 +75079,6 @@ mod domain_regression {
     fn setup(id: u32) -> ActorSetup {
         ActorSetup {
             controller: ControllerId(id),
-            mode: ControlMode::External,
             health: 20.try_into().unwrap(),
             position: Position { x: 0, y: 0 },
             attack_power: 5,
@@ -78609,29 +75091,13 @@ mod domain_regression {
     #[test]
     fn rejected_admissions_never_consume_a_generation_or_install_an_assignment() {
         let mut world = World {
-            generation: u64::MAX - 1,
+            generation: u64::MAX - 2,
             ..World::default()
         };
         let actor = ActorId(1);
         let fresh = ActorId(2);
-        let unknown = ActorId(99);
-        assert_eq!(
-            world.admit(
-                actor,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(unknown)
-                    },
-                    ..setup(1)
-                }
-            ),
-            Err(AdmissionError::UnknownAutonomousTarget)
-        );
-        assert_eq!(world.generation, u64::MAX - 1);
-        assert_eq!(world.life_of(actor), None);
-        assert_eq!(world.actor_for(ControllerId(1)), None);
         world.admit(actor, setup(1)).unwrap();
-        assert_eq!(world.actors[&actor].generation, u64::MAX);
+        assert_eq!(world.actors[&actor].generation, u64::MAX - 1);
         assert_eq!(
             world.admit(actor, setup(2)),
             Err(AdmissionError::ActorAlreadyExists)
@@ -78640,50 +75106,19 @@ mod domain_regression {
             world.admit(fresh, setup(1)),
             Err(AdmissionError::ControllerAlreadyAssigned)
         );
-        assert_eq!(
-            world.admit(fresh, setup(2)),
-            Err(AdmissionError::GenerationExhausted)
-        );
-        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.generation, u64::MAX - 1);
         assert_eq!(world.life_of(fresh), None);
         assert_eq!(world.actor_for(ControllerId(1)), Some(actor));
         assert_eq!(world.actor_for(ControllerId(2)), None);
-    }
-
-    #[test]
-    fn observation_reports_the_missing_participant_instead_of_skipping_the_bot() {
-        let mut world = World::default();
-        let target = ActorId(1);
-        let bot = ActorId(2);
-        let controller = ControllerId(2);
-        world.admit(target, setup(1)).unwrap();
-        world
-            .admit(
-                bot,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(target),
-                    },
-                    ..setup(2)
-                },
-            )
-            .unwrap();
-
-        // Public removal clears assignments. Inject an inconsistent registry so
-        // the defensive lookup can be checked without weakening that public contract.
-        world.actors.remove(&bot).unwrap();
+        world.admit(fresh, setup(2)).unwrap();
+        assert_eq!(world.actors[&fresh].generation, u64::MAX);
         assert_eq!(
-            world.observe(controller, target),
-            Err(crate::ObservationError::UnknownActor(bot))
+            world.admit(ActorId(3), setup(3)),
+            Err(AdmissionError::GenerationExhausted)
         );
-        assert_eq!(
-            world.run_autonomous(),
-            [AutonomousReport::ObservationRejected {
-                controller,
-                error: crate::ObservationError::UnknownActor(bot),
-            }]
-        );
-        assert_eq!(world.health(target), Some(20));
+        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.life_of(ActorId(3)), None);
+        assert_eq!(world.actor_for(ControllerId(3)), None);
     }
 
     #[test]
@@ -78842,51 +75277,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-    Defeated { actor: ActorId },
-}
-
-impl AttackOutcome {
-    fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
-
-impl AttackOutcome {
-    fn defeat_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Applied(attack) if attack.target_state == PostHitState::Defeated => {
-                Some(CombatConsequence(CombatFact::Defeated {
-                    actor: attack.target,
-                }))
-            }
-            _ => None,
-        }
-    }
-}
-
-impl AttackOutcome {
-    pub fn consequences(self) -> impl Iterator<Item = CombatConsequence> {
-        self.damage_consequence()
-            .into_iter()
-            .chain(self.defeat_consequence())
-    }
-}
 ```
 
 #### `src/world/control.rs` — readonly
@@ -78894,11 +75284,8 @@ impl AttackOutcome {
 Source: `lessons/authoritative-world/138-test-through-production-apis/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{
-    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
-    Position,
-};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -78906,21 +75293,10 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -78928,15 +75304,6 @@ pub enum ActionError {
     CoolingDown,
     ClockOverflow,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78968,11 +75335,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -78985,81 +75354,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionReport {
-    pub controller: ControllerId,
-    pub outcome: Result<ActionOutcome, ActionError>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AutonomousReport {
-    Action(ActionReport),
-    ObservationRejected {
-        controller: ControllerId,
-        error: ObservationError,
-    },
-}
-
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
-            }
-        }
-        reports
-    }
-}
 ```
 
 #### `src/world/loot.rs` — readonly
@@ -79067,13 +75361,12 @@ impl World {
 Source: `lessons/authoritative-world/138-test-through-production-apis/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -79137,17 +75430,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -79157,13 +75443,12 @@ impl From<AuthorityError> for LootError {
 Source: `lessons/authoritative-world/138-test-through-production-apis/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -79178,15 +75463,6 @@ pub enum RouteApplyError {
     StaleRevision,
     InvalidPath,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -79237,7 +75513,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -79338,618 +75616,583 @@ impl World {
 pub struct ClockOverflow;
 ```
 
-#### `tests/world.rs` — test
+#### `tests/gameplay.rs` — test
 
-Source: `lessons/authoritative-world/138-test-through-production-apis/tests/world.rs`
+Source: `lessons/authoritative-world/138-test-through-production-apis/tests/gameplay.rs`
 
 ```rust
-use rust_daily_lesson::*;
+mod world {
+    use rust_daily_lesson::*;
+    use std::collections::BTreeMap;
 
-const PLAYER: ActorId = ActorId(1);
-const PLAYER_CTL: ControllerId = ControllerId(10);
-const TARGET_CTL: ControllerId = ControllerId(20);
-const TARGET: ActorId = ActorId(2);
-const ORIGIN: Position = Position { x: 0, y: 0 };
-const NEAR: Position = Position { x: 1, y: 0 };
-const FAR: Position = Position { x: 5, y: 0 };
+    const PLAYER: ActorId = ActorId(1);
+    const PLAYER_CTL: ControllerId = ControllerId(10);
+    const TARGET_CTL: ControllerId = ControllerId(20);
+    const TARGET: ActorId = ActorId(2);
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    const NEAR: Position = Position { x: 1, y: 0 };
+    const FAR: Position = Position { x: 5, y: 0 };
 
-fn actor(
-    controller: ControllerId,
-    health: u16,
-    attack_power: u16,
-    position: Position,
-) -> ActorSetup {
-    ActorSetup {
-        mode: ControlMode::External,
-        controller,
-        health: health.try_into().unwrap(),
-        attack_power,
-        position,
-        armor: 0,
-        exposed: false,
-        potential_drop: None,
+    fn actor(
+        controller: ControllerId,
+        health: u16,
+        attack_power: u16,
+        position: Position,
+    ) -> ActorSetup {
+        ActorSetup {
+            controller,
+            health: health.try_into().unwrap(),
+            attack_power,
+            position,
+            armor: 0,
+            exposed: false,
+            potential_drop: None,
+        }
     }
-}
-fn attack(
-    world: &mut World,
-    controller: ControllerId,
-    target: ActorId,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Attack { target })
-}
+    fn attack(
+        world: &mut World,
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Attack { target })
+    }
 
-fn relocate(
-    world: &mut World,
-    controller: ControllerId,
-    destination: Position,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Move { destination })
-}
+    fn relocate(
+        world: &mut World,
+        controller: ControllerId,
+        destination: Position,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Move { destination })
+    }
 
-#[test]
-fn duplicate_admission_preserves_the_live_actor() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    assert_eq!(
-        world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
-        Err(AdmissionError::ActorAlreadyExists)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(world.position(PLAYER), Some(ORIGIN));
-}
-
-#[test]
-fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
-        .unwrap();
-    assert_eq!(
-        world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
-        Err(AdmissionError::ControllerAlreadyAssigned)
-    );
-    assert_eq!(
-        attack(&mut world, ControllerId(99), PLAYER),
-        Err(ActionError::UnknownController)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
-    assert_eq!(world.health(PLAYER), Some(87));
-}
-
-#[test]
-fn only_the_assigned_living_actor_can_move() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
-        .unwrap();
-    assert_eq!(
-        relocate(&mut world, ControllerId(99), FAR),
-        Err(ActionError::UnknownController)
-    );
-    assert_eq!(
-        relocate(&mut world, PLAYER_CTL, ORIGIN),
-        Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
-            actor: PLAYER
-        }))
-    );
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        relocate(&mut world, TARGET_CTL, FAR),
-        Err(ActionError::ActorDefeated)
-    );
-    assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = relocate(&mut world, PLAYER_CTL, FAR);
-    relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
-    assert_eq!(
-        first,
-        Ok(ActionOutcome::Movement(MovementOutcome::Moved {
-            actor: PLAYER,
-            from: ORIGIN,
-            to: FAR
-        }))
-    );
-    assert_eq!(world.position(PLAYER), Some(ORIGIN));
-}
-
-#[test]
-fn loot_is_an_independent_authorized_transfer() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                potential_drop: Some(Item::Hide),
-                ..actor(TARGET_CTL, 20, 13, NEAR)
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::TargetAlive)
-    );
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        world.life_of(TARGET),
-        Some(ActorLife::Dead {
-            loot: Some(Item::Hide)
-        })
-    );
-    assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
-    assert_eq!(
-        world.collect_loot(ControllerId(99), TARGET),
-        Err(LootError::UnknownController)
-    );
-    assert_eq!(
-        world.collect_loot(TARGET_CTL, TARGET),
-        Err(LootError::CollectorDefeated)
-    );
-    assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::OutOfRange)
-    );
-    assert_eq!(world.health(TARGET), Some(0));
-    assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Ok(LootCollected {
-            collector: PLAYER,
-            defeated: TARGET,
-            item: Item::Hide
-        })
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NoLoot)
-    );
-    assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
-}
-
-#[test]
-fn autonomous_actions_are_ordered_and_use_fresh_observations() {
-    const TARGET_ID: ActorId = ActorId(9);
-
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    #[test]
+    fn duplicate_admission_preserves_the_live_actor() {
         let mut world = World::default();
-        for id in admission {
-            // Controller order deliberately differs from actor order.
-            let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
-            world
-                .admit(
-                    ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
-                )
-                .unwrap();
-        }
         world
-    }
-
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
+            world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
+            Err(AdmissionError::ActorAlreadyExists)
         );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
     }
 
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
-    let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
-        .into_iter()
-        .map(|controller| {
-            let outcome = manual.submit(controller, intended);
-            assert!(outcome.is_ok());
-            AutonomousReport::Action(ActionReport {
-                controller,
-                outcome,
+    #[test]
+    fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        assert_eq!(
+            world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
+            Err(AdmissionError::ControllerAlreadyAssigned)
+        );
+        assert_eq!(
+            attack(&mut world, ControllerId(99), PLAYER),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
+        assert_eq!(world.health(PLAYER), Some(87));
+    }
+
+    #[test]
+    fn only_the_assigned_living_actor_can_move() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
+            .unwrap();
+        assert_eq!(
+            relocate(&mut world, ControllerId(99), FAR),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(
+            relocate(&mut world, PLAYER_CTL, ORIGIN),
+            Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
+                actor: PLAYER
+            }))
+        );
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            relocate(&mut world, TARGET_CTL, FAR),
+            Err(ActionError::ActorDefeated)
+        );
+        assert_eq!(world.position(TARGET), Some(NEAR));
+        let first = relocate(&mut world, PLAYER_CTL, FAR);
+        relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
+        assert_eq!(
+            first,
+            Ok(ActionOutcome::Movement(MovementOutcome::Moved {
+                actor: PLAYER,
+                from: ORIGIN,
+                to: FAR
+            }))
+        );
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
+    }
+
+    #[test]
+    fn loot_is_an_independent_authorized_transfer() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    potential_drop: Some(Item::Hide),
+                    ..actor(TARGET_CTL, 20, 13, NEAR)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::TargetAlive)
+        );
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            world.life_of(TARGET),
+            Some(ActorLife::Dead {
+                loot: Some(Item::Hide)
             })
-        })
-        .collect();
-    assert_eq!(manual.health(TARGET_ID), Some(0));
-
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+        );
+        assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
+        assert_eq!(
+            world.collect_loot(ControllerId(99), TARGET),
+            Err(LootError::UnknownController)
+        );
+        assert_eq!(
+            world.collect_loot(TARGET_CTL, TARGET),
+            Err(LootError::CollectorDefeated)
+        );
+        assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::OutOfRange)
+        );
+        assert_eq!(world.health(TARGET), Some(0));
+        assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Ok(LootCollected {
+                collector: PLAYER,
+                defeated: TARGET,
+                item: Item::Hide
+            })
+        );
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::NoLoot)
+        );
+        assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
     }
-}
 
-#[test]
-fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                potential_drop: Some(Item::IronOre),
-                ..actor(TARGET_CTL, 17, 13, NEAR)
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
-        ObservedLife::Alive(17.try_into().unwrap())
-    );
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
-        Liveness::Alive
-    );
-    attack(&mut world, PLAYER_CTL, TARGET).unwrap();
-    world.collect_loot(PLAYER_CTL, TARGET).unwrap();
-    let observer = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(observer.own.inventory_items, 1);
-    assert_eq!(observer.target.liveness, Liveness::Dead);
-}
+    #[test]
+    fn autonomous_actions_are_ordered_and_use_fresh_observations() {
+        const TARGET_ID: ActorId = ActorId(9);
 
-#[test]
-fn removal_clears_assignment_and_autonomous_target_references() {
-    let mut world = World::default();
-    let target = actor(TARGET_CTL, 80, 20, NEAR);
-    let controller = ActorSetup {
-        mode: ControlMode::Autonomous { target: None },
-        ..actor(PLAYER_CTL, 100, 15, ORIGIN)
-    };
-    world.admit(TARGET, target).unwrap();
-    world.admit(PLAYER, controller).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    assert_eq!(
-        world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(
-        world.create_route_request(PLAYER_CTL, FAR),
-        Err(RouteRequestError::NotExternal)
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NotExternal)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world.remove(TARGET).unwrap();
-    assert_eq!(
-        world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
-        Err(ActionError::UnknownController)
-    );
-    world.admit(TARGET, target).unwrap();
-    assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
-    world.remove(PLAYER).unwrap();
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 15, ORIGIN))
-        .unwrap();
-    assert!(
+        fn scenario(admission: [u32; 4]) -> World {
+            let mut world = World::default();
+            for id in admission {
+                // Actor order differs from controller order; the third controller must not act.
+                let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
+                world
+                    .admit(
+                        ActorId(id),
+                        actor(ControllerId(controller), health, 20, ORIGIN),
+                    )
+                    .unwrap();
+            }
+            world
+        }
+
+        let mut manual = scenario([1, 2, 3, 9]);
+        let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
+            .into_iter()
+            .map(|controller| {
+                let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
+                assert!(outcome.is_ok());
+                AutonomousReport::Action(ActionReport {
+                    controller,
+                    outcome,
+                })
+            })
+            .collect();
+        assert_eq!(manual.health(TARGET_ID), Some(0));
+
+        for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+            for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+                let mut world = scenario(admission);
+                let mut roster = BTreeMap::new();
+                for id in insertion {
+                    roster.insert(ControllerId(id), TARGET_ID);
+                }
+                assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+                assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    potential_drop: Some(Item::IronOre),
+                    ..actor(TARGET_CTL, 17, 13, NEAR)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+            ObservedLife::Alive(17.try_into().unwrap())
+        );
+        assert_eq!(
+            world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+            Liveness::Alive
+        );
+        attack(&mut world, PLAYER_CTL, TARGET).unwrap();
+        world.collect_loot(PLAYER_CTL, TARGET).unwrap();
+        let observer = world.observe(PLAYER_CTL, TARGET).unwrap();
+        assert_eq!(observer.own.inventory_items, 1);
+        assert_eq!(observer.target.liveness, Liveness::Dead);
+    }
+
+    #[test]
+    fn removal_invalidates_submissions_but_does_not_edit_the_host_roster() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let mut roster = BTreeMap::from([(PLAYER_CTL, TARGET), (TARGET_CTL, PLAYER)]);
+        world.remove(TARGET).unwrap();
+        assert_eq!(
+            world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(
+            run_autonomous_pass(&mut world, &roster),
+            [
+                AutonomousReport::ObservationRejected {
+                    controller: PLAYER_CTL,
+                    error: ObservationError::UnknownActor(TARGET)
+                },
+                AutonomousReport::ObservationRejected {
+                    controller: TARGET_CTL,
+                    error: ObservationError::UnknownController
+                },
+            ]
+        );
+        // The host retires both the old target and the removed controller's scheduling entry.
+        assert_eq!(roster.remove(&PLAYER_CTL), Some(TARGET));
+        assert_eq!(roster.remove(&TARGET_CTL), Some(PLAYER));
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        assert!(run_autonomous_pass(&mut world, &roster).is_empty());
+    }
+
+    #[test]
+    fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
+        let mut world = World::default();
+        let missing_target = ActorId(99);
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let unknown_controller = ControllerId(0);
+
+        assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
         world
             .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
-}
+            .unwrap();
+        let roster = BTreeMap::from([
+            (unknown_controller, TARGET),
+            (TARGET_CTL, missing_target),
+            (PLAYER_CTL, TARGET),
+        ]);
+        assert_eq!(
+            run_autonomous_pass(&mut world, &roster),
+            [
+                AutonomousReport::ObservationRejected {
+                    controller: unknown_controller,
+                    error: ObservationError::UnknownController
+                },
+                AutonomousReport::Action(ActionReport {
+                    controller: PLAYER_CTL,
+                    outcome: Err(ActionError::CoolingDown)
+                }),
+                AutonomousReport::ObservationRejected {
+                    controller: TARGET_CTL,
+                    error: ObservationError::UnknownActor(missing_target)
+                },
+            ]
+        );
+        assert_eq!(world.health(TARGET), Some(60));
+    }
 
-#[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
-    let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
-        .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
-}
-```
-
-#### `tests/combat.rs` — test
-
-Source: `lessons/authoritative-world/138-test-through-production-apis/tests/combat.rs`
-
-```rust
-use rust_daily_lesson::*;
-
-const PLAYER: ActorId = ActorId(1);
-const PLAYER_CTL: ControllerId = ControllerId(10);
-const TARGET_CTL: ControllerId = ControllerId(20);
-const TARGET: ActorId = ActorId(2);
-const ORIGIN: Position = Position { x: 0, y: 0 };
-const NEAR: Position = Position { x: 1, y: 0 };
-const FAR: Position = Position { x: 5, y: 0 };
-
-fn actor(
-    controller: ControllerId,
-    health: u16,
-    attack_power: u16,
-    position: Position,
-) -> ActorSetup {
-    ActorSetup {
-        mode: ControlMode::External,
-        controller,
-        health: health.try_into().unwrap(),
-        attack_power,
-        position,
-        armor: 0,
-        exposed: false,
-        potential_drop: None,
+    #[test]
+    fn defeated_participants_remain_observable() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
+            .unwrap();
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .unwrap();
+        assert_eq!(
+            world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+            Liveness::Dead
+        );
+        assert_eq!(
+            world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+            ObservedLife::Dead
+        );
     }
 }
-fn attack(
-    world: &mut World,
-    controller: ControllerId,
-    target: ActorId,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Attack { target })
-}
 
-fn relocate(
-    world: &mut World,
-    controller: ControllerId,
-    destination: Position,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Move { destination })
-}
+mod combat {
+    use rust_daily_lesson::*;
 
-#[test]
-fn attack_eligibility_uses_current_living_participants_and_range() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, PLAYER),
-        Err(ActionError::SelfTarget)
-    );
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::OutOfRange)
-    );
-    assert_eq!(world.health(TARGET), Some(20));
-    assert!(relocate(&mut world, TARGET_CTL, NEAR).is_ok());
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::TargetDefeated)
-    );
-    assert_eq!(
-        attack(&mut world, TARGET_CTL, PLAYER),
-        Err(ActionError::ActorDefeated)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-}
+    const PLAYER: ActorId = ActorId(1);
+    const PLAYER_CTL: ControllerId = ControllerId(10);
+    const TARGET_CTL: ControllerId = ControllerId(20);
+    const TARGET: ActorId = ActorId(2);
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    const NEAR: Position = Position { x: 1, y: 0 };
+    const FAR: Position = Position { x: 5, y: 0 };
 
-#[test]
-fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
-    let mut world = World::with_roll_seed(1); // Normal, then critical.
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                armor: 20,
-                ..actor(TARGET_CTL, 100, 10, NEAR)
-            },
-        )
-        .unwrap();
-    let other = ActorId(3);
-    world
-        .admit(other, actor(ControllerId(30), 100, 10, NEAR))
-        .unwrap();
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
-    );
-    let follow_up = Intent::Attack { target: other };
-    assert_eq!(
-        world.submit(PLAYER_CTL, follow_up),
-        Err(ActionError::CoolingDown)
-    );
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
-    assert_eq!(world.health(other), Some(60));
-    assert_eq!(
-        world.life_of(TARGET),
-        Some(ActorLife::Alive {
-            health: 100.try_into().unwrap(),
-            potential_drop: None
-        })
-    );
-}
+    fn actor(
+        controller: ControllerId,
+        health: u16,
+        attack_power: u16,
+        position: Position,
+    ) -> ActorSetup {
+        ActorSetup {
+            controller,
+            health: health.try_into().unwrap(),
+            attack_power,
+            position,
+            armor: 0,
+            exposed: false,
+            potential_drop: None,
+        }
+    }
+    fn attack(
+        world: &mut World,
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Attack { target })
+    }
 
-#[test]
-fn delayed_projection_does_not_read_present_health() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
-        .unwrap();
-    let hit = Intent::Attack { target: TARGET };
-    let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
-        panic!("expected combat");
-    };
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
-        panic!("expected combat");
-    };
-    assert_eq!(world.health(TARGET), Some(40));
-    let events: Vec<_> = [first, second]
-        .into_iter()
-        .flat_map(AttackOutcome::consequences)
-        .collect();
-    assert_eq!(
-        project_combat(&events),
-        [
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 70
-            },
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 40
-            },
-        ]
-    );
-}
+    fn relocate(
+        world: &mut World,
+        controller: ControllerId,
+        destination: Position,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Move { destination })
+    }
 
-#[test]
-fn projection_only_renders_defeat_from_its_authoritative_event() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 31, 20, NEAR))
-        .unwrap();
-    let ActionOutcome::Attack(survived) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
-        panic!("expected combat");
-    };
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    let ActionOutcome::Attack(lethal) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
-        panic!("expected combat");
-    };
-    assert_eq!(world.health(TARGET), Some(0));
-    let death = lethal.consequences().nth(1).expect("missing defeat");
-    assert!(matches!(
-        death.fact(),
-        CombatFact::Defeated { actor: TARGET }
-    ));
-    assert_eq!(
-        project_combat(&[death]),
-        [ClientUpdate::Defeated { actor: TARGET }]
-    );
-    assert_eq!(survived.consequences().count(), 1);
-    assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
-}
+    #[test]
+    fn attack_eligibility_uses_current_living_participants_and_range() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world.admit(TARGET, actor(TARGET_CTL, 20, 13, FAR)).unwrap();
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, PLAYER),
+            Err(ActionError::SelfTarget)
+        );
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::OutOfRange)
+        );
+        assert_eq!(world.health(TARGET), Some(20));
+        assert!(relocate(&mut world, TARGET_CTL, NEAR).is_ok());
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::TargetDefeated)
+        );
+        assert_eq!(
+            attack(&mut world, TARGET_CTL, PLAYER),
+            Err(ActionError::ActorDefeated)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+    }
 
-#[test]
-fn a_lethal_attack_publishes_final_health_before_defeat() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 13, 13, NEAR))
-        .unwrap();
-    let ActionOutcome::Attack(hit) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
-        panic!("expected combat");
-    };
-    let events: Vec<_> = hit.consequences().collect();
-    let facts: Vec<_> = events.iter().map(|event| event.fact()).collect();
-    let [
-        CombatFact::DamageApplied { attack: applied },
-        CombatFact::Defeated { actor: TARGET },
-    ] = facts.as_slice()
-    else {
-        panic!("expected damage then one defeat, got {events:?}");
-    };
-    assert_eq!(applied.damage().get(), 13);
-    assert_eq!(applied.target_state(), PostHitState::Defeated);
-    assert_eq!(
-        project_combat(&events),
-        [
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 0
-            },
-            ClientUpdate::Defeated { actor: TARGET },
-        ]
-    );
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::TargetDefeated)
-    );
-    assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
+    #[test]
+    fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
+        let mut world = World::with_roll_seed(1); // Normal, then critical.
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    armor: 20,
+                    ..actor(TARGET_CTL, 100, 10, NEAR)
+                },
+            )
+            .unwrap();
+        let other = ActorId(3);
+        world
+            .admit(other, actor(ControllerId(30), 100, 10, NEAR))
+            .unwrap();
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
+        );
+        let follow_up = Intent::Attack { target: other };
+        assert_eq!(
+            world.submit(PLAYER_CTL, follow_up),
+            Err(ActionError::CoolingDown)
+        );
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
+        assert_eq!(world.health(other), Some(60));
+        assert_eq!(
+            world.life_of(TARGET),
+            Some(ActorLife::Alive {
+                health: 100.try_into().unwrap(),
+                potential_drop: None
+            })
+        );
+    }
+
+    #[test]
+    fn delayed_projection_does_not_read_present_health() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
+            .unwrap();
+        let hit = Intent::Attack { target: TARGET };
+        let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
+            panic!("expected combat");
+        };
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
+            panic!("expected combat");
+        };
+        assert_eq!(world.health(TARGET), Some(40));
+        let events: Vec<_> = [first, second]
+            .into_iter()
+            .flat_map(AttackOutcome::consequences)
+            .collect();
+        assert_eq!(
+            project_combat(&events),
+            [
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 70
+                },
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 40
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn projection_only_renders_defeat_from_its_authoritative_event() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 31, 20, NEAR))
+            .unwrap();
+        let ActionOutcome::Attack(survived) = attack(&mut world, PLAYER_CTL, TARGET).unwrap()
+        else {
+            panic!("expected combat");
+        };
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        let ActionOutcome::Attack(lethal) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+            panic!("expected combat");
+        };
+        assert_eq!(world.health(TARGET), Some(0));
+        let death = lethal.consequences().nth(1).expect("missing defeat");
+        assert!(matches!(
+            death.fact(),
+            CombatFact::Defeated { actor: TARGET }
+        ));
+        assert_eq!(
+            project_combat(&[death]),
+            [ClientUpdate::Defeated { actor: TARGET }]
+        );
+        assert_eq!(survived.consequences().count(), 1);
+        assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
+    }
+
+    #[test]
+    fn a_lethal_attack_publishes_final_health_before_defeat() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 13, 13, NEAR))
+            .unwrap();
+        let ActionOutcome::Attack(hit) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+            panic!("expected combat");
+        };
+        let events: Vec<_> = hit.consequences().collect();
+        let facts: Vec<_> = events.iter().map(|event| event.fact()).collect();
+        let [
+            CombatFact::DamageApplied { attack: applied },
+            CombatFact::Defeated { actor: TARGET },
+        ] = facts.as_slice()
+        else {
+            panic!("expected damage then one defeat, got {events:?}");
+        };
+        assert_eq!(applied.damage().get(), 13);
+        assert_eq!(applied.target_state(), PostHitState::Defeated);
+        assert_eq!(
+            project_combat(&events),
+            [
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 0
+                },
+                ClientUpdate::Defeated { actor: TARGET },
+            ]
+        );
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::TargetDefeated)
+        );
+        assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
+    }
 }
 ```
 
@@ -79968,7 +76211,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -80068,7 +76310,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -80082,16 +76323,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&mut world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
@@ -80265,12 +76501,8 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
       "dependencySet": "std",
       "testFiles": [
         {
-          "path": "tests/world.rs",
-          "sourcePath": "tests/world.rs"
-        },
-        {
-          "path": "tests/combat.rs",
-          "sourcePath": "tests/combat.rs"
+          "path": "tests/gameplay.rs",
+          "sourcePath": "tests/gameplay.rs"
         },
         {
           "path": "tests/navigation.rs",
@@ -80289,7 +76521,6 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
 Source: `lessons/authoritative-world/138-test-through-production-apis/solution/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -80308,7 +76539,6 @@ fn a_second_attack_waits_for_the_first_attacks_cooldown() {
             .admit(
                 id,
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller,
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -80348,7 +76578,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -80464,6 +76693,60 @@ pub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {
 }
 ```
 
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/139-remove-speculative-projection/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+use crate::{ActorId, PostHitState};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+    Defeated { actor: ActorId },
+}
+
+impl AttackOutcome {
+    fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+
+impl AttackOutcome {
+    fn defeat_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Applied(attack) if attack.target_state() == PostHitState::Defeated => {
+                Some(CombatConsequence(CombatFact::Defeated {
+                    actor: attack.target(),
+                }))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl AttackOutcome {
+    pub fn consequences(self) -> impl Iterator<Item = CombatConsequence> {
+        self.damage_consequence()
+            .into_iter()
+            .chain(self.defeat_consequence())
+    }
+}
+```
+
 #### `src/lib.rs` — readonly
 
 Source: `lessons/authoritative-world/139-remove-speculative-projection/starter/src/lib.rs`
@@ -80495,7 +76778,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -80503,9 +76785,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -80522,10 +76801,69 @@ pub use worker::*;
 mod publication;
 pub use publication::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
+mod policy;
+pub use policy::*;
+```
+
+#### `src/policy.rs` — readonly
+
+Source: `lessons/authoritative-world/139-remove-speculative-projection/starter/src/policy.rs`
+
+```rust
+use std::collections::BTreeMap;
+
+use crate::{
+    ActionError, ActionOutcome, ActorId, ControllerId, Intent, Liveness, Observation,
+    ObservationError, ObservedLife, World,
+};
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
+}
+
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
+            }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
+        }
+    }
+    reports
 }
 ```
 
@@ -80537,6 +76875,33 @@ Source: `lessons/authoritative-world/139-remove-speculative-projection/starter/s
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -80611,33 +76976,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -80657,9 +76995,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/139-remove-speculative-projection/starter/src/observation.rs`
+Source: `lessons/authoritative-world/139-remove-speculative-projection/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -80846,67 +77184,56 @@ pub fn select_worker<'a>(
 Source: `lessons/authoritative-world/139-remove-speculative-projection/starter/src/world.rs`
 
 ```rust
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
 #[cfg(test)]
 mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
+struct Actor {
     generation: u64,
     route_revision: u64,
     controller: ControllerId,
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
     GenerationExhausted,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
     generation: u64,
@@ -80914,19 +77241,10 @@ pub struct World {
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         let generation = self
@@ -80948,10 +77266,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         self.generation = generation;
         Ok(())
     }
@@ -80968,30 +77283,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -81004,13 +77301,6 @@ impl World {
     pub fn remove(&mut self, id: ActorId) -> Result<(), RemovalError> {
         let actor = self.actors.remove(&id).ok_or(RemovalError::UnknownActor)?;
         self.controllers.remove(&actor.controller);
-        for assignment in self.controllers.values_mut() {
-            if let ControlMode::Autonomous { target } = &mut assignment.mode
-                && *target == Some(id)
-            {
-                *target = None;
-            }
-        }
         Ok(())
     }
 }
@@ -81052,7 +77342,6 @@ mod domain_regression {
     fn setup(id: u32) -> ActorSetup {
         ActorSetup {
             controller: ControllerId(id),
-            mode: ControlMode::External,
             health: 20.try_into().unwrap(),
             position: Position { x: 0, y: 0 },
             attack_power: 5,
@@ -81065,29 +77354,13 @@ mod domain_regression {
     #[test]
     fn rejected_admissions_never_consume_a_generation_or_install_an_assignment() {
         let mut world = World {
-            generation: u64::MAX - 1,
+            generation: u64::MAX - 2,
             ..World::default()
         };
         let actor = ActorId(1);
         let fresh = ActorId(2);
-        let unknown = ActorId(99);
-        assert_eq!(
-            world.admit(
-                actor,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(unknown)
-                    },
-                    ..setup(1)
-                }
-            ),
-            Err(AdmissionError::UnknownAutonomousTarget)
-        );
-        assert_eq!(world.generation, u64::MAX - 1);
-        assert_eq!(world.life_of(actor), None);
-        assert_eq!(world.actor_for(ControllerId(1)), None);
         world.admit(actor, setup(1)).unwrap();
-        assert_eq!(world.actors[&actor].generation, u64::MAX);
+        assert_eq!(world.actors[&actor].generation, u64::MAX - 1);
         assert_eq!(
             world.admit(actor, setup(2)),
             Err(AdmissionError::ActorAlreadyExists)
@@ -81096,50 +77369,19 @@ mod domain_regression {
             world.admit(fresh, setup(1)),
             Err(AdmissionError::ControllerAlreadyAssigned)
         );
-        assert_eq!(
-            world.admit(fresh, setup(2)),
-            Err(AdmissionError::GenerationExhausted)
-        );
-        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.generation, u64::MAX - 1);
         assert_eq!(world.life_of(fresh), None);
         assert_eq!(world.actor_for(ControllerId(1)), Some(actor));
         assert_eq!(world.actor_for(ControllerId(2)), None);
-    }
-
-    #[test]
-    fn observation_reports_the_missing_participant_instead_of_skipping_the_bot() {
-        let mut world = World::default();
-        let target = ActorId(1);
-        let bot = ActorId(2);
-        let controller = ControllerId(2);
-        world.admit(target, setup(1)).unwrap();
-        world
-            .admit(
-                bot,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(target),
-                    },
-                    ..setup(2)
-                },
-            )
-            .unwrap();
-
-        // Public removal clears assignments. Inject an inconsistent registry so
-        // the defensive lookup can be checked without weakening that public contract.
-        world.actors.remove(&bot).unwrap();
+        world.admit(fresh, setup(2)).unwrap();
+        assert_eq!(world.actors[&fresh].generation, u64::MAX);
         assert_eq!(
-            world.observe(controller, target),
-            Err(crate::ObservationError::UnknownActor(bot))
+            world.admit(ActorId(3), setup(3)),
+            Err(AdmissionError::GenerationExhausted)
         );
-        assert_eq!(
-            world.run_autonomous(),
-            [AutonomousReport::ObservationRejected {
-                controller,
-                error: crate::ObservationError::UnknownActor(bot),
-            }]
-        );
-        assert_eq!(world.health(target), Some(20));
+        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.life_of(ActorId(3)), None);
+        assert_eq!(world.actor_for(ControllerId(3)), None);
     }
 
     #[test]
@@ -81298,51 +77540,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-    Defeated { actor: ActorId },
-}
-
-impl AttackOutcome {
-    fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
-
-impl AttackOutcome {
-    fn defeat_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Applied(attack) if attack.target_state == PostHitState::Defeated => {
-                Some(CombatConsequence(CombatFact::Defeated {
-                    actor: attack.target,
-                }))
-            }
-            _ => None,
-        }
-    }
-}
-
-impl AttackOutcome {
-    pub fn consequences(self) -> impl Iterator<Item = CombatConsequence> {
-        self.damage_consequence()
-            .into_iter()
-            .chain(self.defeat_consequence())
-    }
-}
 ```
 
 #### `src/world/combat_regression.rs` — readonly
@@ -81350,7 +77547,6 @@ impl AttackOutcome {
 Source: `lessons/authoritative-world/139-remove-speculative-projection/starter/src/world/combat_regression.rs`
 
 ```rust
-use crate::ControlMode;
 use std::num::NonZeroU16;
 use std::time::Duration;
 
@@ -81369,7 +77565,6 @@ fn a_second_attack_waits_for_the_first_attacks_cooldown() {
             .admit(
                 id,
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller,
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -81409,7 +77604,6 @@ fn rejected_preparation_preserves_installed_random_state() {
             .admit(
                 ActorId(id),
                 ActorSetup {
-                    mode: ControlMode::External,
                     controller: ControllerId(id),
                     position: Position { x: 0, y: 0 },
                     health: NonZeroU16::new(100).unwrap(),
@@ -81438,11 +77632,8 @@ fn rejected_preparation_preserves_installed_random_state() {
 Source: `lessons/authoritative-world/139-remove-speculative-projection/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{
-    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
-    Position,
-};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -81450,21 +77641,10 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -81472,15 +77652,6 @@ pub enum ActionError {
     CoolingDown,
     ClockOverflow,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81512,11 +77683,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -81529,81 +77702,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionReport {
-    pub controller: ControllerId,
-    pub outcome: Result<ActionOutcome, ActionError>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AutonomousReport {
-    Action(ActionReport),
-    ObservationRejected {
-        controller: ControllerId,
-        error: ObservationError,
-    },
-}
-
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
-            }
-        }
-        reports
-    }
-}
 ```
 
 #### `src/world/loot.rs` — readonly
@@ -81611,13 +77709,12 @@ impl World {
 Source: `lessons/authoritative-world/139-remove-speculative-projection/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -81681,17 +77778,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -81701,13 +77791,12 @@ impl From<AuthorityError> for LootError {
 Source: `lessons/authoritative-world/139-remove-speculative-projection/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -81722,15 +77811,6 @@ pub enum RouteApplyError {
     StaleRevision,
     InvalidPath,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -81781,7 +77861,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -81882,621 +77964,586 @@ impl World {
 pub struct ClockOverflow;
 ```
 
-#### `tests/world.rs` — test
+#### `tests/gameplay.rs` — test
 
-Source: `lessons/authoritative-world/139-remove-speculative-projection/tests/world.rs`
+Source: `lessons/authoritative-world/139-remove-speculative-projection/tests/gameplay.rs`
 
 ```rust
-use rust_daily_lesson::*;
+mod world {
+    use rust_daily_lesson::*;
+    use std::collections::BTreeMap;
 
-const PLAYER: ActorId = ActorId(1);
-const PLAYER_CTL: ControllerId = ControllerId(10);
-const TARGET_CTL: ControllerId = ControllerId(20);
-const TARGET: ActorId = ActorId(2);
-const ORIGIN: Position = Position { x: 0, y: 0 };
-const NEAR: Position = Position { x: 1, y: 0 };
-const FAR: Position = Position { x: 5, y: 0 };
+    const PLAYER: ActorId = ActorId(1);
+    const PLAYER_CTL: ControllerId = ControllerId(10);
+    const TARGET_CTL: ControllerId = ControllerId(20);
+    const TARGET: ActorId = ActorId(2);
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    const NEAR: Position = Position { x: 1, y: 0 };
+    const FAR: Position = Position { x: 5, y: 0 };
 
-fn actor(
-    controller: ControllerId,
-    health: u16,
-    attack_power: u16,
-    position: Position,
-) -> ActorSetup {
-    ActorSetup {
-        mode: ControlMode::External,
-        controller,
-        health: health.try_into().unwrap(),
-        attack_power,
-        position,
-        armor: 0,
-        exposed: false,
-        potential_drop: None,
+    fn actor(
+        controller: ControllerId,
+        health: u16,
+        attack_power: u16,
+        position: Position,
+    ) -> ActorSetup {
+        ActorSetup {
+            controller,
+            health: health.try_into().unwrap(),
+            attack_power,
+            position,
+            armor: 0,
+            exposed: false,
+            potential_drop: None,
+        }
     }
-}
-fn attack(
-    world: &mut World,
-    controller: ControllerId,
-    target: ActorId,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Attack { target })
-}
+    fn attack(
+        world: &mut World,
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Attack { target })
+    }
 
-fn relocate(
-    world: &mut World,
-    controller: ControllerId,
-    destination: Position,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Move { destination })
-}
+    fn relocate(
+        world: &mut World,
+        controller: ControllerId,
+        destination: Position,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Move { destination })
+    }
 
-#[test]
-fn duplicate_admission_preserves_the_live_actor() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    assert_eq!(
-        world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
-        Err(AdmissionError::ActorAlreadyExists)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(world.position(PLAYER), Some(ORIGIN));
-}
-
-#[test]
-fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
-        .unwrap();
-    assert_eq!(
-        world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
-        Err(AdmissionError::ControllerAlreadyAssigned)
-    );
-    assert_eq!(
-        attack(&mut world, ControllerId(99), PLAYER),
-        Err(ActionError::UnknownController)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
-    assert_eq!(world.health(PLAYER), Some(87));
-}
-
-#[test]
-fn only_the_assigned_living_actor_can_move() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
-        .unwrap();
-    assert_eq!(
-        relocate(&mut world, ControllerId(99), FAR),
-        Err(ActionError::UnknownController)
-    );
-    assert_eq!(
-        relocate(&mut world, PLAYER_CTL, ORIGIN),
-        Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
-            actor: PLAYER
-        }))
-    );
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        relocate(&mut world, TARGET_CTL, FAR),
-        Err(ActionError::ActorDefeated)
-    );
-    assert_eq!(world.position(TARGET), Some(NEAR));
-    let first = relocate(&mut world, PLAYER_CTL, FAR);
-    relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
-    assert_eq!(
-        first,
-        Ok(ActionOutcome::Movement(MovementOutcome::Moved {
-            actor: PLAYER,
-            from: ORIGIN,
-            to: FAR
-        }))
-    );
-    assert_eq!(world.position(PLAYER), Some(ORIGIN));
-}
-
-#[test]
-fn loot_is_an_independent_authorized_transfer() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                potential_drop: Some(Item::Hide),
-                ..actor(TARGET_CTL, 20, 13, NEAR)
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::TargetAlive)
-    );
-    assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
-    assert_eq!(
-        world.life_of(TARGET),
-        Some(ActorLife::Dead {
-            loot: Some(Item::Hide)
-        })
-    );
-    assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
-    assert_eq!(
-        world.collect_loot(ControllerId(99), TARGET),
-        Err(LootError::UnknownController)
-    );
-    assert_eq!(
-        world.collect_loot(TARGET_CTL, TARGET),
-        Err(LootError::CollectorDefeated)
-    );
-    assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::OutOfRange)
-    );
-    assert_eq!(world.health(TARGET), Some(0));
-    assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Ok(LootCollected {
-            collector: PLAYER,
-            defeated: TARGET,
-            item: Item::Hide
-        })
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NoLoot)
-    );
-    assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
-}
-
-#[test]
-fn autonomous_actions_are_ordered_and_use_fresh_observations() {
-    const TARGET_ID: ActorId = ActorId(9);
-
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    #[test]
+    fn duplicate_admission_preserves_the_live_actor() {
         let mut world = World::default();
-        for id in admission {
-            // Controller order deliberately differs from actor order.
-            let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
-            world
-                .admit(
-                    ActorId(id),
-                    ActorSetup {
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        ..actor(ControllerId(controller), health, 20, ORIGIN)
-                    },
-                )
-                .unwrap();
-        }
         world
-    }
-
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
         assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
+            world.admit(PLAYER, actor(TARGET_CTL, 40, 15, FAR)),
+            Err(AdmissionError::ActorAlreadyExists)
         );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = world.run_autonomous();
-        (reports, world.health(TARGET_ID))
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
     }
 
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
-    let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
-        .into_iter()
-        .map(|controller| {
-            let outcome = manual.submit(controller, intended);
-            assert!(outcome.is_ok());
-            AutonomousReport::Action(ActionReport {
-                controller,
-                outcome,
+    #[test]
+    fn assigned_actor_powers_the_hit_and_unassigned_controller_cannot_attack() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        assert_eq!(
+            world.admit(ActorId(3), actor(TARGET_CTL, 30, 99, NEAR)),
+            Err(AdmissionError::ControllerAlreadyAssigned)
+        );
+        assert_eq!(
+            attack(&mut world, ControllerId(99), PLAYER),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert!(attack(&mut world, TARGET_CTL, PLAYER).is_ok());
+        assert_eq!(world.health(PLAYER), Some(87));
+    }
+
+    #[test]
+    fn only_the_assigned_living_actor_can_move() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 10, NEAR))
+            .unwrap();
+        assert_eq!(
+            relocate(&mut world, ControllerId(99), FAR),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(
+            relocate(&mut world, PLAYER_CTL, ORIGIN),
+            Ok(ActionOutcome::Movement(MovementOutcome::Unchanged {
+                actor: PLAYER
+            }))
+        );
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            relocate(&mut world, TARGET_CTL, FAR),
+            Err(ActionError::ActorDefeated)
+        );
+        assert_eq!(world.position(TARGET), Some(NEAR));
+        let first = relocate(&mut world, PLAYER_CTL, FAR);
+        relocate(&mut world, PLAYER_CTL, ORIGIN).unwrap();
+        assert_eq!(
+            first,
+            Ok(ActionOutcome::Movement(MovementOutcome::Moved {
+                actor: PLAYER,
+                from: ORIGIN,
+                to: FAR
+            }))
+        );
+        assert_eq!(world.position(PLAYER), Some(ORIGIN));
+    }
+
+    #[test]
+    fn loot_is_an_independent_authorized_transfer() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    potential_drop: Some(Item::Hide),
+                    ..actor(TARGET_CTL, 20, 13, NEAR)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::TargetAlive)
+        );
+        assert!(attack(&mut world, PLAYER_CTL, TARGET).is_ok());
+        assert_eq!(
+            world.life_of(TARGET),
+            Some(ActorLife::Dead {
+                loot: Some(Item::Hide)
             })
-        })
-        .collect();
-    assert_eq!(manual.health(TARGET_ID), Some(0));
-
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+        );
+        assert_eq!(world.inventory(PLAYER), Some([].as_slice()));
+        assert_eq!(
+            world.collect_loot(ControllerId(99), TARGET),
+            Err(LootError::UnknownController)
+        );
+        assert_eq!(
+            world.collect_loot(TARGET_CTL, TARGET),
+            Err(LootError::CollectorDefeated)
+        );
+        assert!(relocate(&mut world, PLAYER_CTL, FAR).is_ok());
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::OutOfRange)
+        );
+        assert_eq!(world.health(TARGET), Some(0));
+        assert!(relocate(&mut world, PLAYER_CTL, ORIGIN).is_ok());
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Ok(LootCollected {
+                collector: PLAYER,
+                defeated: TARGET,
+                item: Item::Hide
+            })
+        );
+        assert_eq!(
+            world.collect_loot(PLAYER_CTL, TARGET),
+            Err(LootError::NoLoot)
+        );
+        assert_eq!(world.inventory(PLAYER), Some([Item::Hide].as_slice()));
     }
-}
 
-#[test]
-fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                potential_drop: Some(Item::IronOre),
-                ..actor(TARGET_CTL, 17, 13, NEAR)
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
-        ObservedLife::Alive(17.try_into().unwrap())
-    );
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
-        Liveness::Alive
-    );
-    attack(&mut world, PLAYER_CTL, TARGET).unwrap();
-    world.collect_loot(PLAYER_CTL, TARGET).unwrap();
-    let observer = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(observer.own.inventory_items, 1);
-    assert_eq!(observer.target.liveness, Liveness::Dead);
-}
+    #[test]
+    fn autonomous_actions_are_ordered_and_use_fresh_observations() {
+        const TARGET_ID: ActorId = ActorId(9);
 
-#[test]
-fn removal_clears_assignment_and_autonomous_target_references() {
-    let mut world = World::default();
-    let target = actor(TARGET_CTL, 80, 20, NEAR);
-    let controller = ActorSetup {
-        mode: ControlMode::Autonomous { target: None },
-        ..actor(PLAYER_CTL, 100, 15, ORIGIN)
-    };
-    world.admit(TARGET, target).unwrap();
-    world.admit(PLAYER, controller).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    assert_eq!(
-        world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(
-        world.create_route_request(PLAYER_CTL, FAR),
-        Err(RouteRequestError::NotExternal)
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NotExternal)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world.remove(TARGET).unwrap();
-    assert_eq!(
-        world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
-        Err(ActionError::UnknownController)
-    );
-    world.admit(TARGET, target).unwrap();
-    assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
-    world.remove(PLAYER).unwrap();
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 15, ORIGIN))
-        .unwrap();
-    assert!(
+        fn scenario(admission: [u32; 4]) -> World {
+            let mut world = World::default();
+            for id in admission {
+                // Actor order differs from controller order; the third controller must not act.
+                let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
+                world
+                    .admit(
+                        ActorId(id),
+                        actor(ControllerId(controller), health, 20, ORIGIN),
+                    )
+                    .unwrap();
+            }
+            world
+        }
+
+        let mut manual = scenario([1, 2, 3, 9]);
+        let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
+            .into_iter()
+            .map(|controller| {
+                let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
+                assert!(outcome.is_ok());
+                AutonomousReport::Action(ActionReport {
+                    controller,
+                    outcome,
+                })
+            })
+            .collect();
+        assert_eq!(manual.health(TARGET_ID), Some(0));
+
+        for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+            for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+                let mut world = scenario(admission);
+                let mut roster = BTreeMap::new();
+                for id in insertion {
+                    roster.insert(ControllerId(id), TARGET_ID);
+                }
+                assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+                assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_own_actor_view_reports_exact_health_and_inventory_count() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    potential_drop: Some(Item::IronOre),
+                    ..actor(TARGET_CTL, 17, 13, NEAR)
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+            ObservedLife::Alive(17.try_into().unwrap())
+        );
+        assert_eq!(
+            world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+            Liveness::Alive
+        );
+        attack(&mut world, PLAYER_CTL, TARGET).unwrap();
+        world.collect_loot(PLAYER_CTL, TARGET).unwrap();
+        let observer = world.observe(PLAYER_CTL, TARGET).unwrap();
+        assert_eq!(observer.own.inventory_items, 1);
+        assert_eq!(observer.target.liveness, Liveness::Dead);
+    }
+
+    #[test]
+    fn removal_invalidates_submissions_but_does_not_edit_the_host_roster() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let mut roster = BTreeMap::from([(PLAYER_CTL, TARGET), (TARGET_CTL, PLAYER)]);
+        world.remove(TARGET).unwrap();
+        assert_eq!(
+            world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
+            Err(ActionError::UnknownController)
+        );
+        assert_eq!(world.health(PLAYER), Some(100));
+        assert_eq!(
+            run_autonomous_pass(&mut world, &roster),
+            [
+                AutonomousReport::ObservationRejected {
+                    controller: PLAYER_CTL,
+                    error: ObservationError::UnknownActor(TARGET)
+                },
+                AutonomousReport::ObservationRejected {
+                    controller: TARGET_CTL,
+                    error: ObservationError::UnknownController
+                },
+            ]
+        );
+        // The host retires both the old target and the removed controller's scheduling entry.
+        assert_eq!(roster.remove(&PLAYER_CTL), Some(TARGET));
+        assert_eq!(roster.remove(&TARGET_CTL), Some(PLAYER));
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        assert!(run_autonomous_pass(&mut world, &roster).is_empty());
+    }
+
+    #[test]
+    fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
+        let mut world = World::default();
+        let missing_target = ActorId(99);
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        let unknown_controller = ControllerId(0);
+
+        assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
         world
             .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
-}
+            .unwrap();
+        let roster = BTreeMap::from([
+            (unknown_controller, TARGET),
+            (TARGET_CTL, missing_target),
+            (PLAYER_CTL, TARGET),
+        ]);
+        assert_eq!(
+            run_autonomous_pass(&mut world, &roster),
+            [
+                AutonomousReport::ObservationRejected {
+                    controller: unknown_controller,
+                    error: ObservationError::UnknownController
+                },
+                AutonomousReport::Action(ActionReport {
+                    controller: PLAYER_CTL,
+                    outcome: Err(ActionError::CoolingDown)
+                }),
+                AutonomousReport::ObservationRejected {
+                    controller: TARGET_CTL,
+                    error: ObservationError::UnknownActor(missing_target)
+                },
+            ]
+        );
+        assert_eq!(world.health(TARGET), Some(60));
+    }
 
-#[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
-    let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
-        .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
-        .unwrap();
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
-    assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
-}
-```
-
-#### `tests/combat.rs` — test
-
-Source: `lessons/authoritative-world/139-remove-speculative-projection/tests/combat.rs`
-
-```rust
-use rust_daily_lesson::*;
-use std::time::Duration;
-
-const PLAYER: ActorId = ActorId(1);
-const PLAYER_CTL: ControllerId = ControllerId(10);
-const TARGET_CTL: ControllerId = ControllerId(20);
-const TARGET: ActorId = ActorId(2);
-const ORIGIN: Position = Position { x: 0, y: 0 };
-const NEAR: Position = Position { x: 1, y: 0 };
-
-fn actor(
-    controller: ControllerId,
-    health: u16,
-    attack_power: u16,
-    position: Position,
-) -> ActorSetup {
-    ActorSetup {
-        mode: ControlMode::External,
-        controller,
-        health: health.try_into().unwrap(),
-        attack_power,
-        position,
-        armor: 0,
-        exposed: false,
-        potential_drop: None,
+    #[test]
+    fn defeated_participants_remain_observable() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
+            .unwrap();
+        world
+            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+            .unwrap();
+        assert_eq!(
+            world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+            Liveness::Dead
+        );
+        assert_eq!(
+            world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+            ObservedLife::Dead
+        );
     }
 }
-fn attack(
-    world: &mut World,
-    controller: ControllerId,
-    target: ActorId,
-) -> Result<ActionOutcome, ActionError> {
-    world.submit(controller, Intent::Attack { target })
-}
 
-#[test]
-fn elapsed_time_is_monotonic_and_clock_overflow_is_atomic() {
-    let mut world = World::default();
-    world.advance(Duration::from_secs(9)).unwrap();
-    world.advance(Duration::ZERO).unwrap();
-    world.advance(Duration::from_secs(1)).unwrap();
-    assert_eq!(world.now(), Duration::from_secs(10));
-    assert_eq!(world.advance(Duration::MAX), Err(ClockOverflow));
-    assert_eq!(world.now(), Duration::from_secs(10));
-}
+mod combat {
+    use rust_daily_lesson::*;
+    use std::time::Duration;
 
-#[test]
-fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
-    let mut world = World::with_roll_seed(1); // Normal, then critical.
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(
-            TARGET,
-            ActorSetup {
-                armor: 20,
-                ..actor(TARGET_CTL, 100, 10, NEAR)
-            },
-        )
-        .unwrap();
-    let other = ActorId(3);
-    world
-        .admit(other, actor(ControllerId(30), 100, 10, NEAR))
-        .unwrap();
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
-    );
-    let follow_up = Intent::Attack { target: other };
-    assert_eq!(
-        world.submit(PLAYER_CTL, follow_up),
-        Err(ActionError::CoolingDown)
-    );
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
-    assert_eq!(world.health(other), Some(60));
-    assert_eq!(
-        world.life_of(TARGET),
-        Some(ActorLife::Alive {
-            health: 100.try_into().unwrap(),
-            potential_drop: None
-        })
-    );
-}
+    const PLAYER: ActorId = ActorId(1);
+    const PLAYER_CTL: ControllerId = ControllerId(10);
+    const TARGET_CTL: ControllerId = ControllerId(20);
+    const TARGET: ActorId = ActorId(2);
+    const ORIGIN: Position = Position { x: 0, y: 0 };
+    const NEAR: Position = Position { x: 1, y: 0 };
 
-#[test]
-fn delayed_projection_does_not_read_present_health() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
-        .unwrap();
-    let hit = Intent::Attack { target: TARGET };
-    let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
-        panic!("expected combat");
-    };
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
-        panic!("expected combat");
-    };
-    assert_eq!(world.health(TARGET), Some(40));
-    let events: Vec<_> = [first, second]
-        .into_iter()
-        .flat_map(AttackOutcome::consequences)
-        .collect();
-    assert_eq!(
-        project_combat(&events),
-        [
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 70
-            },
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 40
-            },
-        ]
-    );
-}
-
-#[test]
-fn projection_only_renders_defeat_from_its_authoritative_event() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 31, 20, NEAR))
-        .unwrap();
-    let ActionOutcome::Attack(survived) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
-        panic!("expected combat");
-    };
-    world.advance(ATTACK_COOLDOWN).unwrap();
-    let ActionOutcome::Attack(lethal) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
-        panic!("expected combat");
-    };
-    assert_eq!(world.health(TARGET), Some(0));
-    let death = lethal.consequences().nth(1).expect("missing defeat");
-    assert!(matches!(
-        death.fact(),
-        CombatFact::Defeated { actor: TARGET }
-    ));
-    assert_eq!(
-        project_combat(&[death]),
-        [ClientUpdate::Defeated { actor: TARGET }]
-    );
-    assert_eq!(survived.consequences().count(), 1);
-    assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
-}
-
-#[test]
-fn a_lethal_attack_publishes_final_health_before_defeat() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 13, 13, NEAR))
-        .unwrap();
-    let ActionOutcome::Attack(hit) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
-        panic!("expected combat");
-    };
-    let events: Vec<_> = hit.consequences().collect();
-    let facts: Vec<_> = events.iter().map(|event| event.fact()).collect();
-    let [
-        CombatFact::DamageApplied { attack: applied },
-        CombatFact::Defeated { actor: TARGET },
-    ] = facts.as_slice()
-    else {
-        panic!("expected damage then one defeat, got {events:?}");
-    };
-    assert_eq!(applied.damage().get(), 13);
-    assert_eq!(applied.target_state(), PostHitState::Defeated);
-    assert_eq!(
-        project_combat(&events),
-        [
-            ClientUpdate::Health {
-                actor: TARGET,
-                remaining: 0
-            },
-            ClientUpdate::Defeated { actor: TARGET },
-        ]
-    );
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::TargetDefeated)
-    );
-    assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
-}
-
-#[test]
-fn consumer_failure_does_not_reverse_the_committed_attack() {
-    let mut world = World::default();
-    world
-        .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
-        .unwrap();
-    world
-        .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
-        .unwrap();
-    let hit = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
-    let ActionOutcome::Attack(hit) = hit else {
-        panic!("expected damage");
-    };
-    fn deliver(_update: ClientUpdate) -> Result<(), &'static str> {
-        Err("consumer closed")
+    fn actor(
+        controller: ControllerId,
+        health: u16,
+        attack_power: u16,
+        position: Position,
+    ) -> ActorSetup {
+        ActorSetup {
+            controller,
+            health: health.try_into().unwrap(),
+            attack_power,
+            position,
+            armor: 0,
+            exposed: false,
+            potential_drop: None,
+        }
     }
-    assert_eq!(
-        project_combat(&hit.consequences().collect::<Vec<_>>())
+    fn attack(
+        world: &mut World,
+        controller: ControllerId,
+        target: ActorId,
+    ) -> Result<ActionOutcome, ActionError> {
+        world.submit(controller, Intent::Attack { target })
+    }
+
+    #[test]
+    fn elapsed_time_is_monotonic_and_clock_overflow_is_atomic() {
+        let mut world = World::default();
+        world.advance(Duration::from_secs(9)).unwrap();
+        world.advance(Duration::ZERO).unwrap();
+        world.advance(Duration::from_secs(1)).unwrap();
+        assert_eq!(world.now(), Duration::from_secs(10));
+        assert_eq!(world.advance(Duration::MAX), Err(ClockOverflow));
+        assert_eq!(world.now(), Duration::from_secs(10));
+    }
+
+    #[test]
+    fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
+        let mut world = World::with_roll_seed(1); // Normal, then critical.
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(
+                TARGET,
+                ActorSetup {
+                    armor: 20,
+                    ..actor(TARGET_CTL, 100, 10, NEAR)
+                },
+            )
+            .unwrap();
+        let other = ActorId(3);
+        world
+            .admit(other, actor(ControllerId(30), 100, 10, NEAR))
+            .unwrap();
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Ok(ActionOutcome::Attack(AttackOutcome::Blocked))
+        );
+        let follow_up = Intent::Attack { target: other };
+        assert_eq!(
+            world.submit(PLAYER_CTL, follow_up),
+            Err(ActionError::CoolingDown)
+        );
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        assert!(world.submit(PLAYER_CTL, follow_up).is_ok());
+        assert_eq!(world.health(other), Some(60));
+        assert_eq!(
+            world.life_of(TARGET),
+            Some(ActorLife::Alive {
+                health: 100.try_into().unwrap(),
+                potential_drop: None
+            })
+        );
+    }
+
+    #[test]
+    fn delayed_projection_does_not_read_present_health() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 100, 20, NEAR))
+            .unwrap();
+        let hit = Intent::Attack { target: TARGET };
+        let ActionOutcome::Attack(first) = world.submit(PLAYER_CTL, hit).unwrap() else {
+            panic!("expected combat");
+        };
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        let ActionOutcome::Attack(second) = world.submit(PLAYER_CTL, hit).unwrap() else {
+            panic!("expected combat");
+        };
+        assert_eq!(world.health(TARGET), Some(40));
+        let events: Vec<_> = [first, second]
             .into_iter()
-            .try_for_each(deliver),
-        Err("consumer closed")
-    );
-    assert_eq!(world.health(TARGET), Some(0));
-    assert_eq!(
-        attack(&mut world, PLAYER_CTL, TARGET),
-        Err(ActionError::TargetDefeated)
-    );
+            .flat_map(AttackOutcome::consequences)
+            .collect();
+        assert_eq!(
+            project_combat(&events),
+            [
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 70
+                },
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 40
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn projection_only_renders_defeat_from_its_authoritative_event() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 31, 20, NEAR))
+            .unwrap();
+        let ActionOutcome::Attack(survived) = attack(&mut world, PLAYER_CTL, TARGET).unwrap()
+        else {
+            panic!("expected combat");
+        };
+        world.advance(ATTACK_COOLDOWN).unwrap();
+        let ActionOutcome::Attack(lethal) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+            panic!("expected combat");
+        };
+        assert_eq!(world.health(TARGET), Some(0));
+        let death = lethal.consequences().nth(1).expect("missing defeat");
+        assert!(matches!(
+            death.fact(),
+            CombatFact::Defeated { actor: TARGET }
+        ));
+        assert_eq!(
+            project_combat(&[death]),
+            [ClientUpdate::Defeated { actor: TARGET }]
+        );
+        assert_eq!(survived.consequences().count(), 1);
+        assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
+    }
+
+    #[test]
+    fn a_lethal_attack_publishes_final_health_before_defeat() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 30, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 13, 13, NEAR))
+            .unwrap();
+        let ActionOutcome::Attack(hit) = attack(&mut world, PLAYER_CTL, TARGET).unwrap() else {
+            panic!("expected combat");
+        };
+        let events: Vec<_> = hit.consequences().collect();
+        let facts: Vec<_> = events.iter().map(|event| event.fact()).collect();
+        let [
+            CombatFact::DamageApplied { attack: applied },
+            CombatFact::Defeated { actor: TARGET },
+        ] = facts.as_slice()
+        else {
+            panic!("expected damage then one defeat, got {events:?}");
+        };
+        assert_eq!(applied.damage().get(), 13);
+        assert_eq!(applied.target_state(), PostHitState::Defeated);
+        assert_eq!(
+            project_combat(&events),
+            [
+                ClientUpdate::Health {
+                    actor: TARGET,
+                    remaining: 0
+                },
+                ClientUpdate::Defeated { actor: TARGET },
+            ]
+        );
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::TargetDefeated)
+        );
+        assert_eq!(AttackOutcome::Blocked.consequences().count(), 0);
+    }
+
+    #[test]
+    fn consumer_failure_does_not_reverse_the_committed_attack() {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
+            .unwrap();
+        let hit = attack(&mut world, PLAYER_CTL, TARGET).unwrap();
+        let ActionOutcome::Attack(hit) = hit else {
+            panic!("expected damage");
+        };
+        fn deliver(_update: ClientUpdate) -> Result<(), &'static str> {
+            Err("consumer closed")
+        }
+        assert_eq!(
+            project_combat(&hit.consequences().collect::<Vec<_>>())
+                .into_iter()
+                .try_for_each(deliver),
+            Err("consumer closed")
+        );
+        assert_eq!(world.health(TARGET), Some(0));
+        assert_eq!(
+            attack(&mut world, PLAYER_CTL, TARGET),
+            Err(ActionError::TargetDefeated)
+        );
+    }
 }
 ```
 
@@ -82515,7 +78562,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -82615,7 +78661,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -82629,16 +78674,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&mut world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
@@ -82795,12 +78835,8 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
       "dependencySet": "std",
       "testFiles": [
         {
-          "path": "tests/world.rs",
-          "sourcePath": "tests/world.rs"
-        },
-        {
-          "path": "tests/combat.rs",
-          "sourcePath": "tests/combat.rs"
+          "path": "tests/gameplay.rs",
+          "sourcePath": "tests/gameplay.rs"
         },
         {
           "path": "tests/navigation.rs",
@@ -82896,11 +78932,11 @@ Source: `lessons/authoritative-world/140-compose-simulation-turn`
 
 ### Scenario
 
-The host needs one turn boundary for elapsed time, ready route results, externally authorized inputs, and ordered autonomous decisions. The supplied TurnInput::submit_to already routes input through its appropriate authority boundary. Assemble the phases and keep their structured reports rather than projecting them into client updates.
+One turn coordinates the clock, completed routes, submitted inputs, and the host’s ordered controller roster. The supplied TurnInput::submit_to and run_autonomous_pass now live beside turn composition. They use public World operations, so the turn does not need access to actor storage or mechanics.
 
 ### Task
 
-Edit run_turn in src/turn.rs. Call World::advance first and stop on ClockOverflow. Then apply every route result in input order, submit every explicit input through TurnInput::submit_to, and finally call World::run_autonomous once. Return all three report groups, preserving individual route, input, and autonomous observation errors. Do not infer what happened from the world’s later state.
+Edit run_turn at the top of src/turn.rs. The supplied policy and input adapters below it do not need changes. Advance World first and stop on ClockOverflow. Apply completed routes in input order, submit explicit inputs through TurnInput::submit_to, then pass the supplied roster to run_autonomous_pass(world, roster). Return all three ordered report groups, preserving individual rejections. Do not infer outcomes from the world’s later state.
 
 ### Concept context
 
@@ -82916,12 +78952,73 @@ Coordinate existing authority boundaries in one ordered turn without copying the
 Source: `lessons/authoritative-world/140-compose-simulation-turn/starter/src/turn.rs`
 
 ```rust
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::{
-    ActionReport, ActorId, AutonomousReport, ClockOverflow, ControllerId, Intent, LootCollected,
-    LootError, MovementOutcome, RouteApplyError, RouteResult, World,
+    ActionError, ActionOutcome, ActorId, ClockOverflow, ControllerId, Intent, Liveness,
+    LootCollected, LootError, MovementOutcome, Observation, ObservationError, ObservedLife,
+    RouteApplyError, RouteResult, World,
 };
+
+pub fn run_turn(
+    world: &mut World,
+    elapsed: Duration,
+    routes: impl IntoIterator<Item = RouteResult>,
+    inputs: impl IntoIterator<Item = TurnInput>,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Result<TurnReport, ClockOverflow> {
+    todo!("coordinate the turn's existing operations in order")
+}
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
+}
+
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
+            }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
+        }
+    }
+    reports
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TurnInput {
@@ -82968,14 +79065,59 @@ impl TurnInput {
         }
     }
 }
+```
 
-pub fn run_turn(
-    world: &mut World,
-    elapsed: Duration,
-    routes: impl IntoIterator<Item = RouteResult>,
-    inputs: impl IntoIterator<Item = TurnInput>,
-) -> Result<TurnReport, ClockOverflow> {
-    todo!("coordinate the turn's existing operations in order")
+#### `src/world/consequences.rs` — readonly
+
+Source: `lessons/authoritative-world/140-compose-simulation-turn/starter/src/world/consequences.rs`
+
+```rust
+use super::{AppliedAttack, AttackOutcome};
+use crate::{ActorId, PostHitState};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatConsequence(CombatFact);
+
+impl CombatConsequence {
+    pub fn fact(self) -> CombatFact {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CombatFact {
+    DamageApplied { attack: AppliedAttack },
+    Defeated { actor: ActorId },
+}
+
+impl AttackOutcome {
+    fn damage_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Blocked => None,
+            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
+        }
+    }
+}
+
+impl AttackOutcome {
+    fn defeat_consequence(self) -> Option<CombatConsequence> {
+        match self {
+            Self::Applied(attack) if attack.target_state() == PostHitState::Defeated => {
+                Some(CombatConsequence(CombatFact::Defeated {
+                    actor: attack.target(),
+                }))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl AttackOutcome {
+    pub fn consequences(self) -> impl Iterator<Item = CombatConsequence> {
+        self.damage_consequence()
+            .into_iter()
+            .chain(self.defeat_consequence())
+    }
 }
 ```
 
@@ -83010,7 +79152,6 @@ impl Position {
 #[derive(Debug, Clone, Copy)]
 pub struct ActorSetup {
     pub controller: ControllerId,
-    pub mode: ControlMode,
     pub position: Position,
     pub health: NonZeroU16,
     pub attack_power: u16,
@@ -83018,9 +79159,6 @@ pub struct ActorSetup {
     pub exposed: bool,
     pub potential_drop: Option<Item>,
 }
-
-mod observation;
-pub use observation::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
@@ -83039,12 +79177,6 @@ pub use publication::*;
 
 mod turn;
 pub use turn::*;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControlMode {
-    External,
-    Autonomous { target: Option<ActorId> },
-}
 ```
 
 #### `src/combat.rs` — readonly
@@ -83055,6 +79187,33 @@ Source: `lessons/authoritative-world/140-compose-simulation-turn/starter/src/com
 use std::num::NonZeroU16;
 
 use crate::Item;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
@@ -83129,33 +79288,6 @@ impl ActorLife {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
-}
-
 #[derive(Default)]
 pub(crate) struct RollStream(pub(crate) u64);
 
@@ -83175,9 +79307,9 @@ impl RollStream {
 }
 ```
 
-#### `src/observation.rs` — readonly
+#### `src/world/observation.rs` — readonly
 
-Source: `lessons/authoritative-world/140-compose-simulation-turn/starter/src/observation.rs`
+Source: `lessons/authoritative-world/140-compose-simulation-turn/starter/src/world/observation.rs`
 
 ```rust
 use std::num::NonZeroU16;
@@ -83394,67 +79526,54 @@ pub fn select_worker<'a>(
 Source: `lessons/authoritative-world/140-compose-simulation-turn/starter/src/world.rs`
 
 ```rust
-use std::collections::{BTreeMap, HashMap, hash_map::Entry};
+use std::collections::{HashMap, hash_map::Entry};
 use std::time::Duration;
 
 use crate::combat::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 
 mod attack;
-#[cfg(test)]
-mod combat_regression;
+mod consequences;
 mod control;
+mod observation;
+pub use observation::*;
 mod loot;
 mod navigation;
 mod time;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
-pub use control::{
-    ActionError, ActionOutcome, ActionReport, AutonomousReport, ControllerConfigurationError,
-    Intent, decide_attack,
-};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
+pub use control::{ActionError, ActionOutcome, Intent};
 pub use loot::{LootCollected, LootError};
 pub use navigation::*;
 pub use time::{ATTACK_COOLDOWN, ClockOverflow};
 
 use time::Cooldown;
 
-pub(super) struct Actor {
+struct Actor {
     generation: u64,
     route_revision: u64,
     controller: ControllerId,
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
     GenerationExhausted,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: BTreeMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Duration,
     rolls: RollStream,
     generation: u64,
@@ -83462,19 +79581,10 @@ pub struct World {
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
-        let std::collections::btree_map::Entry::Vacant(controller_slot) =
-            self.controllers.entry(setup.controller)
-        else {
+        let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
             return Err(AdmissionError::ControllerAlreadyAssigned);
         };
         let generation = self
@@ -83496,10 +79606,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         self.generation = generation;
         Ok(())
     }
@@ -83516,30 +79623,12 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
-    }
-
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 }
 
@@ -83552,13 +79641,6 @@ impl World {
     pub fn remove(&mut self, id: ActorId) -> Result<(), RemovalError> {
         let actor = self.actors.remove(&id).ok_or(RemovalError::UnknownActor)?;
         self.controllers.remove(&actor.controller);
-        for assignment in self.controllers.values_mut() {
-            if let ControlMode::Autonomous { target } = &mut assignment.mode
-                && *target == Some(id)
-            {
-                *target = None;
-            }
-        }
         Ok(())
     }
 }
@@ -83600,7 +79682,6 @@ mod domain_regression {
     fn setup(id: u32) -> ActorSetup {
         ActorSetup {
             controller: ControllerId(id),
-            mode: ControlMode::External,
             health: 20.try_into().unwrap(),
             position: Position { x: 0, y: 0 },
             attack_power: 5,
@@ -83613,29 +79694,13 @@ mod domain_regression {
     #[test]
     fn rejected_admissions_never_consume_a_generation_or_install_an_assignment() {
         let mut world = World {
-            generation: u64::MAX - 1,
+            generation: u64::MAX - 2,
             ..World::default()
         };
         let actor = ActorId(1);
         let fresh = ActorId(2);
-        let unknown = ActorId(99);
-        assert_eq!(
-            world.admit(
-                actor,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(unknown)
-                    },
-                    ..setup(1)
-                }
-            ),
-            Err(AdmissionError::UnknownAutonomousTarget)
-        );
-        assert_eq!(world.generation, u64::MAX - 1);
-        assert_eq!(world.life_of(actor), None);
-        assert_eq!(world.actor_for(ControllerId(1)), None);
         world.admit(actor, setup(1)).unwrap();
-        assert_eq!(world.actors[&actor].generation, u64::MAX);
+        assert_eq!(world.actors[&actor].generation, u64::MAX - 1);
         assert_eq!(
             world.admit(actor, setup(2)),
             Err(AdmissionError::ActorAlreadyExists)
@@ -83644,50 +79709,19 @@ mod domain_regression {
             world.admit(fresh, setup(1)),
             Err(AdmissionError::ControllerAlreadyAssigned)
         );
-        assert_eq!(
-            world.admit(fresh, setup(2)),
-            Err(AdmissionError::GenerationExhausted)
-        );
-        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.generation, u64::MAX - 1);
         assert_eq!(world.life_of(fresh), None);
         assert_eq!(world.actor_for(ControllerId(1)), Some(actor));
         assert_eq!(world.actor_for(ControllerId(2)), None);
-    }
-
-    #[test]
-    fn observation_reports_the_missing_participant_instead_of_skipping_the_bot() {
-        let mut world = World::default();
-        let target = ActorId(1);
-        let bot = ActorId(2);
-        let controller = ControllerId(2);
-        world.admit(target, setup(1)).unwrap();
-        world
-            .admit(
-                bot,
-                ActorSetup {
-                    mode: ControlMode::Autonomous {
-                        target: Some(target),
-                    },
-                    ..setup(2)
-                },
-            )
-            .unwrap();
-
-        // Public removal clears assignments. Inject an inconsistent registry so
-        // the defensive lookup can be checked without weakening that public contract.
-        world.actors.remove(&bot).unwrap();
+        world.admit(fresh, setup(2)).unwrap();
+        assert_eq!(world.actors[&fresh].generation, u64::MAX);
         assert_eq!(
-            world.observe(controller, target),
-            Err(crate::ObservationError::UnknownActor(bot))
+            world.admit(ActorId(3), setup(3)),
+            Err(AdmissionError::GenerationExhausted)
         );
-        assert_eq!(
-            world.run_autonomous(),
-            [AutonomousReport::ObservationRejected {
-                controller,
-                error: crate::ObservationError::UnknownActor(bot),
-            }]
-        );
-        assert_eq!(world.health(target), Some(20));
+        assert_eq!(world.generation, u64::MAX);
+        assert_eq!(world.life_of(ActorId(3)), None);
+        assert_eq!(world.actor_for(ControllerId(3)), None);
     }
 
     #[test]
@@ -83722,6 +79756,88 @@ mod domain_regression {
         );
         assert_eq!(world.position(id), Some(from));
         assert_eq!(world.actors[&id].route_revision, u64::MAX);
+    }
+}
+
+#[cfg(test)]
+mod combat_regression {
+    use std::num::NonZeroU16;
+    use std::time::Duration;
+
+    use crate::{
+        ATTACK_COOLDOWN, ActionError, ActorId, ActorSetup, ControllerId, Intent, Position, World,
+    };
+
+    #[test]
+    fn a_second_attack_waits_for_the_first_attacks_cooldown() {
+        let mut world = World::default();
+        let attacker = ActorId(1);
+        let target = ActorId(2);
+        let controller = ControllerId(1);
+        for (id, controller) in [(attacker, controller), (target, ControllerId(2))] {
+            world
+                .admit(
+                    id,
+                    ActorSetup {
+                        controller,
+                        position: Position { x: 0, y: 0 },
+                        health: NonZeroU16::new(100).unwrap(),
+                        attack_power: 20,
+                        armor: 0,
+                        exposed: false,
+                        potential_drop: None,
+                    },
+                )
+                .unwrap();
+        }
+        let attack = Intent::Attack { target };
+        assert!(world.submit(controller, attack).is_ok());
+        assert_eq!(world.health(target), Some(80));
+        assert_eq!(
+            world.submit(controller, attack),
+            Err(ActionError::CoolingDown)
+        );
+        assert_eq!(world.health(target), Some(80));
+        world
+            .advance(ATTACK_COOLDOWN - Duration::from_nanos(1))
+            .unwrap();
+        assert_eq!(
+            world.submit(controller, attack),
+            Err(ActionError::CoolingDown)
+        );
+        world.advance(Duration::from_nanos(1)).unwrap();
+        assert!(world.submit(controller, attack).is_ok());
+        assert_eq!(world.health(target), Some(60));
+    }
+
+    #[test]
+    fn rejected_preparation_preserves_installed_random_state() {
+        let mut world = World::with_roll_seed(8);
+        for id in [1, 2] {
+            world
+                .admit(
+                    ActorId(id),
+                    ActorSetup {
+                        controller: ControllerId(id),
+                        position: Position { x: 0, y: 0 },
+                        health: NonZeroU16::new(100).unwrap(),
+                        attack_power: 20,
+                        armor: 0,
+                        exposed: false,
+                        potential_drop: None,
+                    },
+                )
+                .unwrap();
+        }
+        world.advance(Duration::MAX).unwrap();
+        let before = world.rolls.0;
+        let intent = Intent::Attack { target: ActorId(2) };
+        assert_eq!(
+            world.submit(ControllerId(1), intent),
+            Err(ActionError::ClockOverflow)
+        );
+        assert_eq!(world.health(ActorId(2)), Some(100));
+        assert_eq!(world.rolls.0, before);
     }
 }
 ```
@@ -83846,139 +79962,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-    Defeated { actor: ActorId },
-}
-
-impl AttackOutcome {
-    fn damage_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Blocked => None,
-            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),
-        }
-    }
-}
-
-impl AttackOutcome {
-    fn defeat_consequence(self) -> Option<CombatConsequence> {
-        match self {
-            Self::Applied(attack) if attack.target_state == PostHitState::Defeated => {
-                Some(CombatConsequence(CombatFact::Defeated {
-                    actor: attack.target,
-                }))
-            }
-            _ => None,
-        }
-    }
-}
-
-impl AttackOutcome {
-    pub fn consequences(self) -> impl Iterator<Item = CombatConsequence> {
-        self.damage_consequence()
-            .into_iter()
-            .chain(self.defeat_consequence())
-    }
-}
-```
-
-#### `src/world/combat_regression.rs` — readonly
-
-Source: `lessons/authoritative-world/140-compose-simulation-turn/starter/src/world/combat_regression.rs`
-
-```rust
-use crate::ControlMode;
-use std::num::NonZeroU16;
-use std::time::Duration;
-
-use crate::{
-    ATTACK_COOLDOWN, ActionError, ActorId, ActorSetup, ControllerId, Intent, Position, World,
-};
-
-#[test]
-fn a_second_attack_waits_for_the_first_attacks_cooldown() {
-    let mut world = World::default();
-    let attacker = ActorId(1);
-    let target = ActorId(2);
-    let controller = ControllerId(1);
-    for (id, controller) in [(attacker, controller), (target, ControllerId(2))] {
-        world
-            .admit(
-                id,
-                ActorSetup {
-                    mode: ControlMode::External,
-                    controller,
-                    position: Position { x: 0, y: 0 },
-                    health: NonZeroU16::new(100).unwrap(),
-                    attack_power: 20,
-                    armor: 0,
-                    exposed: false,
-                    potential_drop: None,
-                },
-            )
-            .unwrap();
-    }
-    let attack = Intent::Attack { target };
-    assert!(world.submit(controller, attack).is_ok());
-    assert_eq!(world.health(target), Some(80));
-    assert_eq!(
-        world.submit(controller, attack),
-        Err(ActionError::CoolingDown)
-    );
-    assert_eq!(world.health(target), Some(80));
-    world
-        .advance(ATTACK_COOLDOWN - Duration::from_nanos(1))
-        .unwrap();
-    assert_eq!(
-        world.submit(controller, attack),
-        Err(ActionError::CoolingDown)
-    );
-    world.advance(Duration::from_nanos(1)).unwrap();
-    assert!(world.submit(controller, attack).is_ok());
-    assert_eq!(world.health(target), Some(60));
-}
-
-#[test]
-fn rejected_preparation_preserves_installed_random_state() {
-    let mut world = World::with_roll_seed(8);
-    for id in [1, 2] {
-        world
-            .admit(
-                ActorId(id),
-                ActorSetup {
-                    mode: ControlMode::External,
-                    controller: ControllerId(id),
-                    position: Position { x: 0, y: 0 },
-                    health: NonZeroU16::new(100).unwrap(),
-                    attack_power: 20,
-                    armor: 0,
-                    exposed: false,
-                    potential_drop: None,
-                },
-            )
-            .unwrap();
-    }
-    world.advance(Duration::MAX).unwrap();
-    let before = world.rolls.0;
-    let intent = Intent::Attack { target: ActorId(2) };
-    assert_eq!(
-        world.submit(ControllerId(1), intent),
-        Err(ActionError::ClockOverflow)
-    );
-    assert_eq!(world.health(ActorId(2)), Some(100));
-    assert_eq!(world.rolls.0, before);
-}
 ```
 
 #### `src/world/control.rs` — readonly
@@ -83986,11 +79969,8 @@ fn rejected_preparation_preserves_installed_random_state() {
 Source: `lessons/authoritative-world/140-compose-simulation-turn/starter/src/world/control.rs`
 
 ```rust
-use super::{AttackOutcome, AuthorityError, MovementOutcome, World};
-use crate::{
-    ActorId, ControlMode, ControllerId, Liveness, Observation, ObservationError, ObservedLife,
-    Position,
-};
+use super::{AttackOutcome, MovementOutcome, World};
+use crate::{ActorId, ControllerId, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intent {
@@ -83998,21 +79978,10 @@ pub enum Intent {
     Move { destination: Position },
 }
 
-pub fn decide_attack(observation: &Observation) -> Option<Intent> {
-    let own = observation.own;
-    let target = observation.target;
-    (matches!(own.life, ObservedLife::Alive(_))
-        && target.liveness == Liveness::Alive
-        && own.id != target.id
-        && own.position.manhattan_distance(target.position) <= 1)
-        .then_some(Intent::Attack { target: target.id })
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -84020,15 +79989,6 @@ pub enum ActionError {
     CoolingDown,
     ClockOverflow,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84060,11 +80020,13 @@ impl World {
         controller: ControllerId,
         intent: Intent,
     ) -> Result<ActionOutcome, ActionError> {
-        let source = self.authorize_external_controller(controller)?;
+        let source = self
+            .actor_for(controller)
+            .ok_or(ActionError::UnknownController)?;
         self.execute_intent(source, intent)
     }
 
-    pub(super) fn execute_intent(
+    fn execute_intent(
         &mut self,
         source: ActorId,
         intent: Intent,
@@ -84077,81 +80039,6 @@ impl World {
         }
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ControllerConfigurationError {
-    UnknownController,
-    NotAutonomous,
-    UnknownTarget,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActionReport {
-    pub controller: ControllerId,
-    pub outcome: Result<ActionOutcome, ActionError>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AutonomousReport {
-    Action(ActionReport),
-    ObservationRejected {
-        controller: ControllerId,
-        error: ObservationError,
-    },
-}
-
-impl World {
-    pub fn set_autonomous_target(
-        &mut self,
-        controller: ControllerId,
-        target: Option<ActorId>,
-    ) -> Result<(), ControllerConfigurationError> {
-        let assignment = self
-            .controllers
-            .get_mut(&controller)
-            .ok_or(ControllerConfigurationError::UnknownController)?;
-        let ControlMode::Autonomous { target: configured } = &mut assignment.mode else {
-            return Err(ControllerConfigurationError::NotAutonomous);
-        };
-        if let Some(id) = target
-            && !self.actors.contains_key(&id)
-        {
-            return Err(ControllerConfigurationError::UnknownTarget);
-        }
-        *configured = target;
-        Ok(())
-    }
-
-    pub fn run_autonomous(&mut self) -> Vec<AutonomousReport> {
-        let candidates: Vec<_> = self
-            .controllers
-            .iter()
-            .filter_map(|(&controller, assignment)| match assignment.mode {
-                ControlMode::Autonomous {
-                    target: Some(target),
-                } => Some((controller, target)),
-                ControlMode::External | ControlMode::Autonomous { target: None } => None,
-            })
-            .collect();
-        let mut reports = Vec::new();
-        for (controller, target) in candidates {
-            let observation = match self.observe(controller, target) {
-                Ok(observation) => observation,
-                Err(error) => {
-                    reports.push(AutonomousReport::ObservationRejected { controller, error });
-                    continue;
-                }
-            };
-            if let Some(intent) = decide_attack(&observation) {
-                reports.push(AutonomousReport::Action(ActionReport {
-                    controller,
-                    outcome: self.execute_intent(observation.own.id, intent),
-                }));
-            }
-        }
-        reports
-    }
-}
 ```
 
 #### `src/world/loot.rs` — readonly
@@ -84159,13 +80046,12 @@ impl World {
 Source: `lessons/authoritative-world/140-compose-simulation-turn/starter/src/world/loot.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -84229,17 +80115,10 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }
 ```
@@ -84249,13 +80128,12 @@ impl From<AuthorityError> for LootError {
 Source: `lessons/authoritative-world/140-compose-simulation-turn/starter/src/world/navigation.rs`
 
 ```rust
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ControllerId, MovementOutcome, Position};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RouteRequestError {
     UnknownController,
-    NotExternal,
     UnknownActor,
     ActorDefeated,
     AlreadyThere,
@@ -84270,15 +80148,6 @@ pub enum RouteApplyError {
     StaleRevision,
     InvalidPath,
     RevisionExhausted,
-}
-
-impl From<AuthorityError> for RouteRequestError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -84329,7 +80198,9 @@ impl World {
         controller: ControllerId,
         destination: Position,
     ) -> Result<RouteRequest, RouteRequestError> {
-        let id = self.authorize_external_controller(controller)?;
+        let id = self
+            .actor_for(controller)
+            .ok_or(RouteRequestError::UnknownController)?;
         let actor = self
             .actors
             .get_mut(&id)
@@ -84454,7 +80325,6 @@ fn setup(
     attack_power: u16,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         position,
         health: health.try_into().unwrap(),
@@ -84739,7 +80609,6 @@ const ALTERNATIVE: Position = Position { x: 0, y: 4 };
 
 fn setup() -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller: CONTROLLER,
         position: ORIGIN,
         health: 100.try_into().unwrap(),
@@ -84839,7 +80708,6 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         .admit(
             ActorId(2),
             ActorSetup {
-                mode: ControlMode::Autonomous { target: None },
                 controller: bot,
                 ..setup()
             },
@@ -84853,16 +80721,11 @@ fn dispatch_accepts_an_alternative_worker_without_giving_it_world_access() {
         ))
     );
     assert!(worker.request.is_none());
-    assert_eq!(
-        dispatch_route(&mut world, &mut worker, bot, DESTINATION),
-        Err(DispatchError::RequestRejected(
-            RouteRequestError::NotExternal
-        ))
-    );
-    assert!(worker.request.is_none());
-    dispatch_route(&mut world, &mut worker, CONTROLLER, DESTINATION).unwrap();
-    assert_eq!(worker.request.unwrap().destination(), DESTINATION);
-    assert_eq!(world.position(ACTOR), Some(ORIGIN));
+    dispatch_route(&mut world, &mut worker, bot, DESTINATION).unwrap();
+    let request = worker.request.unwrap();
+    assert_eq!(request.actor(), ActorId(2));
+    assert_eq!(request.destination(), DESTINATION);
+    assert_eq!(world.position(ActorId(2)), Some(ORIGIN));
 }
 
 #[test]
@@ -85007,6 +80870,7 @@ Source: `lessons/authoritative-world/140-compose-simulation-turn/tests/turn.rs`
 
 ```rust
 use rust_daily_lesson::*;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 const PLAYER: ActorId = ActorId(1);
@@ -85038,11 +80902,6 @@ fn fixture() -> World {
                 id,
                 ActorSetup {
                     controller,
-                    mode: if id == BOT {
-                        ControlMode::Autonomous { target: None }
-                    } else {
-                        ControlMode::External
-                    },
                     position,
                     health: 40.try_into().unwrap(),
                     attack_power: 20,
@@ -85068,7 +80927,7 @@ fn turn_applies_routes_then_explicit_inputs_then_autonomous_policy() {
     world
         .submit(PLAYER_CTL, Intent::Move { destination: FAR })
         .unwrap();
-    world.set_autonomous_target(BOT_CTL, Some(PLAYER)).unwrap();
+    let roster = BTreeMap::from([(BOT_CTL, PLAYER)]);
     let old = world
         .create_route_request(PLAYER_CTL, ORIGIN)
         .unwrap()
@@ -85093,6 +80952,7 @@ fn turn_applies_routes_then_explicit_inputs_then_autonomous_policy() {
                 intent: Intent::Move { destination: FAR },
             },
         ],
+        &roster,
     )
     .unwrap();
     assert_eq!(world.now(), ATTACK_COOLDOWN);
@@ -85152,7 +81012,7 @@ fn turn_applies_routes_then_explicit_inputs_then_autonomous_policy() {
         .create_route_request(PLAYER_CTL, NEAR)
         .unwrap()
         .finish(vec![NEAR]);
-    let turn = run_turn(&mut world, Duration::ZERO, [next], []).unwrap();
+    let turn = run_turn(&mut world, Duration::ZERO, [next], [], &roster).unwrap();
     assert_eq!(turn.autonomous.len(), 1);
     let [AutonomousReport::Action(report)] = turn.autonomous.as_slice() else {
         panic!("expected one executed autonomous intent");
@@ -85175,6 +81035,7 @@ fn overflow_stops_the_turn_before_routes_or_inputs_change_the_world() {
         Duration::from_nanos(1),
         [route],
         [attack(PLAYER_CTL, TARGET)],
+        &BTreeMap::from([(BOT_CTL, TARGET)]),
     );
     assert_eq!(result, Err(ClockOverflow));
     assert_eq!(world.now(), Duration::MAX);
@@ -85186,58 +81047,26 @@ fn overflow_stops_the_turn_before_routes_or_inputs_change_the_world() {
 fn autonomous_actions_are_ordered_and_use_fresh_observations() {
     const TARGET_ID: ActorId = ActorId(9);
 
-    fn scenario(admission: [u32; 4], bots: bool) -> World {
+    fn scenario(admission: [u32; 4]) -> World {
         let mut world = World::default();
         for id in admission {
-            // Controller order deliberately differs from actor order.
-            let (controller, health): (u32, u16) = if id == 9 { (9, 35) } else { (4 - id, 100) };
+            // Actor order differs from controller order; the third controller must not act.
+            let (controller, health) = if id == 9 { (9, 35) } else { (4 - id, 100) };
             world
                 .admit(
                     ActorId(id),
-                    ActorSetup {
-                        controller: ControllerId(controller),
-                        mode: if bots && id != 9 {
-                            ControlMode::Autonomous { target: None }
-                        } else {
-                            ControlMode::External
-                        },
-                        position: ORIGIN,
-                        health: health.try_into().unwrap(),
-                        attack_power: 20,
-                        armor: 0,
-                        exposed: false,
-                        potential_drop: None,
-                    },
+                    actor(ControllerId(controller), ORIGIN, health, 20),
                 )
                 .unwrap();
         }
         world
     }
 
-    fn simulate(admission: [u32; 4], roster: [u32; 3]) -> (Vec<AutonomousReport>, Option<u16>) {
-        let mut world = scenario(admission, true);
-        assert!(world.run_autonomous().is_empty());
-        assert_eq!(
-            world.submit(ControllerId(1), Intent::Attack { target: TARGET_ID }),
-            Err(ActionError::NotExternal)
-        );
-        for id in roster {
-            world
-                .set_autonomous_target(ControllerId(id), Some(TARGET_ID))
-                .unwrap();
-        }
-        let reports = run_turn(&mut world, Duration::ZERO, [], [])
-            .unwrap()
-            .autonomous;
-        (reports, world.health(TARGET_ID))
-    }
-
-    let mut manual = scenario([1, 2, 3, 9], false);
-    let intended = Intent::Attack { target: TARGET_ID };
+    let mut manual = scenario([1, 2, 3, 9]);
     let expected: Vec<_> = [ControllerId(1), ControllerId(2)]
         .into_iter()
         .map(|controller| {
-            let outcome = manual.submit(controller, intended);
+            let outcome = manual.submit(controller, Intent::Attack { target: TARGET_ID });
             assert!(outcome.is_ok());
             AutonomousReport::Action(ActionReport {
                 controller,
@@ -85247,71 +81076,55 @@ fn autonomous_actions_are_ordered_and_use_fresh_observations() {
         .collect();
     assert_eq!(manual.health(TARGET_ID), Some(0));
 
-    for (admission, roster) in [
-        ([1, 2, 3, 9], [3, 1, 2]),
-        ([9, 3, 2, 1], [2, 3, 1]),
-        ([3, 9, 1, 2], [1, 2, 3]),
-        ([2, 1, 9, 3], [3, 2, 1]),
-    ] {
-        // Controller 3 would have proposed an obsolete attack from a pre-commit view.
-        assert_eq!(simulate(admission, roster), (expected.clone(), Some(0)));
+    for admission in [[1, 2, 3, 9], [9, 3, 2, 1], [3, 9, 1, 2]] {
+        for insertion in [[3, 1, 2], [2, 3, 1], [1, 2, 3]] {
+            let mut world = scenario(admission);
+            let mut roster = BTreeMap::new();
+            for id in insertion {
+                roster.insert(ControllerId(id), TARGET_ID);
+            }
+            assert_eq!(run_autonomous_pass(&mut world, &roster), expected);
+            assert_eq!(world.health(TARGET_ID), manual.health(TARGET_ID));
+        }
     }
 }
 
 #[test]
-fn removal_clears_assignment_and_autonomous_target_references() {
+fn removal_invalidates_submissions_but_does_not_edit_the_host_roster() {
     let mut world = World::default();
-    let target = actor(TARGET_CTL, NEAR, 80, 20);
-    let controller = ActorSetup {
-        mode: ControlMode::Autonomous { target: None },
-        ..actor(PLAYER_CTL, ORIGIN, 100, 15)
-    };
-    world.admit(TARGET, target).unwrap();
-    world.admit(PLAYER, controller).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    assert_eq!(
-        world.submit(PLAYER_CTL, Intent::Move { destination: FAR }),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(
-        world.create_route_request(PLAYER_CTL, FAR),
-        Err(RouteRequestError::NotExternal)
-    );
-    assert_eq!(
-        world.collect_loot(PLAYER_CTL, TARGET),
-        Err(LootError::NotExternal)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
-    );
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .admit(PLAYER, actor(PLAYER_CTL, ORIGIN, 100, 20))
         .unwrap();
+    world
+        .admit(TARGET, actor(TARGET_CTL, NEAR, 80, 13))
+        .unwrap();
+    let mut roster = BTreeMap::from([(PLAYER_CTL, TARGET), (TARGET_CTL, PLAYER)]);
     world.remove(TARGET).unwrap();
     assert_eq!(
         world.submit(TARGET_CTL, Intent::Attack { target: PLAYER }),
         Err(ActionError::UnknownController)
     );
-    world.admit(TARGET, target).unwrap();
-    assert!(world.run_autonomous().is_empty()); // A reused ID does not restore the old target.
-    world.remove(PLAYER).unwrap();
+    assert_eq!(world.health(PLAYER), Some(100));
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(TARGET)),
-        Err(ControllerConfigurationError::UnknownController)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: PLAYER_CTL,
+                error: ObservationError::UnknownActor(TARGET)
+            },
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownController
+            },
+        ]
     );
+    // The host retires both the old target and the removed controller's scheduling entry.
+    assert_eq!(roster.remove(&PLAYER_CTL), Some(TARGET));
+    assert_eq!(roster.remove(&TARGET_CTL), Some(PLAYER));
     world
-        .admit(PLAYER, actor(PLAYER_CTL, ORIGIN, 100, 15))
+        .admit(TARGET, actor(TARGET_CTL, NEAR, 80, 13))
         .unwrap();
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
+    assert!(run_autonomous_pass(&mut world, &roster).is_empty());
 }
 
 fn actor(
@@ -85321,7 +81134,6 @@ fn actor(
     attack_power: u16,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         position,
         health: health.try_into().unwrap(),
@@ -85333,89 +81145,183 @@ fn actor(
 }
 
 #[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
+fn the_pass_reports_observation_and_submission_rejections_in_controller_order() {
     let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, ORIGIN, 100, 20)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
+    let missing_target = ActorId(99);
     world
-        .admit(TARGET, actor(TARGET_CTL, NEAR, 20, 13))
-        .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
-    assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
-    );
-    assert_eq!(
-        world.set_autonomous_target(ControllerId(99), None),
-        Err(ControllerConfigurationError::UnknownController)
-    );
-    assert_eq!(
-        world.set_autonomous_target(TARGET_CTL, Some(PLAYER)),
-        Err(ControllerConfigurationError::NotAutonomous)
-    );
-    world.set_autonomous_target(PLAYER_CTL, None).unwrap();
-    assert!(world.run_autonomous().is_empty());
-    world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .admit(PLAYER, actor(PLAYER_CTL, ORIGIN, 100, 20))
         .unwrap();
     world
-        .set_autonomous_target(PLAYER_CTL, Some(TARGET))
+        .admit(TARGET, actor(TARGET_CTL, NEAR, 80, 13))
         .unwrap();
+    let unknown_controller = ControllerId(0);
+
+    assert!(run_autonomous_pass(&mut world, &BTreeMap::new()).is_empty());
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
+    let roster = BTreeMap::from([
+        (unknown_controller, TARGET),
+        (TARGET_CTL, missing_target),
+        (PLAYER_CTL, TARGET),
+    ]);
     assert_eq!(
-        world.set_autonomous_target(PLAYER_CTL, Some(ActorId(99))),
-        Err(ControllerConfigurationError::UnknownTarget)
+        run_autonomous_pass(&mut world, &roster),
+        [
+            AutonomousReport::ObservationRejected {
+                controller: unknown_controller,
+                error: ObservationError::UnknownController
+            },
+            AutonomousReport::Action(ActionReport {
+                controller: PLAYER_CTL,
+                outcome: Err(ActionError::CoolingDown)
+            }),
+            AutonomousReport::ObservationRejected {
+                controller: TARGET_CTL,
+                error: ObservationError::UnknownActor(missing_target)
+            },
+        ]
+    );
+    assert_eq!(world.health(TARGET), Some(60));
+}
+
+#[test]
+fn a_policy_controller_can_also_move_collect_loot_and_request_navigation() {
+    let mut world = World::default();
+    world.admit(BOT, actor(BOT_CTL, ORIGIN, 100, 20)).unwrap();
+    world
+        .admit(
+            TARGET,
+            ActorSetup {
+                potential_drop: Some(Item::Hide),
+                ..actor(TARGET_CTL, NEAR, 20, 13)
+            },
+        )
+        .unwrap();
+    let reports = run_autonomous_pass(&mut world, &BTreeMap::from([(BOT_CTL, TARGET)]));
+    assert!(matches!(
+        reports.as_slice(),
+        [AutonomousReport::Action(ActionReport {
+            controller: BOT_CTL,
+            outcome: Ok(_)
+        })]
+    ));
+    assert_eq!(
+        world.observe(BOT_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
+    );
+    assert_eq!(
+        world.observe(TARGET_CTL, BOT).unwrap().own.life,
+        ObservedLife::Dead
     );
     assert!(matches!(
-        world.run_autonomous().as_slice(),
-        [AutonomousReport::Action(_)]
+        world.submit(BOT_CTL, Intent::Move { destination: NEAR }),
+        Ok(ActionOutcome::Movement(MovementOutcome::Moved {
+            actor: BOT,
+            ..
+        }))
     ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.collect_loot(BOT_CTL, TARGET),
+        Ok(LootCollected {
+            collector: BOT,
+            defeated: TARGET,
+            item: Item::Hide
+        })
+    );
+    let request = world.create_route_request(BOT_CTL, FAR).unwrap();
+    assert_eq!(request.actor(), BOT);
+    assert_eq!(
+        world.apply_route(request.finish(vec![FAR])),
+        Ok(MovementOutcome::Moved {
+            actor: BOT,
+            from: NEAR,
+            to: FAR
+        })
+    );
 }
 ```
 
 ### Progressive hints
 
 1. Only failure to advance the clock prevents a turn. A rejected route or action is a result of one operation, not a reason to discard others.
-2. Use ? on advance, then collect route and input results into separate vectors. Call run_autonomous last and assemble the report.
+2. Use ? on advance, then collect route and input results into separate vectors. Call run_autonomous_pass with the borrowed roster last.
 3. Reveal the authored implementation for this snapshot. The authored code is included in the Solution section.
 
 ### Validation contract
 
 ```json
 {
-  "mode": "backend-cargo-test",
-  "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
+  "mode": "all",
+  "validations": [
     {
-      "path": "tests/gameplay.rs",
-      "sourcePath": "tests/gameplay.rs"
+      "mode": "backend-cargo-test",
+      "timeoutMs": 10000,
+      "dependencySet": "std",
+      "testFiles": [
+        {
+          "path": "tests/gameplay.rs",
+          "sourcePath": "tests/gameplay.rs"
+        },
+        {
+          "path": "tests/navigation.rs",
+          "sourcePath": "tests/navigation.rs"
+        },
+        {
+          "path": "tests/turn.rs",
+          "sourcePath": "tests/turn.rs"
+        }
+      ]
     },
     {
-      "path": "tests/navigation.rs",
-      "sourcePath": "tests/navigation.rs"
-    },
-    {
-      "path": "tests/turn.rs",
-      "sourcePath": "tests/turn.rs"
+      "mode": "backend-compile-fail",
+      "timeoutMs": 10000,
+      "dependencySet": "std",
+      "cases": [
+        {
+          "name": "no-direct-intent-execution",
+          "expectedDiagnostics": [
+            "method `execute_intent` is private"
+          ],
+          "sourcePath": "compile_fail/no_direct_intent_execution.rs"
+        },
+        {
+          "name": "no-direct-actor-storage",
+          "expectedDiagnostics": [
+            "field `actors` of struct `World` is private"
+          ],
+          "sourcePath": "compile_fail/no_direct_actor_storage.rs"
+        }
+      ]
     }
   ]
+}
+```
+
+#### Compile-fail fixtures
+
+##### no-direct-intent-execution
+
+Source: `lessons/authoritative-world/140-compose-simulation-turn/compile_fail/no_direct_intent_execution.rs`
+
+```rust
+use rust_daily_lesson::{ActorId, Intent, World};
+
+fn main() {
+    let _ = World::default().execute_intent(ActorId(1), Intent::Attack { target: ActorId(2) });
+}
+```
+
+##### no-direct-actor-storage
+
+Source: `lessons/authoritative-world/140-compose-simulation-turn/compile_fail/no_direct_actor_storage.rs`
+
+```rust
+use rust_daily_lesson::World;
+
+fn main() {
+    let mut world = World::default();
+    world.actors.clear();
 }
 ```
 
@@ -85426,12 +81332,87 @@ fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
 Source: `lessons/authoritative-world/140-compose-simulation-turn/solution/src/turn.rs`
 
 ```rust
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::{
-    ActionReport, ActorId, AutonomousReport, ClockOverflow, ControllerId, Intent, LootCollected,
-    LootError, MovementOutcome, RouteApplyError, RouteResult, World,
+    ActionError, ActionOutcome, ActorId, ClockOverflow, ControllerId, Intent, Liveness,
+    LootCollected, LootError, MovementOutcome, Observation, ObservationError, ObservedLife,
+    RouteApplyError, RouteResult, World,
 };
+
+pub fn run_turn(
+    world: &mut World,
+    elapsed: Duration,
+    routes: impl IntoIterator<Item = RouteResult>,
+    inputs: impl IntoIterator<Item = TurnInput>,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Result<TurnReport, ClockOverflow> {
+    world.advance(elapsed)?;
+    let routes = routes
+        .into_iter()
+        .map(|result| world.apply_route(result))
+        .collect();
+    let inputs = inputs
+        .into_iter()
+        .map(|input| input.submit_to(world))
+        .collect();
+    let autonomous = run_autonomous_pass(world, roster);
+    Ok(TurnReport {
+        routes,
+        inputs,
+        autonomous,
+    })
+}
+
+pub fn decide_attack(observation: &Observation) -> Option<Intent> {
+    let own = observation.own;
+    let target = observation.target;
+    (matches!(own.life, ObservedLife::Alive(_))
+        && target.liveness == Liveness::Alive
+        && own.id != target.id
+        && own.position.manhattan_distance(target.position) <= 1)
+        .then_some(Intent::Attack { target: target.id })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionReport {
+    pub controller: ControllerId,
+    pub outcome: Result<ActionOutcome, ActionError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AutonomousReport {
+    Action(ActionReport),
+    ObservationRejected {
+        controller: ControllerId,
+        error: ObservationError,
+    },
+}
+
+/// Run the host's current targets in controller-ID order.
+pub fn run_autonomous_pass(
+    world: &mut World,
+    roster: &BTreeMap<ControllerId, ActorId>,
+) -> Vec<AutonomousReport> {
+    let mut reports = Vec::new();
+    for (&controller, &target) in roster {
+        let observation = match world.observe(controller, target) {
+            Ok(observation) => observation,
+            Err(error) => {
+                reports.push(AutonomousReport::ObservationRejected { controller, error });
+                continue;
+            }
+        };
+        if let Some(intent) = decide_attack(&observation) {
+            reports.push(AutonomousReport::Action(ActionReport {
+                controller,
+                outcome: world.submit(controller, intent),
+            }));
+        }
+    }
+    reports
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TurnInput {
@@ -85478,29 +81459,6 @@ impl TurnInput {
         }
     }
 }
-
-pub fn run_turn(
-    world: &mut World,
-    elapsed: Duration,
-    routes: impl IntoIterator<Item = RouteResult>,
-    inputs: impl IntoIterator<Item = TurnInput>,
-) -> Result<TurnReport, ClockOverflow> {
-    world.advance(elapsed)?;
-    let routes = routes
-        .into_iter()
-        .map(|result| world.apply_route(result))
-        .collect();
-    let inputs = inputs
-        .into_iter()
-        .map(|input| input.submit_to(world))
-        .collect();
-    let autonomous = world.run_autonomous();
-    Ok(TurnReport {
-        routes,
-        inputs,
-        autonomous,
-    })
-}
 ```
 
 ### Completion explanation
@@ -85511,6 +81469,6 @@ The function’s sequence is the turn contract. World still owns every authorita
 
 **December 31, 2026 · Deterministic turn composition**
 
-No mechanics change in this snapshot. A short entry-point list in the task replaces a project-wide read. The integration suite covers phase ordering and clock overflow, and compares a multi-controller turn with the same ordered explicit submissions across independently permuted actor and roster insertion orders.
+No mechanics change in this snapshot. `run_turn` appears first, ahead of the supplied pass and input adapters, and uses only public world operations. The host lends its roster. The combat unit regressions remain under `#[cfg(test)]` in `world.rs`. Integration tests cover phase order, clock overflow, and equivalence with ordered public submissions across independently permuted admission and roster insertion orders.
 
 ---

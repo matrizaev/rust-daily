@@ -1,10 +1,9 @@
-use super::{AuthorityError, World};
+use super::World;
 use crate::{ActorId, ActorLife, ControllerId, Item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LootError {
     UnknownController,
-    NotExternal,
     UnknownCollector(ActorId),
     UnknownTarget(ActorId),
     CollectorDefeated,
@@ -68,16 +67,9 @@ impl World {
         controller: ControllerId,
         defeated: ActorId,
     ) -> Result<LootCollected, LootError> {
-        let collector = self.authorize_external_controller(controller)?;
+        let collector = self
+            .actor_for(controller)
+            .ok_or(LootError::UnknownController)?;
         self.claim_loot(collector, defeated)
-    }
-}
-
-impl From<AuthorityError> for LootError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
     }
 }

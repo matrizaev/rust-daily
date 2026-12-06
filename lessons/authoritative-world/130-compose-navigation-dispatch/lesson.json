@@ -19,9 +19,19 @@
       "sourcePath": "starter/src/worker.rs"
     },
     {
+      "path": "src/world/consequences.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/consequences.rs"
+    },
+    {
       "path": "src/lib.rs",
       "role": "readonly",
       "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
     },
     {
       "path": "src/combat.rs",
@@ -29,9 +39,9 @@
       "sourcePath": "starter/src/combat.rs"
     },
     {
-      "path": "src/observation.rs",
+      "path": "src/world/observation.rs",
       "role": "readonly",
-      "sourcePath": "starter/src/observation.rs"
+      "sourcePath": "starter/src/world/observation.rs"
     },
     {
       "path": "src/world.rs",

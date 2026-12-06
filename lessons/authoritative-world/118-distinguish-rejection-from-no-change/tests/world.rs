@@ -15,7 +15,6 @@ fn actor(
     position: Position,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         health: health.try_into().unwrap(),
         attack_power,
@@ -185,79 +184,53 @@ fn deciding_does_not_attack_and_declines_a_distant_or_self_target() {
 
 #[test]
 fn a_policy_intent_and_a_player_intent_use_the_same_operation() {
+    let scenario = || {
+        let mut world = World::default();
+        world
+            .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
+            .unwrap();
+        world
+            .admit(TARGET, actor(TARGET_CTL, 80, 13, NEAR))
+            .unwrap();
+        world
+    };
+    let mut policy_world = scenario();
+    let mut manual_world = scenario();
+    let chosen = Intent::Attack { target: TARGET };
+    let observation = policy_world.observe(PLAYER_CTL, TARGET).unwrap();
+    let proposal = decide_attack(&observation).unwrap();
+    assert_eq!(proposal, chosen);
+    assert_eq!(policy_world.health(TARGET), Some(80)); // Policy has not committed a hit.
+    assert_eq!(
+        policy_world.submit(ControllerId(99), proposal),
+        Err(ActionError::UnknownController)
+    );
+    assert_eq!(policy_world.health(TARGET), Some(80));
+    let manual = manual_world.submit(PLAYER_CTL, chosen);
+    assert!(manual.is_ok());
+    assert_eq!(policy_world.submit(PLAYER_CTL, proposal), manual);
+    assert_eq!(policy_world.health(TARGET), manual_world.health(TARGET));
+    assert_eq!(policy_world.health(TARGET), Some(60));
+}
+
+#[test]
+fn defeated_participants_remain_observable() {
     let mut world = World::default();
     world
         .admit(PLAYER, actor(PLAYER_CTL, 100, 20, ORIGIN))
         .unwrap();
     world
-        .admit(
-            TARGET,
-            ActorSetup {
-                mode: ControlMode::Autonomous {
-                    target: Some(PLAYER),
-                },
-                ..actor(TARGET_CTL, 80, 13, NEAR)
-            },
-        )
-        .unwrap();
-    let proposal = decide_attack(&world.observe(TARGET_CTL, PLAYER).unwrap()).unwrap();
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.submit(TARGET_CTL, proposal),
-        Err(ActionError::NotExternal)
-    );
-    assert_eq!(world.health(PLAYER), Some(100));
-    assert_eq!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Err(AutonomousControllerError::NotAutonomous)
-    );
-    assert!(
-        world
-            .run_autonomous_controller(TARGET_CTL)
-            .unwrap()
-            .is_some()
-    );
-    assert!(
-        world
-            .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
-            .is_ok()
-    );
-    assert_eq!(world.health(PLAYER), Some(87));
-    assert_eq!(world.health(TARGET), Some(60));
-}
-
-#[test]
-fn an_unknown_autonomous_target_rejects_admission_without_claiming_either_id() {
-    let mut world = World::default();
-    let bot = |target| ActorSetup {
-        mode: ControlMode::Autonomous {
-            target: Some(target),
-        },
-        ..actor(PLAYER_CTL, 100, 20, ORIGIN)
-    };
-    assert_eq!(
-        world.admit(PLAYER, bot(TARGET)),
-        Err(AdmissionError::UnknownAutonomousTarget)
-    );
-    assert_eq!(world.life_of(PLAYER), None);
-    assert_eq!(
-        world.observe(PLAYER_CTL, TARGET),
-        Err(ObservationError::UnknownController)
-    );
-    world
         .admit(TARGET, actor(TARGET_CTL, 20, 13, NEAR))
         .unwrap();
-    world.admit(PLAYER, bot(TARGET)).unwrap();
+    world
+        .submit(PLAYER_CTL, Intent::Attack { target: TARGET })
+        .unwrap();
     assert_eq!(
-        world.observe(PLAYER_CTL, ActorId(99)),
-        Err(ObservationError::UnknownActor(ActorId(99)))
+        world.observe(PLAYER_CTL, TARGET).unwrap().target.liveness,
+        Liveness::Dead
     );
-    assert!(matches!(
-        world.run_autonomous_controller(PLAYER_CTL),
-        Ok(Some(_))
-    ));
-    let seen = world.observe(PLAYER_CTL, TARGET).unwrap();
-    assert_eq!(seen.target.liveness, Liveness::Dead);
-    let own = world.observe(TARGET_CTL, PLAYER).unwrap();
-    assert_eq!(own.own.life, ObservedLife::Dead);
+    assert_eq!(
+        world.observe(TARGET_CTL, PLAYER).unwrap().own.life,
+        ObservedLife::Dead
+    );
 }

@@ -2,6 +2,33 @@ use std::num::NonZeroU16;
 
 use crate::Item;
 
+#[derive(Debug, Clone, Copy)]
+pub struct DamageFacts {
+    pub power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+/// Compute nominal damage before clamping at the target's remaining health.
+pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
+    let after_armor = facts.power.saturating_sub(facts.armor);
+    let modified = if facts.exposed {
+        after_armor.saturating_add(after_armor / 2)
+    } else {
+        after_armor
+    };
+    match roll {
+        AttackRoll::Normal => modified,
+        AttackRoll::Critical => modified.saturating_mul(2),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackRoll {
+    Normal,
+    Critical,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorLife {
     Alive {
@@ -80,31 +107,4 @@ impl ActorLife {
             Self::Dead { .. } => PostHitState::Defeated,
         }
     }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct DamageFacts {
-    pub power: u16,
-    pub armor: u16,
-    pub exposed: bool,
-}
-
-/// Compute nominal damage before clamping at the target's remaining health.
-pub fn damage_amount(facts: DamageFacts, roll: AttackRoll) -> u16 {
-    let after_armor = facts.power.saturating_sub(facts.armor);
-    let modified = if facts.exposed {
-        after_armor.saturating_add(after_armor / 2)
-    } else {
-        after_armor
-    };
-    match roll {
-        AttackRoll::Normal => modified,
-        AttackRoll::Critical => modified.saturating_mul(2),
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackRoll {
-    Normal,
-    Critical,
 }

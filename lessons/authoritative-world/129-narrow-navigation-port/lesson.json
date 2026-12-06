@@ -10,7 +10,7 @@
   "conceptId": "register-repository-port",
   "difficulty": "medium",
   "estimatedMinutes": 7,
-  "scenario": "InlineNavigator currently plans a route locally. Another driver needs to hand the same owned request to a deferred planner. The supplied world now stores its ordered assignments directly and keeps autonomous execution beside regular control; the behavior is unchanged. Decouple dispatch_route from its concrete worker.",
+  "scenario": "InlineNavigator currently plans a route locally. Another driver needs to hand the same owned request to a deferred planner. Decouple dispatch_route from its concrete worker.",
   "instructions": "Edit src/worker.rs. Extract the public NavigationWorker trait with submit(&mut self, RouteRequest) -> Result<(), RouteRequest>, and implement it for InlineNavigator with the supplied route calculation. Make dispatch_route accept &mut impl NavigationWorker. Define DispatchError with RequestRejected(RouteRequestError) for creation rejection and WorkerRejected(RouteRequest) for worker refusal. Do not add take_result to the trait.",
   "files": [
     {
@@ -19,9 +19,19 @@
       "sourcePath": "starter/src/worker.rs"
     },
     {
+      "path": "src/world/consequences.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/world/consequences.rs"
+    },
+    {
       "path": "src/lib.rs",
       "role": "readonly",
       "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
     },
     {
       "path": "src/combat.rs",
@@ -29,9 +39,9 @@
       "sourcePath": "starter/src/combat.rs"
     },
     {
-      "path": "src/observation.rs",
+      "path": "src/world/observation.rs",
       "role": "readonly",
-      "sourcePath": "starter/src/observation.rs"
+      "sourcePath": "starter/src/world/observation.rs"
     },
     {
       "path": "src/world.rs",

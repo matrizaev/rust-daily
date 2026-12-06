@@ -1,9 +1,4 @@
-use crate::{ActorId, Observation};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-}
+use crate::{Intent, Observation};
 
 pub fn decide_attack(_observation: &Observation) -> Option<Intent> {
     None

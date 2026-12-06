@@ -17,7 +17,6 @@ fn setup(
     attack_power: u16,
 ) -> ActorSetup {
     ActorSetup {
-        mode: ControlMode::External,
         controller,
         position,
         health: health.try_into().unwrap(),

@@ -1,25 +1,24 @@
 use std::collections::{HashMap, hash_map::Entry};
 
 use crate::rolls::RollStream;
-use crate::{ActorId, ActorLife, ActorSetup, ControlMode, ControllerId, Item, Position};
+use crate::{ActorId, ActorLife, ActorSetup, ControllerId, Item, Position};
 use std::time::Duration;
 use time::Cooldown;
 
-pub(super) struct Actor {
-    pub(super) life: ActorLife,
-    pub(super) position: Position,
+struct Actor {
+    life: ActorLife,
+    position: Position,
     attack_power: u16,
     armor: u16,
     cooldown: Cooldown,
     exposed: bool,
-    pub(super) inventory: Vec<Item>,
+    inventory: Vec<Item>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionError {
     UnknownActor(ActorId),
     UnknownController,
-    NotExternal,
     ActorDefeated,
     TargetDefeated,
     SelfTarget,
@@ -29,49 +28,21 @@ pub enum ActionError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthorityError {
-    UnknownController,
-    NotExternal,
-}
-
-impl From<AuthorityError> for ActionError {
-    fn from(error: AuthorityError) -> Self {
-        match error {
-            AuthorityError::UnknownController => Self::UnknownController,
-            AuthorityError::NotExternal => Self::NotExternal,
-        }
-    }
-}
-
-struct ControllerAssignment {
-    actor: ActorId,
-    mode: ControlMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AdmissionError {
     ActorAlreadyExists,
     ControllerAlreadyAssigned,
-    UnknownAutonomousTarget,
 }
 
 #[derive(Default)]
 pub struct World {
     actors: HashMap<ActorId, Actor>,
-    controllers: HashMap<ControllerId, ControllerAssignment>,
+    controllers: HashMap<ControllerId, ActorId>,
     time: Option<Duration>,
     rolls: RollStream,
 }
 
 impl World {
     pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
-        if let ControlMode::Autonomous {
-            target: Some(target),
-        } = setup.mode
-            && !self.actors.contains_key(&target)
-        {
-            return Err(AdmissionError::UnknownAutonomousTarget);
-        }
         let Entry::Vacant(slot) = self.actors.entry(id) else {
             return Err(AdmissionError::ActorAlreadyExists);
         };
@@ -90,10 +61,7 @@ impl World {
             exposed: setup.exposed,
             inventory: Vec::new(),
         });
-        controller_slot.insert(ControllerAssignment {
-            actor: id,
-            mode: setup.mode,
-        });
+        controller_slot.insert(id);
         Ok(())
     }
 
@@ -109,31 +77,14 @@ impl World {
         self.actor(id).map(|actor| actor.position)
     }
 
-    pub(super) fn actor(&self, id: ActorId) -> Option<&Actor> {
+    fn actor(&self, id: ActorId) -> Option<&Actor> {
         self.actors.get(&id)
     }
 
-    pub(super) fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
-        self.assignment(controller)
-            .map(|assignment| assignment.actor)
+    fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+        self.controllers.get(&controller).copied()
     }
 
-    fn assignment(&self, controller: ControllerId) -> Option<&ControllerAssignment> {
-        self.controllers.get(&controller)
-    }
-
-    fn authorize_external_controller(
-        &self,
-        controller: ControllerId,
-    ) -> Result<ActorId, AuthorityError> {
-        let assignment = self
-            .assignment(controller)
-            .ok_or(AuthorityError::UnknownController)?;
-        match assignment.mode {
-            ControlMode::External => Ok(assignment.actor),
-            ControlMode::Autonomous { .. } => Err(AuthorityError::NotExternal),
-        }
-    }
     fn move_actor(
         &mut self,
         id: ActorId,
@@ -160,12 +111,16 @@ impl World {
     }
 }
 
-pub use control::AutonomousControllerError;
 mod control;
+pub use control::Intent;
+mod observation;
+pub use observation::*;
 
 mod attack;
+mod consequences;
 
-pub use attack::{AppliedAttack, AttackOutcome, CombatConsequence, CombatFact};
+pub use attack::{AppliedAttack, AttackOutcome};
+pub use consequences::{CombatConsequence, CombatFact};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionOutcome {

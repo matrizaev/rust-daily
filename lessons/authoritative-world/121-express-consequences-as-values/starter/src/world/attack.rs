@@ -2,7 +2,7 @@ use std::num::NonZeroU16;
 
 use super::life::LivingTarget;
 use super::{ActionError, World};
-use crate::{ActorId, ControllerId, Position, PostHitState};
+use crate::{ActorId, Position, PostHitState};
 
 struct AttackFacts {
     source_alive: bool,
@@ -114,24 +114,4 @@ pub struct DamageFacts {
     pub power: u16,
     pub armor: u16,
     pub exposed: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CombatConsequence(CombatFact);
-
-impl CombatConsequence {
-    pub fn fact(self) -> CombatFact {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CombatFact {
-    DamageApplied { attack: AppliedAttack },
-}
-
-impl AttackOutcome {
-    pub fn damage_consequence(self) -> Option<CombatConsequence> {
-        todo!("derive a damage fact from the committed outcome")
-    }
 }

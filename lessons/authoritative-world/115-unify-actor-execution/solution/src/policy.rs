@@ -1,9 +1,4 @@
-use crate::{ActorId, Liveness, Observation, ObservedLife};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Intent {
-    Attack { target: ActorId },
-}
+use crate::{Intent, Liveness, Observation, ObservedLife};
 
 pub fn decide_attack(observation: &Observation) -> Option<Intent> {
     let own = observation.own;

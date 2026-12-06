@@ -31,6 +31,12 @@ The runtime is responsible for maintaining authoritative gameplay state and ensu
 
 Player input and autonomous controllers provide action requests. They must not independently modify authoritative gameplay state.
 
+Every controller submits intents through the same public `World::submit`
+operation. The world resolves the controller's actor assignment; it never
+runs controller policy. `ControllerId` is an identity, not a credential. A
+trusted host must bind each caller or session to its permitted identity before
+invoking the runtime.
+
 The runtime determines whether requested actions are legal, applies their mechanics, and produces semantic outcomes describing what actually happened.
 
 As the project evolves, additional requirements emerge:
@@ -265,6 +271,13 @@ advances its revision; `dispatch_route` offers it to a worker. A worker can
 complete it inline or retain it. If the worker refuses, `WorkerRejected`
 contains the original request; `RequestRejected` means no request was created.
 
+The application driver passes its own `BTreeMap<ControllerId, ActorId>` roster
+to `run_turn`. The pass observes, decides, and submits for each entry in
+controller order; an idle controller has no entry. World removal deletes the
+actor's assignment, not the host's roster entries. The host must retire stale
+targets before reusing a numerical `ActorId`; navigation's generation stamps
+do not validate policy targets.
+
 The driver uses `run_turn` to coordinate these phases and receive a `TurnReport`.
 Each report retains its operation-specific outcome or rejection. Projection is
 separate from the simulation turn.
@@ -309,7 +322,8 @@ The arrows describe conceptual interaction and data flow, not Rust module depend
 Where explicit layers are useful, maintain inward dependencies:
 
 - Domain owns gameplay rules and semantic types.
-- Application owns orchestration, authoritative simulation state, and required capability ports.
+- The world owns authoritative simulation state and validates and executes commands.
+- The application owns orchestration, controller policy and rosters, and required capability ports.
 - Adapters translate external input and project semantic outputs.
 - Composition wires concrete implementations together.
 
@@ -452,9 +466,11 @@ Do not silently remove or replace primary learning objectives.
 
 Start from an empty runtime. Establish authoritative ownership, bind command
 submission to controller assignments, and expose narrow movement and observation
-APIs. Lesson 115 replaces `submit_attack` with `submit` and shares
-`execute_intent` with autonomous policy. Lesson 118 folds `submit_move` into
-`submit` as well. These are synchronous commands, not queued work.
+APIs. Lesson 115 replaces `submit_attack` with `submit` for both manually
+chosen and policy-generated intents. Only submission calls private
+`execute_intent`. Lesson 118 folds
+`submit_move` into `submit` as well. These are synchronous commands, not
+queued work.
 
 #### Lessons
 
@@ -547,7 +563,7 @@ The simulation must become deterministic without introducing unnecessary time or
 | Dec 15 | 124 | Monotonic versus wall-clock time | Prevent backwards wall-clock adjustments from reversing gameplay time. |
 | Dec 16 | 125 | Randomness is a dependency | Make combat calculations reproducible by supplying controlled random samples. |
 | Dec 17 | 126 | Validate before spending randomness | Finish independent fallible preparation before drawing so rejection does not consume a roll. |
-| Dec 18 | 127 | Deterministic processing order | Traverse an ordered controller roster and observe afresh before each action, regardless of insertion order. |
+| Dec 18 | 127 | Deterministic processing order | Traverse the host's ordered roster and observe, decide, and submit before moving to the next controller. |
 
 #### Rustshire references
 
