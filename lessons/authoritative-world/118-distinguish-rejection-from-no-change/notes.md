@@ -1,5 +1,5 @@
 # Author Notes
 
-**December 9, 2026 · Successful no-op outcomes**
+**December 9, 2026 · Unified command boundary**
 
-The starter retains the previous attack body; the supplied dispatcher now expects AttackOutcome. Tests verify positive capped damage and historical survival, and a compile-fail fixture rejects direct construction of the private result.
+The starter is the completed Lesson 117 snapshot plus private actor-level movement mechanics and the supplied heterogeneous outcome type. Only the control module is editable. Its authored solution is the original Day 9 production endpoint, including the same `Intent::Move`, `World::submit`, and private dispatch.

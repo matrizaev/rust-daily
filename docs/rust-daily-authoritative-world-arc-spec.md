@@ -119,12 +119,14 @@ Each day ships one editable Rust file, supporting modules and public tests.
 The [learner complexity audit](authoritative-world-learner-complexity-audit.md)
 records the edit size and minimum reading path for each lesson.
 Lessons 111 and 112 introduce `submit_attack` and `submit_move`. Lesson 115
-replaces attack-specific submission with `submit`, and lesson 118 folds in
-movement. The world supplies the attack-only `Intent` in lesson 114 and
-moves it to `world/control.rs` beside submission in lesson 115. Policy
-imports the public vocabulary; lesson 118 adds `Intent::Move`. Every
-controller uses `submit`; only its private `execute_intent`
-dispatches to actor-addressed `attack` and `move_actor`. Lesson 115 moves the
+replaces attack-specific submission with `submit`, lesson 117 preserves the
+separate movement entry point while making attack submission return committed
+facts, and lesson 118 folds movement into `submit`. The world supplies the
+attack-only `Intent` in lesson 114 and moves it to `world/control.rs` beside
+submission in lesson 115. Policy imports the public vocabulary; lesson 118
+adds `Intent::Move`. Every controller uses `submit`; only its private
+`execute_intent` dispatches to actor-addressed `attack` and `move_actor`.
+Lesson 115 moves the
 observation implementation under `world` so it can borrow stored actor state
 without exposing internal lookup methods to application code. Lesson 127 adds
 ordered scheduling to `src/policy.rs`; lesson 140 places the supplied
@@ -132,9 +134,9 @@ scheduler next to turn composition in `src/turn.rs`.
 
 The lifecycle transition is supplied context. It starts in `world/life.rs`,
 expands to include loot in lesson 120, and moves to pure `combat.rs` in lesson
-125. Movement, scoped observations and unified submission enter at their first
-use (lessons 112, 113 and 115). Lesson 118 introduces the structured attack
-result. In lesson 134 the learner captures the public history from the same
+125. Movement and scoped observations enter at their first use (lessons 112
+and 113). Lesson 117 introduces the structured attack result and lesson 118
+unifies movement and attack submission. In lesson 134 the learner captures the public history from the same
 lifecycle transition the attack commits. In lesson 136 the learner removes the
 client's legacy defeat inference so only the combat-derived consequence can
 produce that notification.
@@ -180,8 +182,8 @@ by keeping a request across world mutation and drop.
 | Dec | Order | Lesson | Primary concept | Editable artifact | Level | Min |
 | --: | --: | --- | --- | --- | --- | --: |
 | 7 | 116 | Give rules only the facts they need | `rule-fact-boundaries` | `src/world/attack.rs` | medium | 7 |
-| 8 | 117 | Separate calculation from application | `pure-damage-calculation` | `src/world/attack.rs` | easy | 6 |
-| 9 | 118 | Distinguish rejection from no change | `semantic-no-change` | `src/world/attack.rs` | medium | 7 |
+| 8 | 117 | Model committed attack outcomes | `pure-damage-calculation` | `src/world/attack.rs` | medium | 8 |
+| 9 | 118 | Unify action submission | `semantic-no-change` | `src/world/control.rs` | medium | 8 |
 | 10 | 119 | Compose independent modifiers | `ordered-damage-modifiers` | `src/world/attack.rs` | medium | 7 |
 | 11 | 120 | Keep independent operations independent | `independent-gameplay-operations` | `src/world/control.rs` | medium | 7 |
 | 12 | 121 | Express consequences as values | `world-semantic-consequences` | `src/world/consequences.rs` | medium | 8 |

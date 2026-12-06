@@ -507,7 +507,9 @@ queued work.
 
 The initial combat implementation applies fixed damage.
 
-The runtime now needs to account for attack eligibility, weapon damage, defensive modifiers, actor health, death, and loot availability.
+The runtime now needs to account for attack eligibility, weapon damage,
+defensive modifiers, actor health, death, committed operation facts, and loot
+availability.
 
 These requirements must be implemented without allowing individual gameplay features to introduce their own conflicting combat models.
 
@@ -518,8 +520,8 @@ Loot collection is independently initiated and must remain independent of combat
 | Date | Order | Title | Primary task |
 |---|---:|---|---|
 | Dec 7 | 116 | Give rules only the facts they need | Replace a rule accepting the entire world with one accepting relevant combat facts. |
-| Dec 8 | 117 | Separate calculation from application | Calculate damage independently of applying it to a target. |
-| Dec 9 | 118 | Distinguish rejection from no change | Express rejected, successfully unchanged, and applied operations through unambiguous outcomes. |
+| Dec 8 | 117 | Model committed attack outcomes | Return rejection, blocked success, or private committed-hit facts from attack execution. |
+| Dec 9 | 118 | Unify action submission | Route attack and movement intents through one controller-resolving submission boundary. |
 | Dec 10 | 119 | Compose independent modifiers | Combine damage modifiers in an explicitly defined calculation order. |
 | Dec 11 | 120 | Keep independent operations independent | Separate defeating an enemy from collecting its loot, preserving independent failure and commit boundaries. |
 | Dec 12 | 121 | Express consequences as values | Return semantic combat outcomes rather than invoking notification callbacks from domain code. |

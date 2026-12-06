@@ -52,3 +52,32 @@ fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
 pub fn damage_amount(power: u16, armor: u16) -> u16 {
     power
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackOutcome {
+    Blocked,
+    Applied(AppliedAttack),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AppliedAttack {
+    source: ActorId,
+    target: ActorId,
+    damage: NonZeroU16,
+    target_state: crate::PostHitState,
+}
+
+impl AppliedAttack {
+    pub fn source(&self) -> ActorId {
+        self.source
+    }
+    pub fn target(&self) -> ActorId {
+        self.target
+    }
+    pub fn damage(&self) -> NonZeroU16 {
+        self.damage
+    }
+    pub fn target_state(&self) -> crate::PostHitState {
+        self.target_state
+    }
+}

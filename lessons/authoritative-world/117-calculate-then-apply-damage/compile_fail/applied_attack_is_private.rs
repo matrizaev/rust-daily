@@ -1,4 +1,5 @@
 use rust_daily_lesson::{ActorId, AppliedAttack, PostHitState};
+
 fn main() {
     let _forged = AppliedAttack {
         source: ActorId(1),

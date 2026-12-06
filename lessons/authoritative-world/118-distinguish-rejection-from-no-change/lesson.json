@@ -6,17 +6,17 @@
   "order": 118,
   "day": 9,
   "arcLength": 31,
-  "title": "Distinguish rejection from no change",
+  "title": "Unify action submission",
   "conceptId": "semantic-no-change",
   "difficulty": "medium",
-  "estimatedMinutes": 7,
-  "scenario": "The host needs to distinguish a rejected attack, an armored block and an applied hit. The supplied data model uses Blocked and a private AppliedAttack with positive actual damage and PostHitState. The supplied input code replaces submit_move with submit and Intent::Move. The shared execute_intent passes the resolved actor ID to the private move_actor and wraps its MovementOutcome.",
-  "instructions": "Edit src/world/attack.rs. Return Result<AttackOutcome, ActionError>. Keep existing rejections. Cap damage at the target’s living health and use NonZeroU16::new to separate Blocked from an applied hit. For an applied hit commit the supplied LivingTarget::after_damage(damage), then build the supplied AppliedAttack from source, target, the positive amount, and the transition result’s post_hit_state(). Leave its fields private.",
+  "estimatedMinutes": 8,
+  "scenario": "The simulation now accepts more than attacks, and a growing command vocabulary cannot require a new public controller-resolution path for every mechanic. Attack and movement must enter through one authoritative submission boundary, while their private mechanics and distinct outcomes remain independent. Policy lives outside the world hierarchy and must submit its proposed intent exactly like a manually selected intent.",
+  "instructions": "Edit src/world/control.rs, starting from the completed Lesson 117 snapshot. Extend the simulation-owned Intent vocabulary so it can represent movement and attacks. Consolidate public movement and attack submission into World::submit: resolve the controller’s assigned actor there, dispatch to the appropriate private actor-level operation, preserve AttackOutcome and MovementOutcome through ActionOutcome, and propagate ActionError without changing its meaning. Keep execute_intent, attack, and move_actor inaccessible to external callers. Do not put policy classification inside the world; do not add submit_move compatibility aliases.",
   "files": [
     {
-      "path": "src/world/attack.rs",
+      "path": "src/world/control.rs",
       "role": "editable",
-      "sourcePath": "starter/src/world/attack.rs"
+      "sourcePath": "starter/src/world/control.rs"
     },
     {
       "path": "src/lib.rs",
@@ -39,9 +39,9 @@
       "sourcePath": "starter/src/world.rs"
     },
     {
-      "path": "src/world/control.rs",
+      "path": "src/world/attack.rs",
       "role": "readonly",
-      "sourcePath": "starter/src/world/control.rs"
+      "sourcePath": "starter/src/world/attack.rs"
     },
     {
       "path": "src/world/life.rs",
@@ -62,19 +62,19 @@
   "hints": [
     {
       "level": 1,
-      "body": "Rejection belongs in Err. Within successful execution, actual health loss distinguishes a block from a hit."
+      "body": "Intent belongs to the simulation because external decision code is only proposing a command. A controller identifies who is acting; it is not the actor ID."
     },
     {
       "level": 2,
-      "body": "Clamp to target_life.health().get(), then match NonZeroU16::new. Build the applied result from the newly installed life, not from a second lookup."
+      "body": "Resolve the actor once at the public boundary. The private dispatcher can then preserve each operation’s typed error and map only its successful value into the corresponding ActionOutcome variant."
     },
     {
       "level": 3,
       "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use std::num::NonZeroU16;\n\nuse super::life::LivingTarget;\nuse super::{ActionError, World};\nuse crate::{ActorId, Position, PostHitState};\n\nstruct AttackFacts {\n    source_alive: bool,\n    target_life: Option<LivingTarget>,\n    source_position: Position,\n    target_position: Position,\n}\n\nimpl World {\n    pub(super) fn attack(\n        &mut self,\n        source: ActorId,\n        target: ActorId,\n    ) -> Result<AttackOutcome, ActionError> {\n        if source == target {\n            return Err(ActionError::SelfTarget);\n        }\n        let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);\n        let attacker = attacker.ok_or(ActionError::UnknownActor(source))?;\n        let defender = defender.ok_or(ActionError::UnknownActor(target))?;\n        let power = attacker.attack_power;\n        let target_life = check_attack(AttackFacts {\n            source_alive: attacker.life.is_alive(),\n            target_life: defender.life.living_target(),\n            source_position: attacker.position,\n            target_position: defender.position,\n        })?;\n        let damage = damage_amount(power, defender.armor).min(target_life.health().get());\n        let Some(damage) = NonZeroU16::new(damage) else {\n            return Ok(AttackOutcome::Blocked);\n        };\n        let life_after = target_life.after_damage(damage);\n        defender.life = life_after;\n        Ok(AttackOutcome::Applied(AppliedAttack {\n            source,\n            target,\n            damage,\n            target_state: life_after.post_hit_state(),\n        }))\n    }\n}\n\nfn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {\n    if !facts.source_alive {\n        return Err(ActionError::ActorDefeated);\n    }\n    let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;\n    if facts\n        .source_position\n        .manhattan_distance(facts.target_position)\n        > 1\n    {\n        return Err(ActionError::OutOfRange);\n    }\n    Ok(target_life)\n}\n\n/// Compute nominal damage before clamping at the target's remaining health.\npub fn damage_amount(power: u16, armor: u16) -> u16 {\n    power.saturating_sub(armor)\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum AttackOutcome {\n    Blocked,\n    Applied(AppliedAttack),\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct AppliedAttack {\n    source: ActorId,\n    target: ActorId,\n    damage: NonZeroU16,\n    target_state: PostHitState,\n}\n\nimpl AppliedAttack {\n    pub fn source(&self) -> ActorId {\n        self.source\n    }\n    pub fn target(&self) -> ActorId {\n        self.target\n    }\n    pub fn damage(&self) -> NonZeroU16 {\n        self.damage\n    }\n    pub fn target_state(&self) -> PostHitState {\n        self.target_state\n    }\n}\n"
+      "solutionCode": "use super::{ActionError, ActionOutcome, World};\nuse crate::{ActorId, ControllerId, Position};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Intent {\n    Attack { target: ActorId },\n    Move { destination: Position },\n}\n\nimpl World {\n    pub fn submit(\n        &mut self,\n        controller: ControllerId,\n        intent: Intent,\n    ) -> Result<ActionOutcome, ActionError> {\n        let source = self\n            .actor_for(controller)\n            .ok_or(ActionError::UnknownController)?;\n        self.execute_intent(source, intent)\n    }\n\n    fn execute_intent(\n        &mut self,\n        source: ActorId,\n        intent: Intent,\n    ) -> Result<ActionOutcome, ActionError> {\n        match intent {\n            Intent::Attack { target } => self.attack(source, target).map(ActionOutcome::Attack),\n            Intent::Move { destination } => self\n                .move_actor(source, destination)\n                .map(ActionOutcome::Movement),\n        }\n    }\n}\n"
     }
   ],
-  "completionExplanation": "Only the world can construct an AppliedAttack. Its positive loss and explicit historical survival or defeat cannot be confused with a block. Movement keeps its own outcome; it does not borrow combat’s semantics.",
+  "completionExplanation": "Every controller-authored command now crosses the same public authority boundary. World resolves the assigned actor before dispatch, while private attack and movement mechanics retain their validation and outcomes. ActionOutcome carries that heterogeneous success without flattening typed ActionError failures, and policy remains an external intent producer rather than world policy.",
   "validation": {
     "mode": "all",
     "validations": [
@@ -99,11 +99,25 @@
         "dependencySet": "std",
         "cases": [
           {
-            "name": "applied-attack-is-private",
+            "name": "no-direct-intent-execution",
             "expectedDiagnostics": [
-              "private"
+              "method `execute_intent` is private"
             ],
-            "sourcePath": "compile_fail/applied_attack_is_private.rs"
+            "sourcePath": "compile_fail/no_direct_intent_execution.rs"
+          },
+          {
+            "name": "no-direct-attack-execution",
+            "expectedDiagnostics": [
+              "method `attack` is private"
+            ],
+            "sourcePath": "compile_fail/no_direct_attack_execution.rs"
+          },
+          {
+            "name": "no-direct-movement-execution",
+            "expectedDiagnostics": [
+              "method `move_actor` is private"
+            ],
+            "sourcePath": "compile_fail/no_direct_movement_execution.rs"
           }
         ]
       }
