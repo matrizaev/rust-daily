@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Define RegisterUserDto with public email and display_name Option<String> fields, and derive serde::Deserialize so JSON boundary input can create it directly.",
-    "starterCode": "// TODO: define the raw adapter DTO for registering a user.\n",
     "files": [
       {
         "path": "src/lib.rs",

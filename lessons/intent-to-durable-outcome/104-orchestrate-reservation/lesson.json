@@ -11,7 +11,6 @@
   "difficulty": "advanced",
   "estimatedMinutes": 9,
   "scenario": "The same fulfillment order asks for 3 of item 1. The service must load stock, apply policy, then ask the repository to commit; a missing item or rejected order must stop before any write.",
-
   "instructions": "Implement reserve in src/application/reservations.rs. Observe the requested item first; map repository failures to Storage and a missing row to ItemNotFound. Run the pure policy and map rejection to PolicyRejected. Only accepted intent may reach commit. Map storage failure, return the committed receipt, and map UnavailableAtCommit without retrying. Do not call commit after missing or rejected observation.",
   "files": [
     {
@@ -94,13 +93,7 @@
   "validation": {
     "mode": "backend-cargo-test",
     "timeoutMs": 10000,
-    "dependencySet": "advanced",
-    "testFiles": [
-      {
-        "path": "tests/public.rs",
-        "sourcePath": "tests/public.rs"
-      }
-    ]
+    "dependencySet": "advanced"
   },
   "author": {
     "solutionPath": "solution",

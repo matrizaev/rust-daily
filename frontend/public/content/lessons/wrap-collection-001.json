@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Define OrderLines with a private Vec<OrderLine>, a constructor, len, is_empty, and as_slice so callers can inspect lines without taking ownership of the Vec.",
-    "starterCode": "// TODO: wrap order lines in an API-owned collection type.\n",
     "files": [
       {
         "path": "src/lib.rs",

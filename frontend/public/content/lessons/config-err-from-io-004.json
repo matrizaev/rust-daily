@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Change FileRead to the tuple variant FileRead(#[from] std::io::Error). Let thiserror derive both Error::source and From<std::io::Error>.",
-    "starterCode": "use thiserror::Error;\n\n#[derive(Debug, Error)]\npub enum ConfigLoadError {\n    #[error(\"missing APP_PORT\")]\n    MissingEnvironment,\n    #[error(\"invalid APP_PORT\")]\n    InvalidPort,\n    #[error(\"failed to read config file\")]\n    FileRead {\n        #[source]\n        source: std::io::Error,\n    },\n}\n\nimpl ConfigLoadError {\n    pub fn kind(&self) -> &'static str {\n        match self {\n            Self::MissingEnvironment => \"missing_environment\",\n            Self::InvalidPort => \"invalid_port\",\n            Self::FileRead { .. } => \"file_read\",\n        }\n    }\n}\n\n// TODO: replace the explicit source field with #[from].\n",
     "files": [
       {
         "path": "src/lib.rs",

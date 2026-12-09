@@ -277,13 +277,7 @@ fn config_groups_owned_service_settings() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -410,13 +404,7 @@ fn default_config_is_local_and_safe() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -561,13 +549,7 @@ fn with_service_url_updates_only_the_url() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -739,13 +721,7 @@ fn timeout_is_explicitly_optional() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -974,13 +950,7 @@ fn validate_accepts_valid_config_with_timeout() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -1298,13 +1268,7 @@ fn returns_none_when_no_candidate_is_valid() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -1513,13 +1477,7 @@ fn returns_named_parse_errors() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -1713,13 +1671,7 @@ fn formats_parse_errors_for_people() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -1931,13 +1883,7 @@ fn parse_user_error_is_standard_error() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -2172,13 +2118,7 @@ fn exposes_parse_int_error_as_source() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -2437,13 +2377,7 @@ fn converts_parse_int_error() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -2713,13 +2647,7 @@ fn tryfrom_returns_parse_errors() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -2999,13 +2927,7 @@ fn parser_still_behaves_as_documented() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -3246,13 +3168,7 @@ fn item_names_inventory_fields() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -3394,13 +3310,7 @@ fn collects_only_available_item_names() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -3568,13 +3478,7 @@ fn folds_quantities_into_total() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -3763,13 +3667,7 @@ fn keeps_restock_alert_notes_in_normalized_order() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -3997,13 +3895,7 @@ fn inventory_consumes_into_items() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -4270,13 +4162,7 @@ fn sorts_items_by_name() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -4466,13 +4352,7 @@ fn log_entry_borrows_text() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -4601,13 +4481,7 @@ fn view_borrows_slice_of_entries() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -4745,13 +4619,7 @@ fn maps_log_levels_to_alert_priority() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -4930,13 +4798,7 @@ fn log_message_can_borrow_or_own_text() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -5175,13 +5037,7 @@ fn alert_filter_keeps_only_warnings_and_errors() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -5396,13 +5252,7 @@ fn request_surface_owns_completed_request_data() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -5523,13 +5373,7 @@ fn method_setter_is_chainable() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -5685,13 +5529,7 @@ fn builder_has_default_empty_state() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -5884,13 +5722,7 @@ fn reports_missing_fields() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -6133,13 +5965,7 @@ fn reports_missing_request_fields() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -6391,13 +6217,7 @@ fn documented_builder_flow_works() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -6600,13 +6420,7 @@ fn email_address_is_a_public_domain_type() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -6773,13 +6587,7 @@ fn rejects_text_without_at_sign() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -7004,13 +6812,7 @@ fn keeps_other_validation_cases_specific() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -7234,13 +7036,7 @@ fn display_uses_the_email_text() -> Result<(), EmailValidationError> {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -7489,13 +7285,7 @@ fn display_messages_are_human_readable() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -7763,13 +7553,7 @@ fn parse_api_returns_the_domain_error() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -7996,13 +7780,7 @@ fn money_is_public() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -8180,13 +7958,7 @@ fn currency_codes_are_stable_iso_values() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -8394,13 +8166,7 @@ fn money_constructor_and_accessors() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -8663,13 +8429,7 @@ fn reports_amount_overflow() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -8980,13 +8740,7 @@ fn rejects_amount_overflow() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -9364,13 +9118,7 @@ fn formats_correctly() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -9679,13 +9427,7 @@ fn port_safety() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -9894,13 +9636,7 @@ fn host_representation_is_validated() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -10178,13 +9914,7 @@ fn host_try_from_string_reuses_validation() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -10529,13 +10259,7 @@ fn endpoint_composites() -> Result<(), String> {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -10898,13 +10622,7 @@ fn endpoint_default() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -11293,13 +11011,7 @@ fn endpoint_display() -> Result<(), String> {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -11600,13 +11312,7 @@ fn dto_deserializes_partial_boundary_json() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -11755,13 +11461,7 @@ fn dto_still_deserializes_at_the_boundary() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     },
     {
       "mode": "backend-compile-fail",
@@ -12005,13 +11705,7 @@ fn missing_display_name_is_typed_error() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     },
     {
       "mode": "backend-compile-fail",
@@ -12303,13 +11997,7 @@ fn rejects_trimmed_empty_email() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     },
     {
       "mode": "backend-compile-fail",
@@ -12635,13 +12323,7 @@ fn reports_first_invalid_user_index() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     },
     {
       "mode": "backend-compile-fail",
@@ -13036,13 +12718,7 @@ fn serializes_outbound_dto_shape() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     },
     {
       "mode": "backend-compile-fail",
@@ -13349,13 +13025,7 @@ fn exposes_lines_as_slice_without_moving_vec() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -13521,13 +13191,7 @@ fn iter_yields_borrowed_lines() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -13701,13 +13365,7 @@ fn owned_iteration_moves_lines_out() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -13906,13 +13564,7 @@ fn borrowed_wrapper_iterates_without_consuming() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -14135,13 +13787,7 @@ fn mutable_iteration_updates_lines_in_place() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -14406,13 +14052,7 @@ fn drains_owned_lines() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -14665,13 +14305,7 @@ fn variants_have_human_readable_messages() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -14801,13 +14435,7 @@ fn exposes_stable_error_kinds() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -14961,13 +14589,7 @@ fn file_read_preserves_io_source() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -15126,13 +14748,7 @@ fn converts_io_error_and_keeps_source() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -15294,13 +14910,7 @@ fn classifies_invalid_port() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -15487,13 +15097,7 @@ fn application_boundary_adds_context() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -15650,13 +15254,7 @@ fn domain_errors_are_specific_and_readable() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -15788,13 +15386,7 @@ fn repository_errors_have_boundary_specific_messages() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -15947,13 +15539,7 @@ fn usecase_error_preserves_domain_source() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -16121,13 +15707,7 @@ fn converts_domain_and_repository_errors() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -16291,13 +15871,7 @@ fn only_repository_unavailability_is_retryable() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -16472,13 +16046,7 @@ fn maps_errors_to_boundary_statuses() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -16643,13 +16211,7 @@ fn domain_command_exposes_borrowed_values() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -16851,13 +16413,7 @@ fn new_user_is_built_from_domain_command() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -17157,13 +16713,7 @@ async fn registers_user_through_async_port() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -17500,13 +17050,7 @@ fn deserializes_and_converts_adapter_request() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -17857,13 +17401,7 @@ async fn repository_rejects_duplicate_registration() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -18334,13 +17872,7 @@ async fn adapter_maps_success_and_duplicate_to_http_status_values() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -18614,13 +18146,7 @@ fn emits_structured_request_fields() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -18740,13 +18266,7 @@ fn request_fields_support_known_and_anonymous_users() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -18902,13 +18422,7 @@ fn secret_display_is_always_redacted() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -19112,13 +18626,7 @@ fn creates_request_span() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -19347,13 +18855,7 @@ fn error_kinds_have_stable_field_values() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -19625,13 +19127,7 @@ fn emits_success_and_failure_outcomes() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     }
   ]
 }
@@ -19838,13 +19334,7 @@ fn enforces_percentage_bounds() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -20029,13 +19519,7 @@ fn public_valid_cases_match() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -20254,13 +19738,7 @@ fn public_invalid_cases_match() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -20492,13 +19970,7 @@ fn public_display_cases_match() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -20749,13 +20221,7 @@ fn documented_usage_remains_valid() -> Result<(), rust_daily_lesson::PercentageE
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -21036,13 +20502,7 @@ fn public_examples_still_describe_key_cases() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "advanced",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "advanced"
     },
     {
       "mode": "backend-compile-fail",
@@ -21464,13 +20924,7 @@ fn score_is_a_copyable_comparable_value() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -21871,13 +21325,7 @@ fn wave_never_overflows() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -22422,13 +21870,7 @@ fn the_countdown_constants_match_the_game() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -23091,13 +22533,7 @@ fn bullet_is_culled_when_offscreen() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -23942,13 +23378,7 @@ fn small_asteroids_are_destroyed_outright() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -24909,13 +24339,7 @@ fn firing_requires_a_ship_and_respects_cooldown() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -25969,13 +25393,7 @@ fn ship_collisions_ultimately_end_the_session() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -26457,13 +25875,7 @@ fn rejects_a_transfer_to_the_same_account() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -27089,13 +26501,7 @@ fn destination_overflow_is_rejected_without_touching_the_ledger() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -27758,13 +27164,7 @@ fn destination_overflow_is_rejected_without_touching_the_ledger() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -28633,13 +28033,7 @@ fn commit_is_consuming_and_infallible() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -29521,13 +28915,7 @@ fn commit_is_consuming_and_infallible() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -30181,13 +29569,7 @@ fn policy_leaves_command_and_observation_unchanged() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "advanced",
-  "testFiles": [
-    {
-      "path": "tests/public.rs",
-      "sourcePath": "tests/public.rs"
-    }
-  ]
+  "dependencySet": "advanced"
 }
 ```
 
@@ -30740,13 +30122,7 @@ async fn storage_failure_is_preserved() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "advanced",
-  "testFiles": [
-    {
-      "path": "tests/public.rs",
-      "sourcePath": "tests/public.rs"
-    }
-  ]
+  "dependencySet": "advanced"
 }
 ```
 
@@ -31278,13 +30654,7 @@ async fn missing_item_never_attempts_commit() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "advanced",
-  "testFiles": [
-    {
-      "path": "tests/public.rs",
-      "sourcePath": "tests/public.rs"
-    }
-  ]
+  "dependencySet": "advanced"
 }
 ```
 
@@ -32003,13 +31373,7 @@ async fn maps_missing_columns_to_invalid_stored_data() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 20000,
-  "dependencySet": "advanced-db",
-  "testFiles": [
-    {
-      "path": "tests/public.rs",
-      "sourcePath": "tests/public.rs"
-    }
-  ]
+  "dependencySet": "advanced-db"
 }
 ```
 
@@ -32739,13 +32103,7 @@ async fn conditional_update_rejects_stale_intent_without_writes() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 25000,
-  "dependencySet": "advanced-db",
-  "testFiles": [
-    {
-      "path": "tests/public.rs",
-      "sourcePath": "tests/public.rs"
-    }
-  ]
+  "dependencySet": "advanced-db"
 }
 ```
 
@@ -33584,13 +32942,7 @@ async fn deferred_commit_failure_is_unknown_and_not_retried() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 25000,
-  "dependencySet": "advanced-db",
-  "testFiles": [
-    {
-      "path": "tests/public.rs",
-      "sourcePath": "tests/public.rs"
-    }
-  ]
+  "dependencySet": "advanced-db"
 }
 ```
 
@@ -34584,13 +33936,7 @@ async fn response_delivery_failure_does_not_undo_or_replay_commit() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 25000,
-  "dependencySet": "advanced-db",
-  "testFiles": [
-    {
-      "path": "tests/public.rs",
-      "sourcePath": "tests/public.rs"
-    }
-  ]
+  "dependencySet": "advanced-db"
 }
 ```
 
@@ -34778,13 +34124,7 @@ fn duplicate_admission_preserves_the_original_actor() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -35163,13 +34503,7 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -35709,13 +35043,7 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -36429,13 +35757,7 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -37175,13 +36497,7 @@ fn self_attacks_and_defeated_participants_are_rejected_without_mutation() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/public.rs",
-      "sourcePath": "tests/public.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -37921,13 +37237,7 @@ fn defeated_participants_remain_observable() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/public.rs",
-          "sourcePath": "tests/public.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -38831,17 +38141,7 @@ fn attack_eligibility_uses_current_living_participants_and_range() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/world.rs",
-          "sourcePath": "tests/world.rs"
-        },
-        {
-          "path": "tests/combat.rs",
-          "sourcePath": "tests/combat.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -39850,17 +39150,7 @@ fn defeated_participants_retain_their_rejection_meaning() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/world.rs",
-          "sourcePath": "tests/world.rs"
-        },
-        {
-          "path": "tests/combat.rs",
-          "sourcePath": "tests/combat.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -40944,17 +40234,7 @@ fn rejection_block_and_capped_damage_are_distinct() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/world.rs",
-          "sourcePath": "tests/world.rs"
-        },
-        {
-          "path": "tests/combat.rs",
-          "sourcePath": "tests/combat.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -42072,17 +41352,7 @@ fn exposure_adds_half_only_after_armor_and_cannot_wrap() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -43369,17 +42639,7 @@ fn exposure_adds_half_only_after_armor_and_cannot_wrap() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -44677,17 +43937,7 @@ fn ordinary_submit_returns_applied_facts_without_a_listener() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -45967,17 +45217,7 @@ fn clock_starts_at_zero_and_combat_uses_the_supplied_timestamp() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -47280,17 +46520,7 @@ fn a_cooldown_is_ready_at_the_exact_deadline_but_not_one_nanosecond_before() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/world.rs",
-          "sourcePath": "tests/world.rs"
-        },
-        {
-          "path": "tests/combat.rs",
-          "sourcePath": "tests/combat.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -48574,17 +47804,7 @@ fn elapsed_time_is_monotonic_and_clock_overflow_is_atomic() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/world.rs",
-          "sourcePath": "tests/world.rs"
-        },
-        {
-          "path": "tests/combat.rs",
-          "sourcePath": "tests/combat.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -49973,17 +49193,7 @@ fn critical_rolls_are_explicit_and_reproducible() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -51482,17 +50692,7 @@ fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -53037,17 +52237,7 @@ fn a_legal_blocked_attack_spends_a_roll_and_starts_the_cooldown() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/world.rs",
-          "sourcePath": "tests/world.rs"
-        },
-        {
-          "path": "tests/combat.rs",
-          "sourcePath": "tests/combat.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -54780,21 +53970,7 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/world.rs",
-          "sourcePath": "tests/world.rs"
-        },
-        {
-          "path": "tests/combat.rs",
-          "sourcePath": "tests/combat.rs"
-        },
-        {
-          "path": "tests/navigation.rs",
-          "sourcePath": "tests/navigation.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -56697,21 +55873,7 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
-    },
-    {
-      "path": "tests/navigation.rs",
-      "sourcePath": "tests/navigation.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -58595,21 +57757,7 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
-    },
-    {
-      "path": "tests/navigation.rs",
-      "sourcePath": "tests/navigation.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -60670,21 +59818,7 @@ fn a_defeated_actor_cannot_request_or_apply_a_route() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
-    },
-    {
-      "path": "tests/navigation.rs",
-      "sourcePath": "tests/navigation.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -62866,21 +62000,7 @@ fn a_current_lifetime_and_revision_do_not_authorize_a_defeated_actor() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
-    },
-    {
-      "path": "tests/navigation.rs",
-      "sourcePath": "tests/navigation.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -65106,21 +64226,7 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/world.rs",
-      "sourcePath": "tests/world.rs"
-    },
-    {
-      "path": "tests/combat.rs",
-      "sourcePath": "tests/combat.rs"
-    },
-    {
-      "path": "tests/navigation.rs",
-      "sourcePath": "tests/navigation.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -67394,17 +66500,7 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
 {
   "mode": "backend-cargo-test",
   "timeoutMs": 10000,
-  "dependencySet": "std",
-  "testFiles": [
-    {
-      "path": "tests/gameplay.rs",
-      "sourcePath": "tests/gameplay.rs"
-    },
-    {
-      "path": "tests/navigation.rs",
-      "sourcePath": "tests/navigation.rs"
-    }
-  ]
+  "dependencySet": "std"
 }
 ```
 
@@ -69715,17 +68811,7 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/gameplay.rs",
-          "sourcePath": "tests/gameplay.rs"
-        },
-        {
-          "path": "tests/navigation.rs",
-          "sourcePath": "tests/navigation.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -72049,17 +71135,7 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/gameplay.rs",
-          "sourcePath": "tests/gameplay.rs"
-        },
-        {
-          "path": "tests/navigation.rs",
-          "sourcePath": "tests/navigation.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -74349,17 +73425,7 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/gameplay.rs",
-          "sourcePath": "tests/gameplay.rs"
-        },
-        {
-          "path": "tests/navigation.rs",
-          "sourcePath": "tests/navigation.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -76693,17 +75759,7 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/gameplay.rs",
-          "sourcePath": "tests/gameplay.rs"
-        },
-        {
-          "path": "tests/navigation.rs",
-          "sourcePath": "tests/navigation.rs"
-        }
-      ]
+      "dependencySet": "std"
     }
   ]
 }
@@ -79027,17 +78083,7 @@ fn a_full_mailbox_returns_the_original_request_for_retry() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/gameplay.rs",
-          "sourcePath": "tests/gameplay.rs"
-        },
-        {
-          "path": "tests/navigation.rs",
-          "sourcePath": "tests/navigation.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",
@@ -81452,21 +80498,7 @@ fn a_policy_controller_can_also_move_collect_loot_and_request_navigation() {
     {
       "mode": "backend-cargo-test",
       "timeoutMs": 10000,
-      "dependencySet": "std",
-      "testFiles": [
-        {
-          "path": "tests/gameplay.rs",
-          "sourcePath": "tests/gameplay.rs"
-        },
-        {
-          "path": "tests/navigation.rs",
-          "sourcePath": "tests/navigation.rs"
-        },
-        {
-          "path": "tests/turn.rs",
-          "sourcePath": "tests/turn.rs"
-        }
-      ]
+      "dependencySet": "std"
     },
     {
       "mode": "backend-compile-fail",

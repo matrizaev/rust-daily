@@ -19,7 +19,6 @@ const lesson: Lesson = {
     estimatedMinutes: 5,
     scenario: "La puntuación necesita un tipo propio.",
     instructions: "Add the score type.",
-    starterCode: "pub struct Score(pub u32);\n",
     files: [{
         path: "src/lib.rs",
         role: "editable",
@@ -68,7 +67,7 @@ describe("decodePlaygroundLesson", () => {
             ...lesson,
             files: [lesson.files[0], { ...lesson.files[0], path: "src/main.rs" }],
         };
-        const mismatchedStarter = {
+        const legacyStarterCode = {
             ...lesson,
             starterCode: "pub struct Other;\n",
         };
@@ -76,6 +75,11 @@ describe("decodePlaygroundLesson", () => {
             ...lesson,
             validation: { mode: "run-shell-command" },
         };
+        const legacyValidationFields = [
+            { mode: "backend-cargo-test", timeoutMs: 1000, testCode: "" },
+            { mode: "backend-cargo-test", timeoutMs: 1000, testFiles: [] },
+            { mode: "browser-rust", timeoutMs: 1000, checks: [] },
+        ];
         const unknownStructuralCheck = {
             ...lesson,
             validation: {
@@ -88,8 +92,12 @@ describe("decodePlaygroundLesson", () => {
         expect(decodePlaygroundLesson(encode(unsafePath)).ok).toBe(false);
         expect(decodePlaygroundLesson(encode(unsupportedPath)).ok).toBe(false);
         expect(decodePlaygroundLesson(encode(multipleEditable)).ok).toBe(false);
-        expect(decodePlaygroundLesson(encode(mismatchedStarter)).ok).toBe(false);
+        expect(decodePlaygroundLesson(encode(legacyStarterCode)).ok).toBe(false);
+        expect(decodePlaygroundLesson(encode({ ...lesson, schemaVersion: 1 })).ok).toBe(false);
         expect(decodePlaygroundLesson(encode(unknownValidation)).ok).toBe(false);
+        legacyValidationFields.forEach((validation) => {
+            expect(decodePlaygroundLesson(encode({ ...lesson, validation })).ok).toBe(false);
+        });
         expect(decodePlaygroundLesson(encode(unknownStructuralCheck)).ok).toBe(false);
     });
 

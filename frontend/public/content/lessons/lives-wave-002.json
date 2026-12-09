@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "In src/domain/lives_wave.rs add NonZeroLives (wrapping std::num::NonZeroU8) with new, value, and lose_one returning LifeLoss, and Wave (wrapping std::num::NonZeroU32) with FIRST, new, value, and next.",
-    "starterCode": "// TODO: Model lives and waves as non-zero counters.\n//\n// Define:\n//   - `pub struct NonZeroLives(std::num::NonZeroU8)` (private field)\n//       - `pub fn new(value: u8) -> Option<Self>`\n//       - `pub const fn value(self) -> u8`\n//       - `pub fn lose_one(self) -> LifeLoss`\n//   - `pub enum LifeLoss { Remaining(NonZeroLives), GameOver }`\n//     losing the last life is the terminal `GameOver`, never a zero counter\n//   - `pub struct Wave(std::num::NonZeroU32)` (private field)\n//       - `pub const FIRST: Self`\n//       - `pub fn new(value: u32) -> Option<Self>`\n//       - `pub const fn value(self) -> u32`\n//       - `pub fn next(self) -> Option<Self>` (None when it would overflow)\n",
     "files": [
       {
         "path": "src/lib.rs",

@@ -72,8 +72,8 @@ Playground lesson must never create or change curriculum progress.
   ```
 
 - The parameter is base64url-encoded UTF-8 JSON representing one complete
-  public runtime `Lesson` record. It uses the same supported schema versions
-  and fields as authored lesson content, including its validation definition.
+  public runtime `Lesson` record. It uses schema version 2 and the same fields
+  as authored lesson content, including its validation definition.
 - The decoded JSON is limited to 32 KiB. Duplicate `lesson` parameters,
   malformed encoding, invalid JSON, unsupported schema versions, and invalid
   lesson records are rejected with a user-readable error.
@@ -86,8 +86,7 @@ Playground lesson must never create or change curriculum progress.
 - The record must satisfy the existing lesson contract, including exactly one
   editable file and unique safe relative file paths. Existing validation
   modes are passed through the current validation machinery. This includes
-  structural, self-check, backend Cargo, and compile-fail checks; the existing
-  `browser-rust` unsupported result remains visible. Unknown or malformed
+  structural, self-check, backend Cargo, and compile-fail checks. Unknown or malformed
   validation modes are rejected. Author-only notes and reference solutions
   are not part of the public payload.
 - An invalid payload never falls back to a daily or canonical lesson. The
@@ -124,9 +123,8 @@ Playground lesson must never create or change curriculum progress.
 - Backend Cargo tests and compile-fail checks use the existing backend request
   format, allowlists, limits, dependency sets, bounded queue, and restricted
   Podman execution. Playground does not introduce a separate runner path.
-- Self-check and other supported modes retain their existing behavior.
-  `browser-rust` displays the existing unsupported result; unknown or
-  malformed validation modes are rejected during payload validation.
+- Self-check and other supported modes retain their existing behavior. Unknown
+  or malformed validation modes are rejected during payload validation.
 - All payload strings, paths, files, and validation configuration are
   untrusted. The client must validate the payload before rendering or
   submitting it; the backend remains authoritative for request and execution

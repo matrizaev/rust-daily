@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Define CreateOrderError with EmptyOrder and InvalidQuantity. Derive thiserror::Error, add concise messages, and mark the public enum #[non_exhaustive] so new variants remain a compatible API change.",
-    "starterCode": "// TODO: define the public domain error surface.\n",
     "files": [
       {
         "path": "src/lib.rs",

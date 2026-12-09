@@ -34,7 +34,7 @@ const validateFileRole = (errors, lesson, file) => {
   }
 };
 
-export const validateFilePath = (errors, lesson, file) => {
+const validateFilePath = (errors, lesson, file) => {
   if (!isSafeRelativePath(file.path)) {
     push(errors, `${lesson.id} file ${file.path} must be normalized, relative, and safe.`);
     return;
@@ -82,7 +82,7 @@ const FILE_ROLE_PATH_VALIDATORS = {
   test: validateTestPath,
 };
 
-export const validateFileRolePath = (errors, lesson, file) => {
+const validateFileRolePath = (errors, lesson, file) => {
   if (!VALID_FILE_ROLES.has(file.role) || !isSafeRelativePath(file.path)) {
     return;
   }

@@ -34,7 +34,7 @@ export type Concept = {
 
 /** Complete lesson record used by the lesson screen and validation flow. */
 export type Lesson = {
-  schemaVersion: 1 | 2;
+  schemaVersion: 2;
   id: string;
   arcId: string;
   arcTitle: string;
@@ -47,7 +47,6 @@ export type Lesson = {
   estimatedMinutes: number;
   scenario: string;
   instructions: string;
-  starterCode: string;
   files: LessonFile[];
   hints: LessonHint[];
   completionExplanation: string;
@@ -57,7 +56,6 @@ export type Lesson = {
 /** Lightweight lesson metadata loaded up front for navigation. */
 export type LessonIndexEntry = Omit<
   Lesson,
-  | "starterCode"
   | "files"
   | "hints"
   | "completionExplanation"
@@ -69,7 +67,6 @@ export type LessonIndexEntry = Omit<
 export type LessonDetail = Pick<
   Lesson,
   | "instructions"
-  | "starterCode"
   | "files"
   | "hints"
   | "completionExplanation"
@@ -79,6 +76,6 @@ export type LessonDetail = Pick<
 /** Shape of a lesson detail JSON file served from `public/content/lessons`. */
 export type LessonDetailResponse = {
   id: string;
-  schemaVersion: 1 | 2;
+  schemaVersion: 2;
   detail: LessonDetail;
 };

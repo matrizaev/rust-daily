@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Implement Default for Config. Use http://localhost:8080, 32 max connections, and false for use_tls.",
-    "starterCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Config {\n    pub service_url: String,\n    pub max_connections: usize,\n    pub use_tls: bool,\n}\n\n// Continue from the previous lesson.\n// TODO: implement Default for Config.\n",
     "files": [
       {
         "path": "src/lib.rs",

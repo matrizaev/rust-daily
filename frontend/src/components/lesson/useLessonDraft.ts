@@ -8,7 +8,6 @@ import {
 import type { Lesson } from "../../types/lesson";
 
 const SAVE_DELAY_MS = 450;
-const DEFAULT_EDITABLE_PATH = "src/lib.rs";
 
 type DraftState = {
   code: string;
@@ -16,12 +15,15 @@ type DraftState = {
   saveError: string | null;
 };
 
-const getPrimaryEditableFile = (lesson: Lesson) =>
-  lesson.files.find((file) => file.role === "editable") ?? {
-    path: DEFAULT_EDITABLE_PATH,
-    role: "editable" as const,
-    content: lesson.starterCode,
-  };
+const getPrimaryEditableFile = (lesson: Lesson) => {
+  const editableFile = lesson.files.find((file) => file.role === "editable");
+
+  if (!editableFile) {
+    throw new Error(`Lesson ${lesson.id} has no editable file.`);
+  }
+
+  return editableFile;
+};
 
 const getStarterDraftState = (lesson: Lesson): DraftState => ({
   code: getPrimaryEditableFile(lesson).content,

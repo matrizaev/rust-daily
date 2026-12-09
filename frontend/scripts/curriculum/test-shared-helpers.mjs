@@ -12,7 +12,6 @@ import {
 } from "./lib/diagnostics.mjs";
 import {
   duplicateValues,
-  lessonStarterCode,
   sortRecordsByOrderThenId,
   validateHintObject,
 } from "./lib/lesson-helpers.mjs";
@@ -72,17 +71,6 @@ const testLessonHelpers = () => {
     ]).map((record) => record.id),
     ["a", "c", "b"],
   );
-  assert.equal(lessonStarterCode({ starterCode: "legacy" }), "legacy");
-  assert.equal(
-    lessonStarterCode({
-      files: [
-        { role: "readonly", content: "readonly" },
-        { role: "editable", content: "editable" },
-      ],
-    }),
-    "editable",
-  );
-
   validateHintObject(errors, "lesson-001", "hint", 0, { allowString: true });
   validateHintObject(errors, "lesson-001", { level: 2, body: "" }, 0);
   validateHintObject(errors, "lesson-001", { level: 1, body: "ok", solutionCode: 1 }, 0);

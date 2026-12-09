@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Change both transparent fields from #[source] to #[from]. Let thiserror derive From<CreateOrderError> and From<RepositoryError> for CreateOrderUseCaseError.",
-    "starterCode": "use thiserror::Error;\n\n#[non_exhaustive]\n#[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]\npub enum CreateOrderError {\n    #[error(\"order must contain at least one line\")]\n    EmptyOrder,\n    #[error(\"order line quantity must be positive\")]\n    InvalidQuantity,\n}\n\n#[non_exhaustive]\n#[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]\npub enum RepositoryError {\n    #[error(\"repository is unavailable\")]\n    Unavailable,\n    #[error(\"order conflicts with existing data\")]\n    Conflict,\n}\n\n#[non_exhaustive]\n#[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]\npub enum CreateOrderUseCaseError {\n    #[error(\"domain error: {0}\")]\n    Domain(#[source] CreateOrderError),\n    #[error(\"repository error: {0}\")]\n    Repository(#[source] RepositoryError),\n}\n\n// TODO: replace source-only fields with #[from].\n",
     "files": [
       {
         "path": "src/lib.rs",

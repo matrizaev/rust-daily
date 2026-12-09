@@ -96,17 +96,7 @@
       {
         "mode": "backend-cargo-test",
         "timeoutMs": 10000,
-        "dependencySet": "std",
-        "testFiles": [
-          {
-            "path": "tests/world.rs",
-            "sourcePath": "tests/world.rs"
-          },
-          {
-            "path": "tests/combat.rs",
-            "sourcePath": "tests/combat.rs"
-          }
-        ]
+        "dependencySet": "std"
       },
       {
         "mode": "backend-compile-fail",

@@ -11,7 +11,6 @@
   "difficulty": "advanced",
   "estimatedMinutes": 10,
   "scenario": "While the first customer order waits, another checkout takes 3 of item 1's 5 units. The first order's old observation still says 5, but only 2 remain; the repository must reject its request for 3. If 4 remain instead, the order should still succeed.",
-
   "instructions": "Implement src/infrastructure/controlled_repository.rs. observe returns the configured earlier observation. In commit, lock state, count the attempt, recheck current availability, and return UnavailableAtCommit without changing stock when it is insufficient. When sufficient, validate the next reservation ID before atomically decrementing stock and advancing the ID; return a receipt built from the committed intent. Keep item mismatch and poisoned-lock failures explicit.",
   "files": [
     {
@@ -94,13 +93,7 @@
   "validation": {
     "mode": "backend-cargo-test",
     "timeoutMs": 10000,
-    "dependencySet": "advanced",
-    "testFiles": [
-      {
-        "path": "tests/public.rs",
-        "sourcePath": "tests/public.rs"
-      }
-    ]
+    "dependencySet": "advanced"
   },
   "author": {
     "solutionPath": "solution",

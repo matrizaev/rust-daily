@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Define Request with method: String, path: String, and body: Option<String>.",
-    "starterCode": "// TODO: define the Request type used by the client API.\n",
     "files": [
       {
         "path": "src/lib.rs",

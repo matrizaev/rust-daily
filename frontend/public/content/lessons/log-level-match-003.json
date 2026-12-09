@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Keep the borrowed log entry and view code, then add LogLevel variants Info, Warn, and Error. Implement alert_priority with a match on level.",
-    "starterCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogView<'a> {\n    pub entries: &'a [LogEntry<'a>],\n}\n\n// Continue from the previous lesson.\n// TODO: add the supported log levels.\n// TODO: map Info, Warn, and Error to alert queue priority values.\n",
     "files": [
       {
         "path": "src/lib.rs",

@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Define a public Money struct with private amount (u64 minor units) and currency (Currency) fields.",
-    "starterCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Currency {\n    Usd,\n    Eur,\n}\n\n// TODO: Define a public Money struct with private amount (u64) and currency (Currency) fields.\n",
     "files": [
       {
         "path": "src/lib.rs",

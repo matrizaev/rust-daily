@@ -15,6 +15,7 @@ const REQUIRED_LESSON_FIELDS = [
   "estimatedMinutes",
   "scenario",
   "instructions",
+  "files",
   "hints",
   "completionExplanation",
   "validation",
@@ -22,8 +23,6 @@ const REQUIRED_LESSON_FIELDS = [
 
 const LESSON_FIELDS = new Set([
   ...REQUIRED_LESSON_FIELDS,
-  "files",
-  "starterCode",
   "author",
 ]);
 const LESSON_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*-\d{3}$/;
@@ -54,8 +53,7 @@ const STRUCTURAL_CHECK_FIELDS = {
 const validationFields = (validation) => ({
   all: ["mode", "validations"],
   structural: ["mode", "timeoutMs", "checks"],
-  "browser-rust": ["mode", "timeoutMs", "checks"],
-  "backend-cargo-test": ["mode", "timeoutMs", "dependencySet", "testCode", "testFiles"],
+  "backend-cargo-test": ["mode", "timeoutMs", "dependencySet"],
   "backend-compile-fail": ["mode", "timeoutMs", "dependencySet", "cases"],
   "self-check": ["mode"],
 }[validation?.mode]);
@@ -128,7 +126,6 @@ const validateStrictValidationShape = (errors, label, validation) => {
   validateValidationTimeout(errors, label, validation);
   validateNestedValidationSteps(errors, label, validation);
   validateStructuralCheckShapes(errors, label, validation);
-  validateNestedRecords(errors, label, validation.testFiles, "test file", new Set(["path", "sourcePath"]));
   validateNestedRecords(
     errors,
     label,
@@ -161,8 +158,8 @@ const validateLessonScalars = (errors, label, lesson) => {
       push(errors, `${label} ${field} must be a positive integer.`);
     }
   });
-  if (lesson.schemaVersion !== 1 && lesson.schemaVersion !== 2) {
-    push(errors, `${label} schemaVersion must be 1 or 2.`);
+  if (lesson.schemaVersion !== 2) {
+    push(errors, `${label} schemaVersion must be 2.`);
   }
   if (!DIFFICULTIES.has(lesson.difficulty)) {
     push(errors, `${label} difficulty is invalid.`);

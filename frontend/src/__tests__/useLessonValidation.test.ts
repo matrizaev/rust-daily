@@ -33,7 +33,6 @@ const lesson = (id: string): Lesson => ({
   estimatedMinutes: 5,
   scenario: "Test scenario",
   instructions: "Implement the test.",
-  starterCode: "pub fn answer() -> u8 { 0 }\n",
   files: [
     {
       path: "src/lib.rs",
@@ -70,7 +69,7 @@ describe("useLessonValidation", () => {
     const { result, rerender } = renderHook(
       ({ currentLesson }) =>
         useLessonValidation({
-          code: currentLesson.starterCode,
+          code: currentLesson.files[0].content,
           filePath: "src/lib.rs",
           lesson: currentLesson,
           onPassedValidation,

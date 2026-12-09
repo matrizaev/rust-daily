@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "In src/adapters.rs add serde-deserializable RegisterUserRequest and typed RequestError. Implement TryFrom<RegisterUserRequest> for RegisterUserCommand, trimming and validating input before it enters the use case.",
-    "starterCode": "// TODO: add the serde request DTO and TryFrom conversion.\n",
     "files": [
       {
         "path": "src/lib.rs",

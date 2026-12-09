@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Define Item with sku: String, name: String, quantity: u32, and reserved: u32.",
-    "starterCode": "// TODO: define the Item struct used by inventory summaries.\n",
     "files": [
       {
         "path": "src/lib.rs",

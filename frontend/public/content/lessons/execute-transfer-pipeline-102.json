@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "In src/pipeline.rs, add a TransferError enum with Invalid(TransferRequestError) and Rejected(TransferRejection) variants and implement From for both phase errors so ? keeps the phase distinction. Then add execute_transfer(&mut Ledger, TransferRequest) -> Result<TransferReceipt, TransferError>, whose body performs exactly three steps: validate the request into a TransferCommand, prepare it against the ledger, and commit the prepared transfer.",
-    "starterCode": "use crate::{\n    Ledger, TransferCommand, TransferReceipt, TransferRejection, TransferRequest,\n    TransferRequestError,\n};\n\n// TODO: compose the phases into one application-facing operation.\n//\n// Add a `TransferError` enum with an `Invalid(TransferRequestError)` variant and\n// a `Rejected(TransferRejection)` variant, and implement `From` for both\n// phase-specific errors so `?` keeps the phase visible. Then add\n// `execute_transfer(&mut Ledger, TransferRequest) -> Result<TransferReceipt, TransferError>`\n// whose body performs exactly three steps: validate the request into a\n// `TransferCommand`, prepare it against the ledger, and commit the prepared\n// transfer. Do not interleave checks with mutation.\n",
     "files": [
       {
         "path": "src/lib.rs",

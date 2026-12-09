@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Define Config with owned fields: service_url: String, max_connections: usize, and use_tls: bool.",
-    "starterCode": "// TODO: define Config with owned fields for the service settings.\n",
     "files": [
       {
         "path": "src/lib.rs",

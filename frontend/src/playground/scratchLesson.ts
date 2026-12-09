@@ -1,6 +1,6 @@
 import type { Lesson } from "../types/lesson";
 
-const starterCode = "// Write and experiment with Rust here.\n";
+const starterSource = "// Write and experiment with Rust here.\n";
 
 export const PLAYGROUND_SCRATCH_DRAFT_ID = "playground:scratch";
 
@@ -19,12 +19,11 @@ export const playgroundScratchLesson: Lesson = {
     scenario: "Experiment with Rust code in a temporary workspace.",
     instructions:
         "Write code in src/lib.rs and run the check. The backend verifies compilation only; no behavioral assertions are run.",
-    starterCode,
     files: [
         {
             path: "src/lib.rs",
             role: "editable",
-            content: starterCode,
+            content: starterSource,
         },
         {
             path: "tests/playground.rs",

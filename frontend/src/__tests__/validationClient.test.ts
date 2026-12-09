@@ -141,4 +141,24 @@ describe("runValidation", () => {
       controller.signal,
     );
   });
+
+  it("adds a compile-smoke test file when no backend check is configured", async () => {
+    installWorkerMock();
+    backendValidationMock.mockResolvedValue(validationResult("passed"));
+
+    await runValidation(validationRequest([structuralStep]));
+
+    expect(backendValidationMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        files: expect.objectContaining({
+          "tests/lesson.rs": expect.stringContaining("fn code_compiles()"),
+        }),
+        validation: expect.objectContaining({
+          mode: "backend-cargo-test",
+        }),
+      }),
+      expect.any(String),
+      undefined,
+    );
+  });
 });

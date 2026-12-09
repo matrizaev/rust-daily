@@ -4,7 +4,6 @@ import {
   isNumber,
   isRecord,
   isString,
-  lessonStarterCode,
   push,
   reportErrorsOrLog,
   validateHintObject,
@@ -23,14 +22,12 @@ const MINIMUM_LESSON_COUNT = 30;
 const DIFFICULTIES = new Set(["easy", "medium", "advanced"]);
 const VALIDATION_MODES = new Set([
   "structural",
-  "browser-rust",
   "self-check",
   "backend-cargo-test",
   "backend-compile-fail",
   "all",
 ]);
 const RUST_RUNTIME_VALIDATION_MODES = new Set([
-  "browser-rust",
   "backend-cargo-test",
   "backend-compile-fail",
 ]);
@@ -67,7 +64,6 @@ const LESSON_INDEX_FIELDS = [
 ];
 const LESSON_DETAIL_FIELDS = [
   "instructions",
-  "starterCode",
   "files",
   "hints",
   "completionExplanation",
@@ -75,7 +71,6 @@ const LESSON_DETAIL_FIELDS = [
 ];
 const INDEX_FORBIDDEN_DETAIL_FIELDS = [
   "instructions",
-  "starterCode",
   "files",
   "hints",
   "completionExplanation",
@@ -282,15 +277,6 @@ const validateStructuralValidation = (errors, lesson, validation) => {
   );
 };
 
-const hasBackendTestCode = (validation) => isString(validation.testCode);
-
-const hasBackendTestFiles = (validation) =>
-  Array.isArray(validation.testFiles) &&
-  validation.testFiles.length > 0 &&
-  validation.testFiles.every(
-    (file) => isRecord(file) && isString(file.path) && isString(file.content),
-  );
-
 const hasEmbeddedTestFiles = (lesson) =>
   Array.isArray(lesson.files) &&
   lesson.files.some(
@@ -302,8 +288,6 @@ const hasEmbeddedTestFiles = (lesson) =>
   );
 
 const hasAnyBackendTest = (lesson, validation) =>
-  hasBackendTestCode(validation) ||
-  hasBackendTestFiles(validation) ||
   hasEmbeddedTestFiles(lesson);
 
 const validateBackendStepBase = (errors, lesson, validation, label) => {
@@ -318,7 +302,7 @@ const validateBackendValidation = (errors, lesson, validation) => {
   validateBackendStepBase(errors, lesson, validation, "backend validation");
 
   if (!hasAnyBackendTest(lesson, validation)) {
-    push(errors, `${lesson.id} backend validation must have testCode or testFiles.`);
+    push(errors, `${lesson.id} backend validation must include a test file.`);
   }
 };
 
@@ -500,7 +484,6 @@ const VALIDATION_VALIDATORS = {
   "backend-cargo-test": validateBackendValidation,
   "backend-compile-fail": validateCompileFailValidation,
   all: validateAllValidation,
-  "browser-rust": () => undefined,
   "self-check": () => undefined,
 };
 
@@ -535,8 +518,8 @@ const validateLesson = (errors, lesson) => {
 
   validateRequiredFields(errors, `Lesson ${lesson.id ?? "(missing id)"}`, lesson, required);
 
-  if (!isString(lesson.starterCode) && !Array.isArray(lesson.files)) {
-    push(errors, `${lesson.id} must have starterCode or files.`);
+  if (!Array.isArray(lesson.files)) {
+    push(errors, `${lesson.id} must have files.`);
   }
 
   validateDifficulty(errors, lesson.id, lesson.difficulty);
@@ -748,7 +731,7 @@ const validateLessonDetailRecord = (errors, lesson, response) => {
   }
   const detail = response.detail;
   validateRequiredFields(errors, `Lesson detail ${lesson.id}`, detail, LESSON_DETAIL_FIELDS);
-  const expectedDetail = { ...lesson, starterCode: lessonStarterCode(lesson) };
+  const expectedDetail = lesson;
   const actualFields = pickFields(detail, LESSON_DETAIL_FIELDS);
   const expectedFields = pickFields(expectedDetail, LESSON_DETAIL_FIELDS);
   if (!jsonEqual(actualFields, expectedFields)) {

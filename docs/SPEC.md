@@ -323,9 +323,6 @@ methods, functions, and required or forbidden snippets.
 These checks do not parse or compile Rust. They provide immediate guidance and
 must be backed by Cargo tests for compilation and behavior.
 
-The schema reserves `browser-rust`, but no browser Rust compiler is currently
-implemented.
-
 ### 7.2 Cargo Checks
 
 The frontend submits a complete backend-controlled snapshot:

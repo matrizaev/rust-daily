@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Implement reserve in src/application/reservations.rs. Observe the requested item first; map repository failures to Storage and a missing row to ItemNotFound. Run the pure policy and map rejection to PolicyRejected. Only accepted intent may reach commit. Map storage failure, return the committed receipt, and map UnavailableAtCommit without retrying. Do not call commit after missing or rejected observation.",
-    "starterCode": "use crate::{\n    application::{ReservationError, ReservationRepository},\n    domain::ReservationCommand,\n};\n\npub async fn reserve(\n    repository: &impl ReservationRepository,\n    command: ReservationCommand,\n) -> Result<crate::application::ReservationReceipt, ReservationError> {\n    let _ = (repository, command);\n    todo!(\"observe, decide, then commit\")\n}\n",
     "files": [
       {
         "path": "src/application/reservations.rs",

@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Define LogView<'a> with entries: &'a [LogEntry<'a>].",
-    "starterCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}\n\n// Continue from the previous lesson.\n// TODO: define LogView that borrows a slice of entries.\n",
     "files": [
       {
         "path": "src/lib.rs",

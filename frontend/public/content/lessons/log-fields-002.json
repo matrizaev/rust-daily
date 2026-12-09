@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Add log_request_started with request_id, optional user_id, and attempt parameters. Emit event_name, request_id, user_id, and attempt as separate tracing fields.",
-    "starterCode": "pub fn log_request_received(request_id: &str) {\n    tracing::info!(\n        event_name = \"request.received\",\n        request_id = %request_id,\n        \"request received\"\n    );\n}\n\n// TODO: add request_id, user_id, and attempt fields.\n",
     "files": [
       {
         "path": "src/lib.rs",

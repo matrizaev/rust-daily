@@ -47,7 +47,7 @@
   "hints": [
     {
       "level": 1,
-      "body": "Three variants: Active(Ship), Invulnerable { ship, remaining }, Respawning { remaining } \u2014 the ship only exists in the first two."
+      "body": "Three variants: Active(Ship), Invulnerable { ship, remaining }, Respawning { remaining } — the ship only exists in the first two."
     },
     {
       "level": 2,
@@ -96,13 +96,7 @@
       {
         "mode": "backend-cargo-test",
         "timeoutMs": 10000,
-        "dependencySet": "std",
-        "testFiles": [
-          {
-            "path": "tests/public.rs",
-            "sourcePath": "tests/public.rs"
-          }
-        ]
+        "dependencySet": "std"
       }
     ]
   },

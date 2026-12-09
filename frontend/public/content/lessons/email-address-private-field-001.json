@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Replace the TODO with a private value: String field on EmailAddress.",
-    "starterCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct EmailAddress {\n    // TODO: store the email text privately.\n}\n",
     "files": [
       {
         "path": "src/lib.rs",

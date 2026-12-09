@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Keep the derived thiserror messages. Add ConfigLoadError::kind(&self) -> &'static str with stable snake_case values for each variant.",
-    "starterCode": "use thiserror::Error;\n\n#[derive(Debug, Error)]\npub enum ConfigLoadError {\n    #[error(\"missing APP_PORT\")]\n    MissingEnvironment,\n    #[error(\"invalid APP_PORT\")]\n    InvalidPort,\n    #[error(\"failed to read config file\")]\n    FileRead,\n}\n\n// TODO: add a stable programmatic kind method.\n",
     "files": [
       {
         "path": "src/lib.rs",

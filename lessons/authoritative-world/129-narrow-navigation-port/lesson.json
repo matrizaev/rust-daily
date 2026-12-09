@@ -113,21 +113,7 @@
   "validation": {
     "mode": "backend-cargo-test",
     "timeoutMs": 10000,
-    "dependencySet": "std",
-    "testFiles": [
-      {
-        "path": "tests/world.rs",
-        "sourcePath": "tests/world.rs"
-      },
-      {
-        "path": "tests/combat.rs",
-        "sourcePath": "tests/combat.rs"
-      },
-      {
-        "path": "tests/navigation.rs",
-        "sourcePath": "tests/navigation.rs"
-      }
-    ]
+    "dependencySet": "std"
   },
   "author": {
     "solutionPath": "solution",

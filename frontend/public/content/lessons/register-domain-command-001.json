@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "In src/domain.rs define EmailAddress and RegisterUserCommand. Keep fields private, expose borrowed accessors, and do not import Tokio, Actix, or serde into the domain module.",
-    "starterCode": "// TODO: define framework-free register-user domain types here.\n",
     "files": [
       {
         "path": "src/lib.rs",

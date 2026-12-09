@@ -61,21 +61,7 @@ const inlineFile = async (lessonJsonPath, file) => {
   };
 };
 
-const testFilesDuplicateLessonFiles = (lessonFiles, testFiles) => {
-  const lessonContents = new Map(
-    lessonFiles.map((file) => [file.path, file.content]),
-  );
-
-  return testFiles.every(
-    (file) => lessonContents.get(file.path) === file.content,
-  );
-};
-
 const isAllValidation = (validation) => validation?.mode === "all";
-
-const hasBackendTestFiles = (validation) =>
-  validation?.mode === "backend-cargo-test" &&
-  Array.isArray(validation.testFiles);
 
 const inlineAllValidation = async (
   lessonJsonPath,
@@ -90,21 +76,6 @@ const inlineAllValidation = async (
   ),
 });
 
-const inlineBackendValidation = async (
-  lessonJsonPath,
-  validation,
-  lessonFiles,
-) => {
-  const testFiles = await Promise.all(
-    validation.testFiles.map((file) => inlineFile(lessonJsonPath, file)),
-  );
-  const { testFiles: _sourceTestFiles, ...runtimeValidation } = validation;
-
-  return testFilesDuplicateLessonFiles(lessonFiles, testFiles)
-    ? runtimeValidation
-    : { ...runtimeValidation, testFiles };
-};
-
 const inlineValidation = (
   lessonJsonPath,
   validation,
@@ -112,14 +83,6 @@ const inlineValidation = (
 ) => {
   if (isAllValidation(validation)) {
     return inlineAllValidation(
-      lessonJsonPath,
-      validation,
-      lessonFiles,
-    );
-  }
-
-  if (hasBackendTestFiles(validation)) {
-    return inlineBackendValidation(
       lessonJsonPath,
       validation,
       lessonFiles,
@@ -145,7 +108,6 @@ const runtimeLessonFromSource = async (lessonJsonPath) => {
   );
   const {
     author: _author,
-    starterCode: _starterCode,
     ...runtimeLesson
   } = lesson;
 

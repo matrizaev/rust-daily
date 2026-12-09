@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "In src/commit.rs, add a TransferReceipt with private source, destination, and amount fields plus getters, and implement PreparedTransfer::commit(self) -> TransferReceipt. Commit assigns the two precomputed post-balances to the borrowed accounts and builds the receipt. It must not return Result or Option, look an account up again, run checked arithmetic, or revalidate the request.",
-    "starterCode": "use crate::{AccountId, Money, PreparedTransfer};\n\n// TODO: cross the authoritative boundary once.\n//\n// Add a `TransferReceipt` with private `source`, `destination`, and `amount`\n// fields plus getters for each, then implement\n// `PreparedTransfer::commit(self) -> TransferReceipt`. Commit assigns the two\n// balances that preparation already computed and builds the receipt from the\n// two account IDs and the amount. It must not return `Result` or `Option`, look\n// an account up again, run checked arithmetic, or revalidate the request: every\n// expected failure was consumed by preparation.\n",
     "files": [
       {
         "path": "src/lib.rs",
