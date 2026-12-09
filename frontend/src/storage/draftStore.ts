@@ -1,7 +1,6 @@
 /** Saved editable lesson draft. */
 export type DraftRecord = {
   lessonId: string;
-  code: string;
   files: Record<string, string>;
   updatedAt: string;
 };
@@ -39,7 +38,6 @@ const isDraftRecord = (
 
   return (
     candidate.lessonId === lessonId &&
-    typeof candidate.code === "string" &&
     isStringFileMap(candidate.files) &&
     typeof candidate.updatedAt === "string"
   );
@@ -76,7 +74,6 @@ export const saveDraft = (
   };
   const record: DraftRecord = {
     lessonId,
-    code: files["src/lib.rs"] ?? code,
     files,
     updatedAt: new Date().toISOString(),
   };

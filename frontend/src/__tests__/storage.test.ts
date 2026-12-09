@@ -59,10 +59,10 @@ describe("draft storage", () => {
       ok: true,
       record: {
         lessonId: "lesson-1",
-        code: "pub fn main() {}",
         files: { "src/main.rs": "pub fn main() {}" },
       },
     });
+    expect(saved.ok && saved.record).not.toHaveProperty("code");
     expect(readDraft("lesson-1")).toMatchObject({
       ok: true,
       record: {
@@ -77,7 +77,11 @@ describe("draft storage", () => {
   it("rejects invalid draft records", () => {
     window.localStorage.setItem(
       "rust-daily:v1:draft:lesson-1",
-      JSON.stringify({ lessonId: "lesson-1", code: "pub fn old() {}" }),
+      JSON.stringify({
+        lessonId: "lesson-1",
+        code: "pub fn old() {}",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      }),
     );
     window.localStorage.setItem(
       "rust-daily:v1:draft:lesson-2",
@@ -86,6 +90,25 @@ describe("draft storage", () => {
 
     expect(readDraft("lesson-1")).toEqual({ ok: false, reason: "invalid" });
     expect(readDraft("lesson-2")).toEqual({ ok: false, reason: "invalid" });
+  });
+
+  it("loads drafts saved with the redundant code field", () => {
+    window.localStorage.setItem(
+      "rust-daily:v1:draft:lesson-1",
+      JSON.stringify({
+        lessonId: "lesson-1",
+        code: "pub fn legacy() {}",
+        files: { "src/lib.rs": "pub fn legacy() {}" },
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      }),
+    );
+
+    expect(readDraft("lesson-1")).toMatchObject({
+      ok: true,
+      record: {
+        files: { "src/lib.rs": "pub fn legacy() {}" },
+      },
+    });
   });
 
   it("clears only Rust Daily draft keys", () => {
