@@ -226,10 +226,7 @@ const assertCommonLessonShape = async (root, presetId) => {
     `${presetId} must include tests/public.rs in files`,
   );
   assert(backend, `${presetId} must include backend Cargo validation`);
-  assert(
-    backend.testFiles.some((file) => file.path === "tests/public.rs"),
-    `${presetId} must include tests/public.rs in backend validation`,
-  );
+  assert(!("testFiles" in backend), `${presetId} must derive tests from lesson files`);
 
   NOTES_SECTIONS.forEach((section) => {
     assertIncludes(notes, section, `${presetId} notes`);

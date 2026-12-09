@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Implement load_port with typed ConfigLoadError values. Then add load_port_with_context returning anyhow::Result<u16> and attach \"failed to load APP_PORT\" context without replacing the typed inner error.",
-    "starterCode": "use thiserror::Error;\n\n#[derive(Debug, Error)]\npub enum ConfigLoadError {\n    #[error(\"missing APP_PORT\")]\n    MissingEnvironment,\n    #[error(\"invalid APP_PORT\")]\n    InvalidPort(#[from] std::num::ParseIntError),\n    #[error(\"failed to read config file\")]\n    FileRead(#[from] std::io::Error),\n}\n\nimpl ConfigLoadError {\n    pub fn kind(&self) -> &'static str {\n        match self {\n            Self::MissingEnvironment => \"missing_environment\",\n            Self::InvalidPort(_) => \"invalid_port\",\n            Self::FileRead(_) => \"file_read\",\n        }\n    }\n}\n\npub fn parse_port(value: &str) -> Result<u16, ConfigLoadError> {\n    Ok(value.parse()?)\n}\n\n// TODO: implement typed load_port and contextual load_port_with_context.\n",
     "files": [
       {
         "path": "src/lib.rs",

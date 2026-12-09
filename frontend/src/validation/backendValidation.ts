@@ -56,15 +56,6 @@ type BackendValidationRequest = ValidationRequest & {
   >;
 };
 
-type BackendCargoTestRequest = ValidationRequest & {
-  validation: Extract<LessonValidationStep, { mode: "backend-cargo-test" }>;
-};
-
-const isBackendCargoTestRequest = (
-  request: BackendValidationRequest,
-): request is BackendCargoTestRequest =>
-  request.validation.mode === "backend-cargo-test";
-
 type CargoCompilerMessage = {
   reason: "compiler-message";
   message?: {
@@ -115,72 +106,13 @@ const buildRunUrl = (backendUrl: string) =>
 
 type BackendRunFile = BackendRunRequest["files"][number];
 
-const hasTestFile = (files: BackendRunFile[]) =>
-  files.some((file) => file.path.startsWith("tests/") && file.path.endsWith(".rs"));
-
 const sortedRequestFiles = (request: BackendValidationRequest): BackendRunFile[] =>
   Object.entries(request.files)
     .map(([path, content]) => ({ path, content }))
     .sort((left, right) => left.path.localeCompare(right.path));
 
-const addFileIfMissing = (
-  files: BackendRunFile[],
-  seenPaths: Set<string>,
-  file: BackendRunFile,
-) => {
-  if (seenPaths.has(file.path)) {
-    return;
-  }
-
-  seenPaths.add(file.path);
-  files.push(file);
-};
-
-const addLegacyTestInputs = (
-  files: BackendRunFile[],
-  request: BackendCargoTestRequest,
-) => {
-  const seenPaths = new Set(files.map((file) => file.path));
-
-  addLegacyTestFiles(files, seenPaths, request);
-  addLegacyTestCode(files, seenPaths, request);
-
-  return files;
-};
-
-const addLegacyTestFiles = (
-  files: BackendRunFile[],
-  seenPaths: Set<string>,
-  request: BackendCargoTestRequest,
-) => {
-  if (!request.validation.testFiles?.length) {
-    return;
-  }
-
-  request.validation.testFiles.forEach((file) =>
-    addFileIfMissing(files, seenPaths, file),
-  );
-};
-
-const addLegacyTestCode = (
-  files: BackendRunFile[],
-  seenPaths: Set<string>,
-  request: BackendCargoTestRequest,
-) => {
-  if (hasTestFile(files) || typeof request.validation.testCode !== "string") {
-    return;
-  }
-
-  addFileIfMissing(files, seenPaths, {
-    path: "tests/lesson.rs",
-    content: request.validation.testCode,
-  });
-};
-
 const requestFilesForValidation = (request: BackendValidationRequest) =>
-  isBackendCargoTestRequest(request)
-    ? addLegacyTestInputs(sortedRequestFiles(request), request)
-    : sortedRequestFiles(request);
+  sortedRequestFiles(request);
 
 const buildCompileFailRunRequest = (
   request: BackendValidationRequest,

@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Edit src/world/control.rs. Keep the supplied Intent enum in that file. Implement submit(controller, intent): resolve the source with the supplied actor_for lookup or return ActionError::UnknownController. Pass the resolved source and intent to the private execute_intent method. There, match Intent::Attack and call the supplied attack(source, target). Do not invoke policy in World. The tests show how a caller can observe, decide, and submit through public APIs. Movement still uses submit_move until Lesson 118.",
-    "starterCode": "use super::{ActionError, World};\nuse crate::{ActorId, ControllerId};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Intent {\n    Attack { target: ActorId },\n}\n\nimpl World {\n    pub fn submit(\n        &mut self,\n        _controller: ControllerId,\n        _intent: Intent,\n    ) -> Result<(), ActionError> {\n        todo!(\"resolve the controller and dispatch its intent\")\n    }\n\n    fn execute_intent(&mut self, _source: ActorId, _intent: Intent) -> Result<(), ActionError> {\n        todo!(\"dispatch the intent for the resolved actor\")\n    }\n}\n",
     "files": [
       {
         "path": "src/world/control.rs",

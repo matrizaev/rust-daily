@@ -98,12 +98,6 @@ const baseLesson = ({
         mode: "backend-cargo-test",
         timeoutMs: 10000,
         dependencySet: "std",
-        testFiles: [
-          {
-            path: "tests/public.rs",
-            sourcePath: "tests/public.rs",
-          },
-        ],
       },
     ],
   },

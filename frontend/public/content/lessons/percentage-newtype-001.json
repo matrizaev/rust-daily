@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Define Percentage, PercentageError, value, and TryFrom<u16>. Accept values from 0 through 100 for policy inputs and reject larger values without panicking.",
-    "starterCode": "// TODO: define Percentage and its range invariant.\n",
     "files": [
       {
         "path": "src/lib.rs",

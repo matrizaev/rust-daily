@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Edit src/policy.rs. Implement decide_attack(&Observation) -> Option<Intent>. Propose Intent::Attack for a distinct living target within Manhattan distance one, only if the observing actor is also alive. Return None otherwise. Decide only from the observation, without gaining access to World or executing the intent.",
-    "starterCode": "use crate::{Intent, Observation};\n\npub fn decide_attack(_observation: &Observation) -> Option<Intent> {\n    None\n}\n",
     "files": [
       {
         "path": "src/policy.rs",

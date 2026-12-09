@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Keep RegisterUserDto active. Add RegisterUserCommand with private email and display_name fields, a constructor, and borrowed accessors. Do not derive serde traits on the command.",
-    "starterCode": "use serde::Deserialize;\n\n#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]\npub struct RegisterUserDto {\n    pub email: Option<String>,\n    pub display_name: Option<String>,\n}\n\n// TODO: add the validated command type without serde derives.\n",
     "files": [
       {
         "path": "src/lib.rs",

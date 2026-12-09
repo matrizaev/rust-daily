@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "In src/infrastructure.rs add InMemoryUserRepository backed by Arc<tokio::sync::RwLock<_>>. Implement UserRepository with read locking for lookups and write locking for atomic duplicate checking and insertion.",
-    "starterCode": "// TODO: add Arc<RwLock<_>> infrastructure repository.\n",
     "files": [
       {
         "path": "src/lib.rs",

@@ -10,7 +10,6 @@ import {
   FRONTEND_LESSONS_PATH,
   inlineCompileFailValidation,
   isCompileFailValidation,
-  lessonStarterCode,
   pathExists,
   readSourceText,
 } from "./shared.mjs";
@@ -58,7 +57,6 @@ const lessonDetailFromLesson = (lesson) => ({
   schemaVersion: lesson.schemaVersion,
   detail: {
     instructions: lesson.instructions,
-    starterCode: lessonStarterCode(lesson),
     files: lesson.files,
     hints: lesson.hints,
     completionExplanation: lesson.completionExplanation,
@@ -77,69 +75,29 @@ const conceptFromSource = (concept) => ({
   masteryThreshold: concept.masteryThreshold,
 });
 
-const testFilesDuplicateLessonFiles = (lessonFiles, testFiles) => {
-  const lessonFileContents = new Map(
-    lessonFiles.map((file) => [file.path, file.content]),
-  );
-
-  return testFiles.every(
-    (file) => lessonFileContents.get(file.path) === file.content,
-  );
-};
-
 const inlineAllValidation = async (
   lessonJsonPath,
   validation,
-  lessonFiles,
 ) => ({
   ...validation,
   validations: await Promise.all(
     validation.validations.map((step) =>
-      inlineBackendValidation(lessonJsonPath, step, lessonFiles),
+      inlineBackendValidation(lessonJsonPath, step),
     ),
   ),
 });
 
-const shouldInlineTestFiles = (validation) =>
-  validation.mode === "backend-cargo-test" && Array.isArray(validation.testFiles);
-
-const inlineBackendTestValidation = async (
-  lessonJsonPath,
-  validation,
-  lessonFiles,
-) => {
-  const testFiles = await Promise.all(
-    validation.testFiles.map((file) => inlineFile(lessonJsonPath, file)),
-  );
-
-  if (testFilesDuplicateLessonFiles(lessonFiles, testFiles)) {
-    const { testFiles: _testFiles, ...validationWithoutTestFiles } = validation;
-
-    return validationWithoutTestFiles;
-  }
-
-  return {
-    ...validation,
-    testFiles,
-  };
-};
-
 const inlineBackendValidation = async (
   lessonJsonPath,
   validation,
-  lessonFiles,
 ) => {
   if (validation.mode === "all") {
-    return inlineAllValidation(lessonJsonPath, validation, lessonFiles);
+    return inlineAllValidation(lessonJsonPath, validation);
   }
 
-  if (!shouldInlineTestFiles(validation)) {
-    return isCompileFailValidation(validation)
-      ? inlineCompileFailValidation(lessonJsonPath, validation)
-      : validation;
-  }
-
-  return inlineBackendTestValidation(lessonJsonPath, validation, lessonFiles);
+  return isCompileFailValidation(validation)
+    ? inlineCompileFailValidation(lessonJsonPath, validation)
+    : validation;
 };
 
 const inlineLessonFiles = async (lessonJsonPath, lesson) =>
@@ -147,14 +105,14 @@ const inlineLessonFiles = async (lessonJsonPath, lesson) =>
     ? Promise.all(lesson.files.map((file) => inlineFile(lessonJsonPath, file)))
     : [];
 
-const inlineLessonValidation = (lessonJsonPath, lesson, files) =>
+const inlineLessonValidation = (lessonJsonPath, lesson) =>
   lesson.validation
-    ? inlineBackendValidation(lessonJsonPath, lesson.validation, files)
+    ? inlineBackendValidation(lessonJsonPath, lesson.validation)
     : undefined;
 
 const frontendLessonFromSource = async (lessonJsonPath, lesson) => {
   const files = await inlineLessonFiles(lessonJsonPath, lesson);
-  const validation = await inlineLessonValidation(lessonJsonPath, lesson, files);
+  const validation = await inlineLessonValidation(lessonJsonPath, lesson);
   return {
     ...lessonIndexFromDetail(lesson),
     instructions: lesson.instructions,

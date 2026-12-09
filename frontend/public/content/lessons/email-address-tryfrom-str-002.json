@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Add EmailAddress::as_str, then implement TryFrom<&str> for EmailAddress. Reject an empty string with Empty and text without @ with MissingAt.",
-    "starterCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct EmailAddress {\n    value: String,\n}\n\n// Continue from the previous lesson.\n// TODO: implement TryFrom<&str> for EmailAddress.\n",
     "files": [
       {
         "path": "src/lib.rs",

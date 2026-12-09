@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Define a Port tuple struct wrapping std::num::NonZeroU16 privately. Expose Port::new(value: u16) -> Option<Self> and Port::value(&self) -> u16.",
-    "starterCode": "use std::num::NonZeroU16;\n\n// TODO: Define Port as a public tuple struct wrapping NonZeroU16 privately.\n\nimpl Port {\n    // TODO: Expose Port::new(value: u16) -> Option<Self>.\n\n    // TODO: Expose Port::value(&self) -> u16.\n}\n",
     "files": [
       {
         "path": "src/lib.rs",

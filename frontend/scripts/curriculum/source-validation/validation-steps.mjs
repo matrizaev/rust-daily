@@ -13,10 +13,6 @@ import {
   validateKnownDependencySet,
 } from "../lib/diagnostics.mjs";
 import { isRecord, isString } from "../lib/primitives.mjs";
-import {
-  validateFilePath,
-  validateFileRolePath,
-} from "./files.mjs";
 import { validateSourcePath } from "./source-access.mjs";
 
 export const validationSteps = (validation) =>
@@ -24,17 +20,12 @@ export const validationSteps = (validation) =>
     ? validation.validations
     : [validation];
 
-const validationTestFiles = (validation) =>
-  Array.isArray(validation.testFiles) ? validation.testFiles : [];
-
 const lessonBackendTestFiles = (lesson) =>
   Array.isArray(lesson.files)
     ? lesson.files.filter((file) => isRecord(file) && isTestFilePath(file.path))
     : [];
 
 const hasBackendTestInput = (lesson, validation) =>
-  isString(validation.testCode) ||
-  validationTestFiles(validation).length > 0 ||
   lessonBackendTestFiles(lesson).length > 0;
 
 const validateBackendTestPresence = (errors, lesson, validation) => {
@@ -43,45 +34,12 @@ const validateBackendTestPresence = (errors, lesson, validation) => {
   }
 };
 
-const validateBackendTestFileSources = async (
+const validateBackendTestFiles = (
   errors,
-  lessonJsonPath,
-  lesson,
-  validation,
-) => {
-  await Promise.all(
-    validationTestFiles(validation).map(async (testFile) => {
-      if (!isRecord(testFile) || !isString(testFile.path)) {
-        push(errors, `${lesson.id} backend test has invalid file entry.`);
-        return;
-      }
-
-      validateFilePath(errors, lesson, {
-        path: testFile.path,
-        role: "test",
-      });
-      validateFileRolePath(errors, lesson, {
-        path: testFile.path,
-        role: "test",
-      });
-      await validateSourcePath(
-        errors,
-        lessonJsonPath,
-        testFile.sourcePath,
-        `${lesson.id} backend test ${testFile.path}`,
-      );
-    }),
-  );
-};
-
-const validateBackendTestFiles = async (
-  errors,
-  lessonJsonPath,
   lesson,
   validation,
 ) => {
   validateBackendTestPresence(errors, lesson, validation);
-  await validateBackendTestFileSources(errors, lessonJsonPath, lesson, validation);
 
   if (
     !lesson.files.some(
@@ -390,7 +348,7 @@ const validateBackendValidationStep = async (
   }
 
   validateKnownDependencySet(errors, lesson.id, validation);
-  await validateBackendTestFiles(errors, lessonJsonPath, lesson, validation);
+  validateBackendTestFiles(errors, lesson, validation);
 };
 
 const topLevelValidationSteps = (validation) =>

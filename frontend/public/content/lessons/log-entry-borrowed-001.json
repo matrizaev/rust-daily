@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Define LogEntry<'a> with borrowed level: &'a str and message: &'a str fields.",
-    "starterCode": "// TODO: define LogEntry with borrowed fields.\n",
     "files": [
       {
         "path": "src/lib.rs",

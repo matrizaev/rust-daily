@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "In src/domain/policy.rs implement decide. Compare command and observation item IDs first; return ObservationMismatch when they differ. Otherwise reject a requested quantity above observed availability with InsufficientObservedInventory. For sufficient matching stock, return an intent containing the command item and quantity. Do not perform I/O or mutate either input.",
-    "starterCode": "use super::{InventoryObservation, PolicyRejection, ReservationCommand, ReservationIntent};\n\npub fn decide(\n    command: &ReservationCommand,\n    observation: &InventoryObservation,\n) -> Result<ReservationIntent, PolicyRejection> {\n    todo!(\"decide from immutable inventory facts\")\n}\n",
     "files": [
       {
         "path": "src/lib.rs",

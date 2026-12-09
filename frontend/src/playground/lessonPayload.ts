@@ -6,7 +6,6 @@ const MAX_ENCODED_LENGTH = Math.ceil(MAX_PAYLOAD_BYTES * 4 / 3);
 const VALIDATION_MODES = new Set([
     "all",
     "structural",
-    "browser-rust",
     "backend-cargo-test",
     "backend-compile-fail",
     "self-check",
@@ -83,19 +82,6 @@ const isStructuralCheck = (check: unknown) => {
     return structuralCheckValidators[check.type]?.(check) ?? false;
 };
 
-const isBackendTestFile = (file: unknown) =>
-    isRecord(file) &&
-    isSafeRelativePath(file.path) &&
-    isSupportedProjectPath(file.path) &&
-    typeof file.content === "string";
-
-const hasValidTestCode = (testCode: unknown) =>
-    testCode === undefined || typeof testCode === "string";
-
-const hasValidTestFiles = (testFiles: unknown) =>
-    testFiles === undefined ||
-    (Array.isArray(testFiles) && testFiles.every(isBackendTestFile));
-
 type CompileFailCase = Record<string, unknown> & { name: string; path: string };
 
 const hasValidCompileFailIdentity = (
@@ -148,12 +134,11 @@ const isBackendCompileFail = (value: Record<string, unknown>) => {
 };
 
 const validationStepChecks: Partial<Record<string, (value: Record<string, unknown>) => boolean>> = {
-    "browser-rust": (value) => Array.isArray(value.checks),
     structural: (value) => Array.isArray(value.checks) &&
         value.checks.length > 0 &&
         value.checks.every(isStructuralCheck),
     "backend-cargo-test": (value) =>
-        hasValidTestCode(value.testCode) && hasValidTestFiles(value.testFiles),
+        value.testCode === undefined && value.testFiles === undefined,
     "backend-compile-fail": isBackendCompileFail,
 };
 
@@ -222,11 +207,11 @@ const hasLessonDifficulty = (value: Record<string, unknown>) =>
     value.estimatedMinutes >= 5 && value.estimatedMinutes <= 10;
 
 const hasLessonMetadata = (value: Record<string, unknown>) =>
-    (value.schemaVersion === 1 || value.schemaVersion === 2) &&
+    value.schemaVersion === 2 &&
+    value.starterCode === undefined &&
     hasLessonIdentity(value) &&
     hasLessonSchedule(value) &&
-    hasLessonDifficulty(value) &&
-    typeof value.starterCode === "string";
+    hasLessonDifficulty(value);
 
 const hasValidLessonFiles = (files: unknown): files is Lesson["files"] => {
     if (!Array.isArray(files) || files.length === 0) {
@@ -259,19 +244,10 @@ const hasValidHints = (hints: unknown): hints is Lesson["hints"] =>
         (hint.solutionCode === undefined || typeof hint.solutionCode === "string"),
     );
 
-const hasMatchingStarterCode = (value: Record<string, unknown>) =>
-    Array.isArray(value.files) &&
-    value.files.some((file) =>
-        isRecord(file) &&
-        file.role === "editable" &&
-        file.content === value.starterCode,
-    );
-
 const isLesson = (value: unknown): value is Lesson =>
     isRecord(value) &&
     hasLessonMetadata(value) &&
     hasValidLessonFiles(value.files) &&
-    hasMatchingStarterCode(value) &&
     hasValidHints(value.hints) &&
     isValidation(value.validation);
 

@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Edit World::now in src/world/time.rs. Use only the timestamp supplied through set_time, defaulting to Duration::ZERO before the first update. Remove the SystemTime fallback and imports. Keep the supplied cooldown and setter unchanged.",
-    "starterCode": "use std::time::{Duration, SystemTime, UNIX_EPOCH};\n\nuse super::World;\n\npub const ATTACK_COOLDOWN: Duration = Duration::from_secs(2);\n\n#[derive(Default)]\npub(super) struct Cooldown {\n    last_attack: Option<Duration>,\n}\n\nimpl Cooldown {\n    pub(super) fn is_ready(&self, now: Duration) -> bool {\n        self.last_attack\n            .is_none_or(|last| now.saturating_sub(last) >= ATTACK_COOLDOWN)\n    }\n\n    pub(super) fn after_attack(now: Duration) -> Option<Self> {\n        now.checked_add(ATTACK_COOLDOWN)?;\n        Some(Self {\n            last_attack: Some(now),\n        })\n    }\n}\n\nimpl World {\n    pub fn set_time(&mut self, now: Duration) {\n        self.time = Some(now);\n    }\n\n    pub fn now(&self) -> Duration {\n        self.time.unwrap_or_else(|| {\n            SystemTime::now()\n                .duration_since(UNIX_EPOCH)\n                .unwrap_or_default()\n        })\n    }\n}\n",
     "files": [
       {
         "path": "src/world/time.rs",

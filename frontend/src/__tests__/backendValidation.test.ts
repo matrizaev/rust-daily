@@ -17,7 +17,6 @@ const cargoRequest = (
     mode: "backend-cargo-test",
     timeoutMs: 1000,
     dependencySet: "std",
-    testCode: "#[test]\nfn code_compiles() {}\n",
   },
 ): ValidationRequest => ({
   lessonId: "lesson-1",
@@ -62,7 +61,6 @@ describe("runBackendValidation", () => {
       dependencySet: "std",
       files: [
         { path: "src/lib.rs" },
-        { path: "tests/lesson.rs", content: "#[test]\nfn code_compiles() {}\n" },
       ],
     });
   });
@@ -208,7 +206,6 @@ describe("runBackendValidation", () => {
       mode: "backend-cargo-test",
       timeoutMs: 1,
       dependencySet: "std",
-      testCode: "#[test]\nfn code_compiles() {}\n",
     });
     const pending = runBackendValidation(validation, "http://runner");
 

@@ -35,8 +35,6 @@ Create one JSON object with the complete public lesson fields:
 - `estimatedMinutes`: number from 5 through 10 for expected learner effort.
 - `scenario`: non-empty context explaining why the task exists.
 - `instructions`: non-empty, concrete change the learner must make.
-- `starterCode`: string containing the initial editable source. It must match
-   the editable file's `content` exactly.
 - `files`: non-empty array of `{ "path", "role", "content" }`; roles are
   `editable`, `readonly`, or `test`.
 - `hints`: array of one to three progressive hints. Each has a numeric,
@@ -73,8 +71,7 @@ configuration and tests are included in public payload and can be inspected or
 changed by recipients.
 
 - Both explicit backend modes require `src/lib.rs` and at least one Rust test
-  target under `tests/`. A test target can come from a `test` lesson file,
-  `testFiles`, or `testCode`. If there is no explicit backend mode, Playground
+  target under `tests/`, supplied as a `test` lesson file. If there is no explicit backend mode, Playground
   adds a default compile-smoke test: it checks that the library compiles but
   asserts no lesson behavior. This default also applies to structural-only and
   self-check-only lessons, so every lesson must include `src/lib.rs`.
@@ -120,11 +117,9 @@ changed by recipients.
   Use backend tests for requirements about Rust type checking, runtime results,
   errors, or implementation behavior.
 - `backend-cargo-test`: finite positive `timeoutMs`, optional dependency set
-  (`std`, `advanced`, or `advanced-db`), and optional `testCode` or `testFiles`.
+  (`std`, `advanced`, or `advanced-db`).
   This compiles the submitted library and runs public tests with `cargo test`.
-  Include a test target as a `test` lesson file, a `testFiles` entry with `path`
-  and `content` string fields, or `testCode` (placed in `tests/lesson.rs` only
-  when no test target already exists; otherwise `testCode` is ignored). The
+  Include each test target as a `test` lesson file. The
   generated Cargo package is named `rust_daily_lesson`; integration tests import
   the submitted library by that name.
   `std` provides standard library only; `advanced` and `advanced-db` provide
@@ -145,14 +140,13 @@ changed by recipients.
   forbidden. Playground runs browser checks first, then backend checks; backend
   checks run only if browser checks pass or return `self-check`.
 
-Do not use `browser-rust`: unsupported by Playground. Do not invent validation
-modes or fields. Public tests are inspectable and editable by link recipients;
+Do not invent validation modes or fields. Public tests are inspectable and editable by link recipients;
 they are practice checks, not tamper-resistant grading.
 
 ## Example Payload
 
 Adapt this complete example to the requested lesson. It uses a serializer and
-reuses the starter source so the editable file matches `starterCode` exactly:
+defines the starter source only on the editable file:
 
 ```sh
 payload=$(mktemp)
@@ -188,7 +182,6 @@ const lesson = {
   estimatedMinutes: 5,
   scenario: "A service needs a default request timeout when none is configured.",
   instructions: "Return the configured timeout, or 30 seconds if it is missing. Preserve an explicitly configured zero.",
-  starterCode: starter,
   files: [
     { path: "src/lib.rs", role: "editable", content: starter },
     { path: "tests/lesson.rs", role: "test", content: tests },
@@ -313,7 +306,7 @@ function validation(value, path, files, nested = false) {
   requireCondition(["structural", "backend-cargo-test", "backend-compile-fail"].includes(value.mode), `${path}.mode is not supported`);
   const backend = value.mode !== "structural";
   const required = ["mode", "timeoutMs", ...(value.mode === "structural" ? ["checks"] : value.mode === "backend-compile-fail" ? ["cases"] : [])];
-  const optional = backend ? ["dependencySet", ...(value.mode === "backend-cargo-test" ? ["testCode", "testFiles"] : [])] : [];
+  const optional = backend ? ["dependencySet"] : [];
   object(value, path, required, optional);
   requireCondition(typeof value.timeoutMs === "number" && Number.isFinite(value.timeoutMs) && value.timeoutMs > 0, `${path}.timeoutMs must be a positive finite number`);
   if (!backend) {
@@ -323,17 +316,7 @@ function validation(value, path, files, nested = false) {
   }
   if (value.dependencySet !== undefined) requireCondition(["std", "advanced", "advanced-db"].includes(value.dependencySet), `${path}.dependencySet is not supported`);
   requireCondition(files.some((file) => file.path === "src/lib.rs"), `${path} requires src/lib.rs`);
-  if (value.testCode !== undefined) string(value.testCode, `${path}.testCode`);
-  if (value.testFiles !== undefined) {
-    requireCondition(Array.isArray(value.testFiles), `${path}.testFiles must be an array`);
-    value.testFiles.forEach((file, index) => {
-      const filePath = `${path}.testFiles[${index}]`;
-      object(file, filePath, ["path", "content"]);
-      safePath(file.path, `${filePath}.path`);
-      string(file.content, `${filePath}.content`);
-    });
-  }
-  const hasTest = [...files, ...(value.testFiles ?? [])].some((file) => file.path.startsWith("tests/") && file.path.endsWith(".rs")) || value.testCode !== undefined;
+  const hasTest = files.some((file) => file.path.startsWith("tests/") && file.path.endsWith(".rs"));
   requireCondition(hasTest, `${path} requires a Rust test target`);
   if (value.mode === "backend-compile-fail") {
     requireCondition(Array.isArray(value.cases) && value.cases.length >= 1 && value.cases.length <= 4, `${path}.cases must contain one to four cases`);
@@ -359,14 +342,13 @@ function validation(value, path, files, nested = false) {
 
 function validateLesson(lesson) {
   const identity = ["id", "arcId", "arcTitle", "title", "conceptId", "scenario", "instructions", "completionExplanation"];
-  object(lesson, "lesson", ["schemaVersion", ...identity, "order", "day", "arcLength", "difficulty", "estimatedMinutes", "starterCode", "files", "hints", "validation"]);
+  object(lesson, "lesson", ["schemaVersion", ...identity, "order", "day", "arcLength", "difficulty", "estimatedMinutes", "files", "hints", "validation"]);
   requireCondition(lesson.schemaVersion === 2, "lesson.schemaVersion must be 2");
   identity.forEach((key) => string(lesson[key], `lesson.${key}`, true));
   requireCondition(typeof lesson.order === "number" && Number.isFinite(lesson.order), "lesson.order must be finite");
   for (const key of ["day", "arcLength"]) requireCondition(Number.isInteger(lesson[key]) && lesson[key] > 0, `lesson.${key} must be a positive integer`);
   requireCondition(["easy", "medium", "advanced"].includes(lesson.difficulty), "lesson.difficulty is not supported");
   requireCondition(typeof lesson.estimatedMinutes === "number" && Number.isFinite(lesson.estimatedMinutes) && lesson.estimatedMinutes >= 5 && lesson.estimatedMinutes <= 10, "lesson.estimatedMinutes must be between 5 and 10");
-  string(lesson.starterCode, "lesson.starterCode");
   requireCondition(Array.isArray(lesson.files) && lesson.files.length > 0, "lesson.files must be a non-empty array");
   const paths = new Set();
   let editable = 0;
@@ -377,10 +359,7 @@ function validateLesson(lesson) {
     requireCondition(!paths.has(file.path), `${path}.path must be unique`);
     requireCondition(["editable", "readonly", "test"].includes(file.role), `${path}.role is not supported`);
     string(file.content, `${path}.content`);
-    if (file.role === "editable") {
-      editable++;
-      requireCondition(file.content === lesson.starterCode, `${path}.content must match starterCode`);
-    }
+    if (file.role === "editable") editable++;
     paths.add(file.path);
   });
   requireCondition(editable === 1, "lesson.files must contain exactly one editable file");
@@ -438,21 +417,6 @@ function runFiles(lesson, solutionCode) {
   }));
 }
 
-function addCargoTestFiles(files, validation) {
-  const seenPaths = new Set(files.map((file) => file.path));
-  for (const file of validation.testFiles ?? []) {
-    if (!seenPaths.has(file.path)) {
-      files.push({ path: file.path, content: file.content });
-      seenPaths.add(file.path);
-    }
-  }
-  const hasTestFile = files.some((file) => file.path.startsWith("tests/") && file.path.endsWith(".rs"));
-  if (!hasTestFile && typeof validation.testCode === "string" && !seenPaths.has("tests/lesson.rs")) {
-    files.push({ path: "tests/lesson.rs", content: validation.testCode });
-  }
-  return files;
-}
-
 function backendRunRequests(lesson, solutionCode) {
   const steps = validationSteps(lesson.validation);
   const backendSteps = steps.filter((step) =>
@@ -467,7 +431,6 @@ function backendRunRequests(lesson, solutionCode) {
   return backendSteps.map((step) => {
     const files = runFiles(lesson, solutionCode);
     if (step.mode === "backend-cargo-test") {
-      addCargoTestFiles(files, step);
       return {
         mode: "cargo-test",
         dependencySet: step.dependencySet ?? "std",

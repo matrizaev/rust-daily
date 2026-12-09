@@ -133,17 +133,7 @@
       {
         "mode": "backend-cargo-test",
         "timeoutMs": 10000,
-        "dependencySet": "std",
-        "testFiles": [
-          {
-            "path": "tests/gameplay.rs",
-            "sourcePath": "tests/gameplay.rs"
-          },
-          {
-            "path": "tests/navigation.rs",
-            "sourcePath": "tests/navigation.rs"
-          }
-        ]
+        "dependencySet": "std"
       }
     ]
   },

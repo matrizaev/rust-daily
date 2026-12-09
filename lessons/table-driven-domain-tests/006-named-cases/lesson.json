@@ -61,13 +61,7 @@
       {
         "mode": "backend-cargo-test",
         "timeoutMs": 10000,
-        "dependencySet": "advanced",
-        "testFiles": [
-          {
-            "path": "tests/public.rs",
-            "sourcePath": "tests/public.rs"
-          }
-        ]
+        "dependencySet": "advanced"
       },
       {
         "mode": "backend-compile-fail",

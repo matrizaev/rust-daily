@@ -65,19 +65,9 @@ export type LessonValidationStep =
       checks: StructuralCheck[];
     }
   | {
-      mode: "browser-rust";
-      timeoutMs: number;
-      checks: unknown[];
-    }
-  | {
       mode: "backend-cargo-test";
       timeoutMs: number;
-      testCode?: string;
       dependencySet?: DependencySet;
-      testFiles?: Array<{
-        path: string;
-        content: string;
-      }>;
     }
   | {
       mode: "backend-compile-fail";

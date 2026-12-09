@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Edit src/world/control.rs, starting from the completed Lesson 117 snapshot. Extend the simulation-owned Intent vocabulary so it can represent movement and attacks. Consolidate public movement and attack submission into World::submit: resolve the controller’s assigned actor there, dispatch to the appropriate private actor-level operation, preserve AttackOutcome and MovementOutcome through ActionOutcome, and propagate ActionError without changing its meaning. Keep execute_intent, attack, and move_actor inaccessible to external callers. Do not put policy classification inside the world; do not add submit_move compatibility aliases.",
-    "starterCode": "use super::{ActionError, World};\nuse crate::{ActorId, AttackOutcome, ControllerId};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Intent {\n    Attack { target: ActorId },\n}\n\nimpl World {\n    pub fn submit(\n        &mut self,\n        controller: ControllerId,\n        intent: Intent,\n    ) -> Result<AttackOutcome, ActionError> {\n        let source = self\n            .actor_for(controller)\n            .ok_or(ActionError::UnknownController)?;\n        self.execute_intent(source, intent)\n    }\n\n    fn execute_intent(\n        &mut self,\n        source: ActorId,\n        intent: Intent,\n    ) -> Result<AttackOutcome, ActionError> {\n        match intent {\n            Intent::Attack { target } => self.attack(source, target),\n        }\n    }\n}\n",
     "files": [
       {
         "path": "src/world/control.rs",

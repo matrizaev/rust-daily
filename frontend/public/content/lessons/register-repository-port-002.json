@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "In src/application.rs add UserId, NewUser, and RepositoryError. Define UserRepository: Send + Sync with methods returning impl Future + Send for email_exists and save, keeping repository details out of domain types.",
-    "starterCode": "// TODO: add async UserRepository operations here.\n",
     "files": [
       {
         "path": "src/lib.rs",

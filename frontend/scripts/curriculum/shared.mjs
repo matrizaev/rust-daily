@@ -37,7 +37,6 @@ export {
 } from "./lib/diagnostics.mjs";
 export {
   duplicateValues,
-  lessonStarterCode,
   sortRecordsById,
   sortRecordsByOrderThenId,
   validateHintObject,

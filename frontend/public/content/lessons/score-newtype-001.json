@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "In src/domain/score.rs define a Score newtype wrapping u32 with a private field, a ZERO constant, new and value constructors, and a saturating AddAssign impl.",
-    "starterCode": "// TODO: Model the score as a domain value.\n//\n// In src/domain/score.rs define:\n//   - `pub struct Score(u32)` with a PRIVATE field\n//   - `pub const ZERO: Self`\n//   - `pub const fn new(value: u32) -> Self` and `pub const fn value(self) -> u32`\n//   - `impl std::ops::AddAssign<Score>` that SATURATES at u32::MAX\n//\n// Derive at least Debug, Clone, Copy, PartialEq, Eq.\n",
     "files": [
       {
         "path": "src/lib.rs",

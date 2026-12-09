@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Build the first runtime code in src/world.rs. Define ActorId(pub u32), usable as a HashMap key, and a public World that defaults to empty and privately owns its actors. Store NonZeroU16 health on each actor. World::admit(&mut self, id: ActorId, initial_health: NonZeroU16) -> Result<(), AdmissionError> returns Ok(()) for a new ID. Define AdmissionError with ActorAlreadyExists and return that error for a duplicate without changing the original. World::health(&self, id: ActorId) -> Option<u16> returns the numeric value or None for an absent actor. Do not expose the map or mutable actors. Combat and death are not part of this lesson.",
-    "starterCode": "//! The simulation starts here. There is no runtime code yet.\n",
     "files": [
       {
         "path": "src/world.rs",

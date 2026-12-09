@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Keep the existing log view and level code, then define LogMessage<'a> with text: Cow<'a, str>. Import Cow from std::borrow.",
-    "starterCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogView<'a> {\n    pub entries: &'a [LogEntry<'a>],\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum LogLevel {\n    Info,\n    Warn,\n    Error,\n}\n\npub fn alert_priority(level: LogLevel) -> u8 {\n    match level {\n        LogLevel::Info => 0,\n        LogLevel::Warn => 1,\n        LogLevel::Error => 2,\n    }\n}\n\n// Continue from the previous lesson.\n// TODO: import Cow and define LogMessage with text that can be borrowed or owned.\n",
     "files": [
       {
         "path": "src/lib.rs",

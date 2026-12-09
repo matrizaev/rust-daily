@@ -1,13 +1,6 @@
 import { push } from "./diagnostics.mjs";
 import { isRecord, isString } from "./primitives.mjs";
 
-export const lessonStarterCode = (lesson) => {
-  if (lesson.starterCode !== undefined) {
-    return lesson.starterCode;
-  }
-  return lesson.files?.find((file) => file.role === "editable")?.content ?? "";
-};
-
 const recordOrder = (record) =>
   Number.isFinite(record.orderStart) ? record.orderStart : record.order ?? 0;
 

@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Edit src/world/time.rs. Replace set_time with World::advance(elapsed: Duration) -> Result<(), ClockOverflow>. Add the elapsed interval to now using checked_add. Store it only on success; allow zero elapsed time. Remove the public setter so callers cannot move the clock backwards.",
-    "starterCode": "use std::time::Duration;\n\nuse super::World;\n\npub const ATTACK_COOLDOWN: Duration = Duration::from_secs(2);\n\n#[derive(Default)]\npub(super) struct Cooldown {\n    ready_at: Duration,\n}\n\nimpl Cooldown {\n    pub(super) fn is_ready(&self, now: Duration) -> bool {\n        now >= self.ready_at\n    }\n\n    pub(super) fn after_attack(now: Duration) -> Option<Self> {\n        let ready_at = now.checked_add(ATTACK_COOLDOWN)?;\n        Some(Self { ready_at })\n    }\n}\n\nimpl World {\n    pub fn set_time(&mut self, now: Duration) {\n        self.time = Some(now);\n    }\n\n    pub fn now(&self) -> Duration {\n        self.time.unwrap_or_default()\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct ClockOverflow;\n",
     "files": [
       {
         "path": "src/world/time.rs",

@@ -4,12 +4,11 @@ import {
   loadLesson,
 } from "../content/lessonContent";
 
-const detailResponse = (lessonId: string, schemaVersion: 1 | 2) => ({
+const detailResponse = (lessonId: string, schemaVersion: 2) => ({
   id: lessonId,
   schemaVersion,
   detail: {
     instructions: "Implement the lesson.",
-    starterCode: "pub fn answer() {}\n",
     files: [
       {
         path: "src/lib.rs",

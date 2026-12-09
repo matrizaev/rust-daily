@@ -95,10 +95,6 @@ const lessonValidation = (options) => {
     mode: "backend-cargo-test",
     timeoutMs: 10000,
     dependencySet: options.dependencySet,
-    testFiles: options.tests.map((path) => ({
-      path,
-      sourcePath: path,
-    })),
   });
 
   if (options.compileFail.length > 0) {

@@ -43,7 +43,7 @@ const completion = (
 } as LessonCompletion);
 
 const lesson = (id: string, order: number): LessonIndexEntry => ({
-  schemaVersion: 1,
+  schemaVersion: 2,
   id,
   arcId: "arc",
   arcTitle: "Arc",
@@ -226,7 +226,6 @@ describe("progress store", () => {
       {
         ...lesson("lesson-1", 1),
         instructions: "Do work",
-        starterCode: "",
         files: [],
         hints: [],
         completionExplanation: "Done",
@@ -253,7 +252,6 @@ describe("progress store", () => {
       {
         ...lesson("lesson-1", 1),
         instructions: "Do work",
-        starterCode: "",
         files: [],
         hints: [],
         completionExplanation: "Done",

@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Edit AttackOutcome::damage_consequence in src/world/consequences.rs. Return None for Blocked and wrap the committed AppliedAttack in CombatConsequence(CombatFact::DamageApplied { attack }) for Applied. CombatConsequence is an opaque value owned by this module; fact() exposes its data but not a constructor. Do not change attack, cooldown or loot behavior.",
-    "starterCode": "use super::{AppliedAttack, AttackOutcome};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct CombatConsequence(CombatFact);\n\nimpl CombatConsequence {\n    pub fn fact(self) -> CombatFact {\n        self.0\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum CombatFact {\n    DamageApplied { attack: AppliedAttack },\n}\n\nimpl AttackOutcome {\n    pub fn damage_consequence(self) -> Option<CombatConsequence> {\n        todo!(\"derive a damage fact from the committed outcome\")\n    }\n}\n",
     "files": [
       {
         "path": "src/world/consequences.rs",

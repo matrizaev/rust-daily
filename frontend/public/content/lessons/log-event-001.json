@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Implement log_request_received(request_id: &str) with tracing::info!. Record event_name = \"request.received\" and request_id as structured fields instead of formatting them into the message.",
-    "starterCode": "// TODO: emit a structured request event with tracing.\n",
     "files": [
       {
         "path": "src/lib.rs",

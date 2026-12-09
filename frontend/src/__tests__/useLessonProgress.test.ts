@@ -32,7 +32,6 @@ const lesson: Lesson = {
     estimatedMinutes: 5,
     scenario: "A game needs a dedicated score type.",
     instructions: "Add the score type.",
-    starterCode: "pub struct Score(pub u32);\n",
     files: [{
         path: "src/lib.rs",
         role: "editable",

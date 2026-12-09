@@ -32,7 +32,6 @@ export const mergeLesson = (
   hints: detail.hints,
   completionExplanation: detail.completionExplanation,
   validation: detail.validation,
-  starterCode: detail.starterCode,
 });
 
 const loadLessonDetail = async (lessonId: string) => {

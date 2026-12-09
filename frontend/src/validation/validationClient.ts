@@ -12,8 +12,10 @@ const DEFAULT_TIMEOUT_MS = 10000;
 const DIAGNOSTICS_LIMIT = 4096;
 const SUMMARY_LIMIT = 240;
 const FAILURE_LIMIT = 20;
-const DEFAULT_BACKEND_TEST_CODE =
-  "use rust_daily_lesson as _;\n\n#[test]\nfn code_compiles() {}\n";
+const DEFAULT_BACKEND_TEST_FILE = {
+  path: "tests/lesson.rs",
+  content: "use rust_daily_lesson as _;\n\n#[test]\nfn code_compiles() {}\n",
+};
 
 type StepResult = {
   label: string;
@@ -79,7 +81,6 @@ const defaultBackendStep = (
 ): LessonValidationStep => ({
   mode: "backend-cargo-test",
   timeoutMs: backendTimeoutMs(validations),
-  testCode: DEFAULT_BACKEND_TEST_CODE,
   dependencySet: "std",
 });
 
@@ -89,6 +90,23 @@ const validationSteps = (request: ValidationRequest) => {
   return validations.some(isBackendStep)
     ? validations
     : [...validations, defaultBackendStep(validations)];
+};
+
+const requestWithDefaultTestFile = (request: ValidationRequest) => {
+  const hasBackendStep = configuredValidationSteps(request).some(isBackendStep);
+  const hasTestFile = Object.keys(request.files).some(
+    (path) => path.startsWith("tests/") && path.endsWith(".rs"),
+  );
+
+  return hasBackendStep || hasTestFile
+    ? request
+    : {
+        ...request,
+        files: {
+          ...request.files,
+          [DEFAULT_BACKEND_TEST_FILE.path]: DEFAULT_BACKEND_TEST_FILE.content,
+        },
+      };
 };
 
 const stepRequest = (
@@ -292,9 +310,10 @@ export const runValidation = async (
     return timeoutResult(startedAt);
   }
 
-  const validations = validationSteps(request);
+  const effectiveRequest = requestWithDefaultTestFile(request);
+  const validations = validationSteps(effectiveRequest);
   const localResults = await runValidationSteps(
-    request,
+    effectiveRequest,
     localValidationSteps(validations),
     signal,
   );
@@ -310,7 +329,7 @@ export const runValidation = async (
   }
 
   const backendResults = await runValidationSteps(
-    request,
+    effectiveRequest,
     backendValidationSteps(validations),
     signal,
   );

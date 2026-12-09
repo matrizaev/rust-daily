@@ -11,26 +11,83 @@
   "difficulty": "advanced",
   "estimatedMinutes": 10,
   "scenario": "The original order requests 3 from item 1's 5 units. Replace the controlled repository with SQLite: stock must fall to 2 and the reservation record must appear together. The transaction must prevent either write from succeeding alone. These isolated in-memory tests verify atomicity and commit behavior; they do not test process-crash recovery or persistence across restarts.",
-
   "instructions": "Implement SqliteReservationRepository in src/infrastructure/sqlite_repository.rs. observe selects the item row and delegates validation to decode_inventory_row. commit owns one SQLx transaction: conditionally subtract quantity with `available >= quantity`, return UnavailableAtCommit only if a zero-row update is rolled back successfully, insert a reservation with RETURNING reservation_id, validate the ID, then commit. Until transaction rollback is confirmed, classify an in-transaction failure conservatively as CommitOutcomeUnknown; lesson 6 will refine statement-failure mapping. Do not release a receipt before commit.",
   "files": [
-    { "path": "src/infrastructure/sqlite_repository.rs", "role": "editable", "sourcePath": "starter/src/infrastructure/sqlite_repository.rs" },
-    { "path": "src/infrastructure/inventory_row.rs", "role": "readonly", "sourcePath": "starter/src/infrastructure/inventory_row.rs" },
-    { "path": "src/infrastructure/controlled_repository.rs", "role": "readonly", "sourcePath": "starter/src/infrastructure/controlled_repository.rs" },
-    { "path": "src/application/reservations.rs", "role": "readonly", "sourcePath": "starter/src/application/reservations.rs" },
-    { "path": "src/lib.rs", "role": "readonly", "sourcePath": "starter/src/lib.rs" },
-    { "path": "src/domain.rs", "role": "readonly", "sourcePath": "starter/src/domain.rs" },
-    { "path": "src/domain/policy.rs", "role": "readonly", "sourcePath": "starter/src/domain/policy.rs" },
-    { "path": "src/application.rs", "role": "readonly", "sourcePath": "starter/src/application.rs" },
-    { "path": "src/infrastructure.rs", "role": "readonly", "sourcePath": "starter/src/infrastructure.rs" },
-    { "path": "src/adapter.rs", "role": "readonly", "sourcePath": "starter/src/adapter.rs" },
-    { "path": "src/adapter/reservation_response.rs", "role": "readonly", "sourcePath": "starter/src/adapter/reservation_response.rs" },
-    { "path": "testdata/migrations/0001_inventory.sql", "role": "readonly", "sourcePath": "starter/testdata/migrations/0001_inventory.sql" },
-    { "path": "tests/public.rs", "role": "test", "sourcePath": "tests/public.rs" }
+    {
+      "path": "src/infrastructure/sqlite_repository.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/infrastructure/sqlite_repository.rs"
+    },
+    {
+      "path": "src/infrastructure/inventory_row.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/inventory_row.rs"
+    },
+    {
+      "path": "src/infrastructure/controlled_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/controlled_repository.rs"
+    },
+    {
+      "path": "src/application/reservations.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/application/reservations.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain.rs"
+    },
+    {
+      "path": "src/domain/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/policy.rs"
+    },
+    {
+      "path": "src/application.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/application.rs"
+    },
+    {
+      "path": "src/infrastructure.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure.rs"
+    },
+    {
+      "path": "src/adapter.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/adapter.rs"
+    },
+    {
+      "path": "src/adapter/reservation_response.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/adapter/reservation_response.rs"
+    },
+    {
+      "path": "testdata/migrations/0001_inventory.sql",
+      "role": "readonly",
+      "sourcePath": "starter/testdata/migrations/0001_inventory.sql"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
   ],
   "hints": [
-    { "level": 1, "body": "observe uses `fetch_optional`, then transposes row decoding. Commit needs one transaction for the guarded UPDATE and reservation INSERT." },
-    { "level": 2, "body": "The UPDATE predicate is commit authority: match item ID and require `available >= requested`. If no row changes, explicitly roll back before returning UnavailableAtCommit." },
+    {
+      "level": 1,
+      "body": "observe uses `fetch_optional`, then transposes row decoding. Commit needs one transaction for the guarded UPDATE and reservation INSERT."
+    },
+    {
+      "level": 2,
+      "body": "The UPDATE predicate is commit authority: match item ID and require `available >= requested`. If no row changes, explicitly roll back before returning UnavailableAtCommit."
+    },
     {
       "level": 3,
       "body": "Insert with RETURNING inside the same transaction; construct the receipt from intent and generated ID. Treat failures after begin as unknown until rollback is confirmed.",
@@ -41,10 +98,7 @@
   "validation": {
     "mode": "backend-cargo-test",
     "timeoutMs": 25000,
-    "dependencySet": "advanced-db",
-    "testFiles": [
-      { "path": "tests/public.rs", "sourcePath": "tests/public.rs" }
-    ]
+    "dependencySet": "advanced-db"
   },
   "author": {
     "solutionPath": "solution",

@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Implement available_names with filter_map. Include an item name only when quantity is greater than reserved.",
-    "starterCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Item {\n    pub sku: String,\n    pub name: String,\n    pub quantity: u32,\n    pub reserved: u32,\n}\n\n// Continue from the previous lesson.\n// TODO: use filter_map to collect names with available stock.\n",
     "files": [
       {
         "path": "src/lib.rs",

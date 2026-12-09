@@ -3,7 +3,6 @@
   "schemaVersion": 2,
   "detail": {
     "instructions": "Define ConfigLoadError with MissingEnvironment, InvalidPort, and FileRead variants. Derive thiserror::Error and give every variant a concise #[error(...)] message.",
-    "starterCode": "// TODO: define ConfigLoadError with thiserror.\n",
     "files": [
       {
         "path": "src/lib.rs",
