@@ -51,7 +51,7 @@ describe("useLessonDraft with a Playground draft identity", () => {
 
         expect(readDraft("playground:payload-a")).toMatchObject({
             ok: true,
-            record: { code: "draft A" },
+            record: { files: { "src/lib.rs": "draft A" } },
         });
         expect(readDraft("playground:payload-b")).toMatchObject({
             ok: true,
