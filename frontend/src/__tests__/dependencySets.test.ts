@@ -21,7 +21,6 @@ const dependencyNamesFromManifest = (manifest: string) => {
 describe("dependency set metadata", () => {
   it("defaults lessons without backend validation to standard library only", () => {
     expect(dependencySetForValidation({ mode: "self-check" })).toBe("std");
-    expect(dependencySetForValidation(undefined)).toBe("std");
   });
 
   it("uses the lesson backend dependency set when one is authored", () => {

@@ -18,12 +18,11 @@ import {
 import type { ProgressStore } from "../types/progress";
 
 const progress = {
-  version: 1,
+  version: 2,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
   attempts: [],
   completions: [],
-  concepts: {},
 } as unknown as ProgressStore;
 
 const mockMatchMedia = (dark: boolean, reducedMotion = false) => {
@@ -181,7 +180,7 @@ describe("progress portability", () => {
       [
         JSON.stringify({
           kind: "rust-daily-progress-export",
-          version: 1,
+          version: 2,
           exportedAt: "2026-07-11T00:00:00.000Z",
           progress,
         }),
@@ -195,6 +194,58 @@ describe("progress portability", () => {
     await expect(
       readProgressExportFile(new File(["{}"], "broken.json")),
     ).rejects.toThrow("Choose a valid Rust Daily progress export JSON file.");
+  });
+
+  it("migrates v1 progress exports without losing activity", async () => {
+    const completedAt = "2026-01-02T12:00:00.000Z";
+    const legacy = {
+      version: 1,
+      createdAt: "2026-01-02T11:00:00.000Z",
+      updatedAt: completedAt,
+      attempts: [{
+        id: "lesson-1:legacy",
+        lessonId: "lesson-1",
+        startedAt: "2026-01-02T11:00:00.000Z",
+        completedAt,
+        status: "completed",
+        validationAttempts: 2,
+        hintsRevealed: 1,
+        durationSeconds: 3600,
+      }],
+      completions: [{
+        lessonId: "lesson-1",
+        conceptId: "ownership",
+        completedAt,
+        localDate: "2026-01-02",
+        timezoneOffsetMinutes: 0,
+      }],
+      concepts: {
+        ownership: {
+          conceptId: "ownership",
+          state: "introduced",
+          completedLessons: 1,
+          successfulReviews: 0,
+          lastPracticedAt: completedAt,
+          nextReviewAt: null,
+        },
+      },
+    };
+    const file = new File([JSON.stringify({
+      kind: "rust-daily-progress-export",
+      version: 1,
+      exportedAt: completedAt,
+      progress: legacy,
+    })], "legacy-progress.json");
+
+    await expect(readProgressExportFile(file)).resolves.toMatchObject({
+      version: 2,
+      attempts: [{
+        lessonId: "lesson-1",
+        validationAttempts: 2,
+        hintsRevealed: 1,
+      }],
+      completions: legacy.completions,
+    });
   });
 
   it("downloads progress exports as dated JSON files", () => {

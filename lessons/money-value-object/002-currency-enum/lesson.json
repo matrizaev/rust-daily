@@ -35,8 +35,7 @@
     },
     {
       "level": 3,
-      "body": "A canonical solution adds Gbp and centralizes the ISO text mapping.",
-      "solutionCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Currency {\n    Usd,\n    Eur,\n    Gbp,\n}\n\nimpl Currency {\n    pub fn code(self) -> &'static str {\n        match self {\n            Self::Usd => \"USD\",\n            Self::Eur => \"EUR\",\n            Self::Gbp => \"GBP\",\n        }\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Money {\n    amount: u64,\n    currency: Currency,\n}\n"
+      "body": "A canonical solution adds Gbp and centralizes the ISO text mapping."
     }
   ],
   "completionExplanation": "Updating the enum and code method extends the supported domain concept while keeping external ISO text mapping centralized.",

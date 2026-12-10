@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   clearDraft,
   readDraft,
@@ -74,21 +74,24 @@ const draftPersistenceState = (
     : { savedAt: null, error: result.reason };
 
 const persistDraft = (
-  lesson: Lesson,
+  editableFile: Lesson["files"][number],
   draftId: string,
   code: string,
 ) => {
-  if (code === getPrimaryEditableFile(lesson).content) {
+  if (code === editableFile.content) {
     return draftPersistenceState(clearDraft(draftId));
   }
 
   return draftPersistenceState(
-    saveDraft(draftId, code, getPrimaryEditableFile(lesson).path),
+    saveDraft(draftId, code, editableFile.path),
   );
 };
 
 export const useLessonDraft = (lesson: Lesson, draftId = lesson.id) => {
-  const initialDraft = useMemo(() => getDraftState(lesson, draftId), [draftId, lesson]);
+  const editableFile = getPrimaryEditableFile(lesson);
+  const draftIdentity = `${draftId}\u0000${editableFile.path}\u0000${editableFile.content}`;
+  const [initialDraft] = useState(() => getDraftState(lesson, draftId));
+  const activeIdentityRef = useRef(draftIdentity);
 
   const [code, setCode] = useState(initialDraft.code);
   const [revealedHints, setRevealedHints] = useState(0);
@@ -96,24 +99,29 @@ export const useLessonDraft = (lesson: Lesson, draftId = lesson.id) => {
   const [saveError, setSaveError] = useState<string | null>(initialDraft.saveError);
 
   useEffect(() => {
+    if (activeIdentityRef.current === draftIdentity) {
+      return;
+    }
+
+    activeIdentityRef.current = draftIdentity;
     const nextDraft = getDraftState(lesson, draftId);
 
     setCode(nextDraft.code);
     setLastSavedAt(nextDraft.lastSavedAt);
     setSaveError(nextDraft.saveError);
     setRevealedHints(0);
-  }, [draftId, lesson]);
+  }, [draftId, draftIdentity, lesson]);
 
   useEffect(() => {
     const saveTimer = window.setTimeout(() => {
-      const result = persistDraft(lesson, draftId, code);
+      const result = persistDraft(editableFile, draftId, code);
 
       setLastSavedAt(result.savedAt);
       setSaveError(result.error);
     }, SAVE_DELAY_MS);
 
     return () => window.clearTimeout(saveTimer);
-  }, [code, draftId, lesson]);
+  }, [code, draftId, editableFile]);
 
   const handleReset = useCallback(() => {
     const editableFile = getPrimaryEditableFile(lesson);
@@ -131,7 +139,7 @@ export const useLessonDraft = (lesson: Lesson, draftId = lesson.id) => {
 
   return {
     code,
-    filePath: getPrimaryEditableFile(lesson).path,
+    filePath: editableFile.path,
     revealedHints,
     saveStatus: formatSavedAt(lastSavedAt, saveError),
     setCode,

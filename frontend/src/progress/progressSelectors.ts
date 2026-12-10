@@ -13,9 +13,7 @@ const getCompletedLessonCount = (progress: ProgressStore) =>
   progress.completions.length;
 
 const getConceptsIntroducedCount = (progress: ProgressStore) =>
-  Object.values(progress.concepts).filter(
-    (concept) => concept.completedLessons > 0,
-  ).length;
+  new Set(progress.completions.map((completion) => completion.conceptId)).size;
 
 /** Builds the home-screen progress summary from the stored progress state. */
 export const getProgressSummary = (

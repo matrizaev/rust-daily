@@ -105,8 +105,7 @@
     },
     {
       "level": 3,
-      "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use super::{AppliedAttack, AttackOutcome};\nuse crate::{ActorId, PostHitState};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct CombatConsequence(CombatFact);\n\nimpl CombatConsequence {\n    pub fn fact(self) -> CombatFact {\n        self.0\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum CombatFact {\n    DamageApplied { attack: AppliedAttack },\n    Defeated { actor: ActorId },\n}\n\nimpl AttackOutcome {\n    fn damage_consequence(self) -> Option<CombatConsequence> {\n        match self {\n            Self::Blocked => None,\n            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),\n        }\n    }\n}\n\nimpl AttackOutcome {\n    fn defeat_consequence(self) -> Option<CombatConsequence> {\n        match self {\n            Self::Applied(attack) if attack.target_state() == PostHitState::Defeated => {\n                Some(CombatConsequence(CombatFact::Defeated {\n                    actor: attack.target(),\n                }))\n            }\n            _ => None,\n        }\n    }\n}\n\nimpl AttackOutcome {\n    pub fn consequences(self) -> impl Iterator<Item = CombatConsequence> {\n        self.damage_consequence()\n            .into_iter()\n            .chain(self.defeat_consequence())\n    }\n}\n"
+      "body": "Reveal the authored implementation for this snapshot."
     }
   ],
   "completionExplanation": "The operation is committed before either fact is derived. One cardinality-limited mapping preserves damage-before-defeat without a mutable event buffer or an independent client inference.",

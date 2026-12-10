@@ -23,14 +23,6 @@ const resultState = (
   stale,
 });
 
-const unsupportedResult = (): ValidationResult => ({
-  status: "unsupported",
-  durationMs: 0,
-  summary: "This lesson cannot be checked in the browser yet.",
-  diagnostics: "",
-  failures: [],
-});
-
 const shouldCompleteLesson = (result: ValidationResult) =>
   result.status === "passed" || result.status === "self_check";
 
@@ -122,12 +114,6 @@ export const useLessonValidation = ({
 
     onValidationAttempt();
 
-    if (!validation) {
-      setState(resultState(unsupportedResult(), false));
-      setCheckedCode(requestCode);
-      return;
-    }
-
     activeValidationRef.current?.abort();
     const controller = new AbortController();
     activeValidationRef.current = controller;
@@ -155,7 +141,7 @@ export const useLessonValidation = ({
   }, [filePath, lesson, onPassedValidation, onValidationAttempt]);
 
   return {
-    canCheck: Boolean(lesson.validation),
+    canCheck: true,
     handleCheck,
     isChecking: state.kind === "running",
     state,

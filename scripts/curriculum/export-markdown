@@ -57,8 +57,8 @@ const codeBlock = (content, language = "text") => {
 const withoutHeading = (content) =>
   content.replace(/^#\s+Author Notes\s*\n+/i, "").trim();
 
-const formatHint = (hint) => {
-  const solutionNotice = hint.solutionCode
+const formatHint = (hint, isFinal) => {
+  const solutionNotice = isFinal
     ? " The authored code is included in the Solution section."
     : "";
 
@@ -141,8 +141,8 @@ const renderLesson = async (record, conceptsById) => {
   }
 
   lines.push("### Progressive hints", "");
-  for (const hint of lesson.hints) {
-    lines.push(formatHint(hint));
+  for (const [index, hint] of lesson.hints.entries()) {
+    lines.push(formatHint(hint, index === lesson.hints.length - 1));
   }
 
   lines.push(

@@ -7,7 +7,7 @@ import type {
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
-export const isString = (value: unknown): value is string =>
+const isString = (value: unknown): value is string =>
   typeof value === "string";
 
 export const isNumber = (value: unknown): value is number =>

@@ -35,8 +35,7 @@
     },
     {
       "level": 3,
-      "body": "The context should wrap the typed error, not erase it.",
-      "solutionCode": "use anyhow::Context;\nuse thiserror::Error;\n\n#[derive(Debug, Error)]\npub enum ConfigLoadError {\n    #[error(\"missing APP_PORT\")]\n    MissingEnvironment,\n    #[error(\"invalid APP_PORT\")]\n    InvalidPort(#[from] std::num::ParseIntError),\n    #[error(\"failed to read config file\")]\n    FileRead(#[from] std::io::Error),\n}\n\nimpl ConfigLoadError {\n    pub fn kind(&self) -> &'static str {\n        match self {\n            Self::MissingEnvironment => \"missing_environment\",\n            Self::InvalidPort(_) => \"invalid_port\",\n            Self::FileRead(_) => \"file_read\",\n        }\n    }\n}\n\npub fn parse_port(value: &str) -> Result<u16, ConfigLoadError> {\n    Ok(value.parse()?)\n}\n\npub fn load_port(\n    lookup: impl Fn(&str) -> Option<String>,\n) -> Result<u16, ConfigLoadError> {\n    let value = lookup(\"APP_PORT\").ok_or(ConfigLoadError::MissingEnvironment)?;\n\n    parse_port(&value)\n}\n\npub fn load_port_with_context(\n    lookup: impl Fn(&str) -> Option<String>,\n) -> anyhow::Result<u16> {\n    load_port(lookup).context(\"failed to load APP_PORT\")\n}"
+      "body": "The context should wrap the typed error, not erase it."
     }
   ],
   "completionExplanation": "Reusable code returns typed errors, while the application boundary adds operational context for diagnostics.",

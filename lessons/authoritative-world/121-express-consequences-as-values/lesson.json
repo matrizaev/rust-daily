@@ -85,8 +85,7 @@
     },
     {
       "level": 3,
-      "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use super::{AppliedAttack, AttackOutcome};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct CombatConsequence(CombatFact);\n\nimpl CombatConsequence {\n    pub fn fact(self) -> CombatFact {\n        self.0\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum CombatFact {\n    DamageApplied { attack: AppliedAttack },\n}\n\nimpl AttackOutcome {\n    pub fn damage_consequence(self) -> Option<CombatConsequence> {\n        match self {\n            Self::Blocked => None,\n            Self::Applied(attack) => Some(CombatConsequence(CombatFact::DamageApplied { attack })),\n        }\n    }\n}\n"
+      "body": "Reveal the authored implementation for this snapshot."
     }
   ],
   "completionExplanation": "A damage consequence is a value derived from an actual operation, not a callback or a new transition. A consumer can inspect it without gaining the ability to create a committed consequence from arbitrary data.",

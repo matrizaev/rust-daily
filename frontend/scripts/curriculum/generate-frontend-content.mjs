@@ -7,13 +7,13 @@ import {
   FRONTEND_CONTENT_REVISION_PATH,
   FRONTEND_LESSON_DETAILS_DIR,
   FRONTEND_LESSON_INDEX_PATH,
-  FRONTEND_LESSONS_PATH,
   inlineCompileFailValidation,
   isCompileFailValidation,
   pathExists,
   readSourceText,
 } from "./shared.mjs";
 import { validateSourceContent } from "./validate-source-content.mjs";
+import { readSolution } from "./source-validation/source-access.mjs";
 
 const inlineFile = async (lessonJsonPath, file) => {
   if (typeof file.content === "string") {
@@ -110,18 +110,25 @@ const inlineLessonValidation = (lessonJsonPath, lesson) =>
     ? inlineBackendValidation(lessonJsonPath, lesson.validation)
     : undefined;
 
+const inlineLessonHints = async (lessonJsonPath, lesson) => {
+  const solutionCode = await readSolution(lessonJsonPath, lesson);
+
+  return lesson.hints.map((hint, index) => ({
+    level: hint.level,
+    body: hint.body,
+    ...(index === lesson.hints.length - 1 ? { solutionCode } : {}),
+  }));
+};
+
 const frontendLessonFromSource = async (lessonJsonPath, lesson) => {
   const files = await inlineLessonFiles(lessonJsonPath, lesson);
   const validation = await inlineLessonValidation(lessonJsonPath, lesson);
+  const hints = await inlineLessonHints(lessonJsonPath, lesson);
   return {
     ...lessonIndexFromDetail(lesson),
     instructions: lesson.instructions,
     files,
-    hints: lesson.hints.map(({ level, body, solutionCode }) => ({
-      level,
-      body,
-      ...(solutionCode === undefined ? {} : { solutionCode }),
-    })),
+    hints,
     completionExplanation: lesson.completionExplanation,
     validation,
   };
@@ -232,13 +239,11 @@ const compareGeneratedDirectory = async (staged, target, label) => {
 };
 
 const compareGeneratedCorpus = async ({
-  stagedLessons,
   stagedIndex,
   stagedConcepts,
   stagedRevision,
   stagedDetails,
 }) => [
-  ...(await compareGeneratedFile(stagedLessons, FRONTEND_LESSONS_PATH, "lessons.json")),
   ...(await compareGeneratedFile(stagedIndex, FRONTEND_LESSON_INDEX_PATH, "lessonIndex.json")),
   ...(await compareGeneratedFile(stagedConcepts, FRONTEND_CONCEPTS_PATH, "concepts.json")),
   ...(await compareGeneratedFile(
@@ -305,14 +310,12 @@ export const generateFrontendContent = async ({ check = false } = {}) => {
 
   const stagingRoot = await mkdtemp(join(dirname(FRONTEND_LESSON_DETAILS_DIR), ".content-generation-"));
   const stagedDetails = join(stagingRoot, "lessons");
-  const stagedLessons = join(stagingRoot, basename(FRONTEND_LESSONS_PATH));
   const stagedIndex = join(stagingRoot, basename(FRONTEND_LESSON_INDEX_PATH));
   const stagedConcepts = join(stagingRoot, basename(FRONTEND_CONCEPTS_PATH));
   const stagedRevision = join(stagingRoot, basename(FRONTEND_CONTENT_REVISION_PATH));
 
   try {
     await Promise.all([
-      writeJson(stagedLessons, lessons),
       writeJson(stagedIndex, lessonIndex),
       writeJson(stagedConcepts, concepts),
       writeJson(stagedRevision, { revision: contentRevision }),
@@ -321,7 +324,6 @@ export const generateFrontendContent = async ({ check = false } = {}) => {
 
     if (check) {
       const errors = await compareGeneratedCorpus({
-        stagedLessons,
         stagedIndex,
         stagedConcepts,
         stagedRevision,
@@ -340,7 +342,6 @@ export const generateFrontendContent = async ({ check = false } = {}) => {
     }
 
     await replaceGeneratedCorpus([
-      { staged: stagedLessons, target: FRONTEND_LESSONS_PATH },
       { staged: stagedIndex, target: FRONTEND_LESSON_INDEX_PATH },
       { staged: stagedConcepts, target: FRONTEND_CONCEPTS_PATH },
       { staged: stagedRevision, target: FRONTEND_CONTENT_REVISION_PATH },

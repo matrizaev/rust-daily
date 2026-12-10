@@ -27,7 +27,7 @@
       {
         "level": 3,
         "body": "Use clear field names that match the API vocabulary.",
-        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Request {\n    pub method: String,\n    pub path: String,\n    pub body: Option<String>,\n}"
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Request {\n    pub method: String,\n    pub path: String,\n    pub body: Option<String>,\n}\n"
       }
     ],
     "completionExplanation": "A focused Request struct gives the API a stable output type. Owned fields keep the request independent from temporary builder input.",

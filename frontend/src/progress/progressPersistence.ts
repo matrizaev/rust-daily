@@ -1,6 +1,6 @@
 import type { ProgressStore } from "../types/progress";
 import { createProgressStore } from "./progressFactory";
-import { isProgressStore } from "./progressValidation";
+import { normalizeProgressStore } from "./progressValidation";
 
 const PROGRESS_KEY = "rust-daily:v1:progress";
 export const PROGRESS_STORAGE_EVENT = "rust-daily:progress-storage";
@@ -28,9 +28,10 @@ export const readProgress = (): ProgressReadResult => {
 
   try {
     const parsed = JSON.parse(raw) as unknown;
+    const progress = normalizeProgressStore(parsed);
 
-    return isProgressStore(parsed)
-      ? { ok: true, progress: parsed }
+    return progress
+      ? { ok: true, progress }
       : { ok: false, reason: "invalid", progress: createProgressStore() };
   } catch {
     return { ok: false, reason: "invalid", progress: createProgressStore() };

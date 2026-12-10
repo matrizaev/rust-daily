@@ -3,7 +3,8 @@ import {
   duplicateValues,
   findLessonJsonFiles,
   FRONTEND_CONCEPTS_PATH,
-  FRONTEND_LESSONS_PATH,
+  FRONTEND_LESSON_DETAILS_DIR,
+  FRONTEND_LESSON_INDEX_PATH,
   inlineCompileFailValidation,
   isCompileFailValidation,
   readJson,
@@ -11,6 +12,7 @@ import {
   reportErrorsOrLog,
   SOURCE_CONCEPTS_PATH,
 } from "./shared.mjs";
+import { readSolution } from "./source-validation/source-access.mjs";
 
 const SOURCE_ARCS_PATH = join(dirname(SOURCE_CONCEPTS_PATH), "arcs.json");
 
@@ -106,6 +108,7 @@ const runtimeLessonFromSource = async (lessonJsonPath) => {
     lesson.validation,
     files,
   );
+  const solutionCode = await readSolution(lessonJsonPath, lesson);
   const {
     author: _author,
     ...runtimeLesson
@@ -114,6 +117,10 @@ const runtimeLessonFromSource = async (lessonJsonPath) => {
   return {
     ...runtimeLesson,
     files,
+    hints: lesson.hints.map((hint, index) => ({
+      ...hint,
+      ...(index === lesson.hints.length - 1 ? { solutionCode } : {}),
+    })),
     validation,
   };
 };
@@ -217,6 +224,21 @@ const validateRecordParity = (
   });
 };
 
+const readGeneratedLessons = async () => {
+  const lessonIndex = await readJson(FRONTEND_LESSON_INDEX_PATH);
+
+  return Promise.all(lessonIndex.map(async (lesson) => {
+    const response = await readJson(
+      join(FRONTEND_LESSON_DETAILS_DIR, `${encodeURIComponent(lesson.id)}.json`),
+    );
+
+    return {
+      ...lesson,
+      ...response.detail,
+    };
+  }));
+};
+
 const main = async () => {
   const lessonJsonPaths = await findLessonJsonFiles();
   const [arcs, concepts, generatedConcepts, generatedLessons, sourceLessons] =
@@ -224,7 +246,7 @@ const main = async () => {
       readJson(SOURCE_ARCS_PATH),
       readJson(SOURCE_CONCEPTS_PATH),
       readJson(FRONTEND_CONCEPTS_PATH),
-      readJson(FRONTEND_LESSONS_PATH),
+      readGeneratedLessons(),
       Promise.all(lessonJsonPaths.map(runtimeLessonFromSource)),
     ]);
   const errors = [];

@@ -8,6 +8,7 @@ import {
   ensureLessonAttempt,
   isProgressStore,
   loadProgress,
+  normalizeProgressStore,
   recordHintReveal,
   recordLessonCompletion,
   recordValidationAttempt,
@@ -15,19 +16,18 @@ import {
   resetProgress,
 } from "../progress/progressStore";
 import { selectDailyLesson } from "../progression/selectDailyLesson";
-import type { Concept, LessonIndexEntry } from "../types/lesson";
+import type { LessonIndexEntry } from "../types/lesson";
 import type { ProgressStore } from "../types/progress";
 import type { LessonCompletion } from "../types/progress";
 
 const progress = (
   completions: ProgressStore["completions"] = [],
 ): ProgressStore => ({
-  version: 1,
+  version: 2,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
   attempts: [],
   completions,
-  concepts: {},
 } as unknown as ProgressStore);
 
 const completion = (
@@ -56,17 +56,6 @@ const lesson = (id: string, order: number): LessonIndexEntry => ({
   estimatedMinutes: 5,
   scenario: "Scenario",
 });
-
-const concept: Concept = {
-  id: "ownership",
-  name: "Ownership",
-  description: "Own values",
-  prerequisites: [],
-  difficulty: ["easy"],
-  lessonIds: ["lesson-1", "lesson-2"],
-  tags: ["ownership"],
-  masteryThreshold: 2,
-};
 
 afterEach(() => {
   vi.useRealTimers();
@@ -107,30 +96,10 @@ describe("progress selectors", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 6, 11, 12, 0));
 
-    const store = {
-      ...progress([
-        completion("lesson-1", "2026-07-10"),
-        completion("lesson-2", "2026-07-11", "errors"),
-      ]),
-      concepts: {
-        ownership: {
-          conceptId: "ownership",
-          state: "introduced",
-          completedLessons: 1,
-          successfulReviews: 0,
-          lastPracticedAt: null,
-          nextReviewAt: null,
-        },
-        errors: {
-          conceptId: "errors",
-          state: "introduced",
-          completedLessons: 2,
-          successfulReviews: 0,
-          lastPracticedAt: null,
-          nextReviewAt: null,
-        },
-      },
-    } as unknown as ProgressStore;
+    const store = progress([
+      completion("lesson-1", "2026-07-10"),
+      completion("lesson-2", "2026-07-11", "errors"),
+    ]);
 
     expect(getProgressSummary(store)).toEqual({
       currentStreak: 2,
@@ -148,10 +117,9 @@ describe("progress selectors", () => {
 describe("progress store", () => {
   it("loads empty progress and rejects malformed progress records", () => {
     expect(loadProgress()).toMatchObject({
-      version: 1,
+      version: 2,
       attempts: [],
       completions: [],
-      concepts: {},
     });
     expect(isProgressStore({ version: 1 })).toBe(false);
     expect(isProgressStore(progress())).toBe(true);
@@ -160,35 +128,21 @@ describe("progress store", () => {
   it("rejects contradictory attempts, invalid calendar dates, and negative counters", () => {
     const completedAt = "2026-07-11T12:00:00.000Z";
     const validAttempt = {
-      id: "lesson-1:attempt",
       lessonId: "lesson-1",
       startedAt: "2026-07-11T11:00:00.000Z",
-      completedAt,
-      status: "completed" as const,
       validationAttempts: 1,
       hintsRevealed: 0,
-      durationSeconds: 3600,
     };
     const valid = {
       ...progress(),
       attempts: [validAttempt],
       completions: [completion("lesson-1", "2026-07-11")],
-      concepts: {
-        ownership: {
-          conceptId: "ownership",
-          state: "introduced" as const,
-          completedLessons: 1,
-          successfulReviews: 0,
-          lastPracticedAt: completedAt,
-          nextReviewAt: null,
-        },
-      },
-    };
+    } as ProgressStore;
 
     expect(isProgressStore(valid)).toBe(true);
     expect(isProgressStore({
       ...valid,
-      attempts: [{ ...validAttempt, status: "in_progress", completedAt }],
+      attempts: [validAttempt, validAttempt],
     })).toBe(false);
     expect(isProgressStore({
       ...valid,
@@ -199,6 +153,76 @@ describe("progress store", () => {
       completions: [{ ...valid.completions[0], localDate: "2026-02-31" }],
     })).toBe(false);
     expect(isProgressStore({ ...valid, createdAt: "1" })).toBe(false);
+  });
+
+  it("migrates v1 activity while preserving attempts and completions", () => {
+    const completedAt = "2026-07-11T12:00:00.000Z";
+    const v1 = {
+      version: 1,
+      createdAt: "2026-07-11T11:00:00.000Z",
+      updatedAt: completedAt,
+      attempts: [{
+        id: "lesson-1:legacy",
+        lessonId: "lesson-1",
+        startedAt: "2026-07-11T11:00:00.000Z",
+        completedAt,
+        status: "completed",
+        validationAttempts: 3,
+        hintsRevealed: 2,
+        durationSeconds: 3600,
+      }],
+      completions: [completion("lesson-1", "2026-07-11")],
+      concepts: {
+        ownership: {
+          conceptId: "ownership",
+          state: "introduced",
+          completedLessons: 1,
+          successfulReviews: 0,
+          lastPracticedAt: completedAt,
+          nextReviewAt: null,
+        },
+      },
+    };
+
+    expect(normalizeProgressStore(v1)).toEqual({
+      version: 2,
+      createdAt: v1.createdAt,
+      updatedAt: v1.updatedAt,
+      attempts: [{
+        lessonId: "lesson-1",
+        startedAt: "2026-07-11T11:00:00.000Z",
+        validationAttempts: 3,
+        hintsRevealed: 2,
+      }],
+      completions: v1.completions,
+    });
+
+    window.localStorage.setItem("rust-daily:v1:progress", JSON.stringify(v1));
+    expect(readProgress()).toMatchObject({
+      ok: true,
+      progress: {
+        version: 2,
+        attempts: [{
+          lessonId: "lesson-1",
+          validationAttempts: 3,
+          hintsRevealed: 2,
+        }],
+        completions: v1.completions,
+      },
+    });
+
+    recordValidationAttempt("lesson-1", new Date(completedAt));
+    expect(JSON.parse(
+      window.localStorage.getItem("rust-daily:v1:progress") ?? "{}",
+    )).toMatchObject({
+      version: 2,
+      attempts: [{
+        lessonId: "lesson-1",
+        validationAttempts: 4,
+        hintsRevealed: 2,
+      }],
+      completions: v1.completions,
+    });
   });
 
   it("does not overwrite invalid persisted progress during an update", () => {
@@ -229,24 +253,18 @@ describe("progress store", () => {
         files: [],
         hints: [],
         completionExplanation: "Done",
+        validation: { mode: "self-check" },
       },
-      concept,
       completed,
     );
 
     expect(firstCompletion.completedNow).toBe(true);
     expect(firstCompletion.progress.attempts[0]).toMatchObject({
       lessonId: "lesson-1",
-      status: "completed",
       validationAttempts: 1,
       hintsRevealed: 2,
-      durationSeconds: 90,
     });
     expect(firstCompletion.progress.completions).toHaveLength(1);
-    expect(firstCompletion.progress.concepts.ownership).toMatchObject({
-      completedLessons: 1,
-      state: "introduced",
-    });
 
     const duplicate = recordLessonCompletion(
       {
@@ -255,8 +273,8 @@ describe("progress store", () => {
         files: [],
         hints: [],
         completionExplanation: "Done",
+        validation: { mode: "self-check" },
       },
-      concept,
       completed,
     );
 

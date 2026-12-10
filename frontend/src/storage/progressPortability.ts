@@ -1,11 +1,11 @@
-import { isProgressStore } from "../progress/progressStore";
+import { normalizeProgressStore } from "../progress/progressStore";
 import type { ProgressStore } from "../types/progress";
 
 const EXPORT_KIND = "rust-daily-progress-export";
 
 type ProgressExport = {
   kind: typeof EXPORT_KIND;
-  version: 1;
+  version: 2;
   exportedAt: string;
   progress: ProgressStore;
 };
@@ -18,7 +18,7 @@ const createProgressExport = (
   now = new Date(),
 ): ProgressExport => ({
   kind: EXPORT_KIND,
-  version: 1,
+  version: 2,
   exportedAt: now.toISOString(),
   progress,
 });
@@ -48,7 +48,10 @@ export const downloadProgressExport = (
 };
 
 const getWrappedProgress = (value: Record<string, unknown>) =>
-  value.kind === EXPORT_KIND && value.version === 1 ? value.progress : null;
+  value.kind === EXPORT_KIND &&
+  (value.version === 1 || value.version === 2)
+    ? value.progress
+    : null;
 
 const parseWrappedProgressPayload = (value: unknown) => {
   if (!isRecord(value)) {
@@ -57,11 +60,11 @@ const parseWrappedProgressPayload = (value: unknown) => {
 
   const progress = getWrappedProgress(value);
 
-  return isProgressStore(progress) ? progress : null;
+  return normalizeProgressStore(progress);
 };
 
 const parseProgressPayload = (value: unknown): ProgressStore | null =>
-  isProgressStore(value) ? value : parseWrappedProgressPayload(value);
+  normalizeProgressStore(value) ?? parseWrappedProgressPayload(value);
 
 const parseProgressExportJson = (raw: string): ProgressStore | null => {
   try {

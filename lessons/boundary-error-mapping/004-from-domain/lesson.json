@@ -35,8 +35,7 @@
     },
     {
       "level": 3,
-      "body": "The wrapped value remains the standard error source.",
-      "solutionCode": "use thiserror::Error;\n\n#[non_exhaustive]\n#[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]\npub enum CreateOrderError {\n    #[error(\"order must contain at least one line\")]\n    EmptyOrder,\n    #[error(\"order line quantity must be positive\")]\n    InvalidQuantity,\n}\n\n#[non_exhaustive]\n#[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]\npub enum RepositoryError {\n    #[error(\"repository is unavailable\")]\n    Unavailable,\n    #[error(\"order conflicts with existing data\")]\n    Conflict,\n}\n\n#[non_exhaustive]\n#[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]\npub enum CreateOrderUseCaseError {\n    #[error(transparent)]\n    Domain(#[from] CreateOrderError),\n    #[error(transparent)]\n    Repository(#[from] RepositoryError),\n}"
+      "body": "The wrapped value remains the standard error source."
     }
   ],
   "completionExplanation": "Use-case code can now use ? for both lower-layer error types without handwritten conversion boilerplate.",

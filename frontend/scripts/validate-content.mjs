@@ -13,7 +13,6 @@ import {
   validateRunnerPathLimits,
 } from "./curriculum/shared.mjs";
 
-const LESSONS_PATH = new URL("../src/content/lessons.json", import.meta.url);
 const LESSON_INDEX_PATH = new URL("../src/content/lessonIndex.json", import.meta.url);
 const LESSON_DETAILS_DIR = new URL("../public/content/lessons/", import.meta.url);
 const CONCEPTS_PATH = new URL("../src/content/concepts.json", import.meta.url);
@@ -714,7 +713,7 @@ const validateLessonIndexParity = (errors, lessons, lessonIndex) => {
     const actual = pickFields(indexLesson, LESSON_INDEX_FIELDS);
 
     if (!jsonEqual(actual, expected)) {
-      push(errors, `${lesson.id} index entry does not match lessons.json.`);
+      push(errors, `${lesson.id} index entry does not match generated lesson data.`);
     }
   });
 };
@@ -735,7 +734,7 @@ const validateLessonDetailRecord = (errors, lesson, response) => {
   const actualFields = pickFields(detail, LESSON_DETAIL_FIELDS);
   const expectedFields = pickFields(expectedDetail, LESSON_DETAIL_FIELDS);
   if (!jsonEqual(actualFields, expectedFields)) {
-    push(errors, `${lesson.id} detail file does not match lessons.json.`);
+    push(errors, `${lesson.id} detail file does not match generated lesson data.`);
   }
 };
 
@@ -800,8 +799,12 @@ const validateContent = async (lessons, concepts, lessonIndex) => {
 };
 
 const main = async () => {
-  const lessons = await readJson(LESSONS_PATH);
   const lessonIndex = await readJson(LESSON_INDEX_PATH);
+  const lessonDetails = await readLessonDetails(lessonIndex);
+  const lessons = lessonIndex.map((lesson) => ({
+    ...lesson,
+    ...lessonDetails[lesson.id]?.detail,
+  }));
   const concepts = await readJson(CONCEPTS_PATH);
   const errors = await validateContent(lessons, concepts, lessonIndex);
 

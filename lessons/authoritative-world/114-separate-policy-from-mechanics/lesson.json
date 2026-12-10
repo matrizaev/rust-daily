@@ -60,8 +60,7 @@
     },
     {
       "level": 3,
-      "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use crate::{Intent, Liveness, Observation, ObservedLife};\n\npub fn decide_attack(observation: &Observation) -> Option<Intent> {\n    let own = observation.own;\n    let target = observation.target;\n    (matches!(own.life, ObservedLife::Alive(_))\n        && target.liveness == Liveness::Alive\n        && own.id != target.id\n        && own.position.manhattan_distance(target.position) <= 1)\n        .then_some(Intent::Attack { target: target.id })\n}\n"
+      "body": "Reveal the authored implementation for this snapshot."
     }
   ],
   "completionExplanation": "Policy uses only a detached observation. Its result is a proposal, not a hit. The next lesson gives the host one public way to submit that proposal or a manually chosen intent.",

@@ -84,7 +84,7 @@ describe("LessonCompletion", () => {
 
 describe("LessonScreen completion navigation", () => {
     it("uses the current lesson's stored completion to show next lesson navigation", () => {
-        expect(recordLessonCompletion(lesson, concept).completedNow).toBe(true);
+        expect(recordLessonCompletion(lesson).completedNow).toBe(true);
         const progress = loadProgress();
         const onOpenLesson = vi.fn();
         const props = {

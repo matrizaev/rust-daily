@@ -35,8 +35,7 @@
     },
     {
       "level": 3,
-      "body": "A match expression is clearer than string comparisons for typed log levels.",
-      "solutionCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogView<'a> {\n    pub entries: &'a [LogEntry<'a>],\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum LogLevel {\n    Info,\n    Warn,\n    Error,\n}\n\npub fn alert_priority(level: LogLevel) -> u8 {\n    match level {\n        LogLevel::Info => 0,\n        LogLevel::Warn => 1,\n        LogLevel::Error => 2,\n    }\n}\n"
+      "body": "A match expression is clearer than string comparisons for typed log levels."
     }
   ],
   "completionExplanation": "Pattern matching keeps the alert queue policy exhaustive and visible. Adding a new log level later will naturally point maintainers at this decision.",

@@ -90,8 +90,7 @@
     },
     {
       "level": 3,
-      "body": "Implement TryFrom<InventoryRow> for InventoryObservation, then decode SqliteRow through InventoryRow::from_row and call try_into.",
-      "solutionCode": "use sqlx::{FromRow, sqlite::SqliteRow};\n\nuse crate::{\n    application::StorageFailure,\n    domain::{InventoryObservation, ItemId},\n};\n\n#[derive(FromRow)]\nstruct InventoryRow {\n    item_id: i64,\n    available: i64,\n}\n\nimpl TryFrom<InventoryRow> for InventoryObservation {\n    type Error = StorageFailure;\n\n    fn try_from(row: InventoryRow) -> Result<Self, Self::Error> {\n        let item_id = ItemId::new(row.item_id).ok_or(StorageFailure::InvalidStoredData)?;\n        let available = u32::try_from(row.available)\n            .map_err(|_| StorageFailure::InvalidStoredData)?;\n        Ok(InventoryObservation::new(item_id, available))\n    }\n}\n\npub fn decode_inventory_row(\n    row: SqliteRow,\n) -> Result<InventoryObservation, StorageFailure> {\n    let row = InventoryRow::from_row(&row).map_err(|_| StorageFailure::InvalidStoredData)?;\n    row.try_into()\n}\n"
+      "body": "Implement TryFrom<InventoryRow> for InventoryObservation, then decode SqliteRow through InventoryRow::from_row and call try_into."
     }
   ],
   "completionExplanation": "Malformed inventory data now stops at the row adapter; valid rows become domain observations for the same fulfillment flow. Next, decrement stock and insert the reservation together so neither write can commit alone.",

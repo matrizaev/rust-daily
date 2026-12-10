@@ -77,7 +77,6 @@ lessons/
   -> content:validate-source
   -> content:generate
   -> frontend/src/content/lessonIndex.json
-  -> frontend/src/content/lessons.json
   -> frontend/src/content/concepts.json
   -> frontend/public/content/lessons/<lesson-id>.json
 ```
@@ -85,8 +84,8 @@ lessons/
 The index contains lightweight navigation metadata. Full lesson details are
 separate files so the browser only loads them when needed. Author metadata,
 notes, and complete reference solution directories are removed from shipped
-lesson records. An explicitly authored final-hint solution snippet may be
-included.
+lesson records. The final hint's solution snippet is generated from the author
+solution file, so the source does not duplicate it.
 
 ### Project Snapshot Model
 

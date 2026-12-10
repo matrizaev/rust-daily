@@ -209,7 +209,6 @@ export function LessonScreen(props: LessonScreenProps) {
   } = props;
   const draft = useLessonDraft(lesson, draftId);
   const lessonProgress = useLessonProgress({
-    concept,
     lesson,
     onProgressChange,
     progress,

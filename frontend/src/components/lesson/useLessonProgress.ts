@@ -10,11 +10,10 @@ import {
   recordValidationAttempt,
   type ProgressWriteResult,
 } from "../../progress/progressStore";
-import type { Concept, Lesson } from "../../types/lesson";
+import type { Lesson } from "../../types/lesson";
 import type { ProgressStore } from "../../types/progress";
 
 type UseLessonProgressOptions = {
-  concept: Concept | null;
   lesson: Lesson;
   onProgressChange: () => void;
   progress: ProgressStore;
@@ -23,7 +22,6 @@ type UseLessonProgressOptions = {
 };
 
 export const useLessonProgress = ({
-  concept,
   lesson,
   onProgressChange,
   progress,
@@ -80,14 +78,14 @@ export const useLessonProgress = ({
       return;
     }
 
-    const completionResult = recordLessonCompletion(lesson, concept);
+    const completionResult = recordLessonCompletion(lesson);
 
     if (completionResult.completedNow) {
       setCompletedNow(true);
     }
 
     onProgressChange();
-  }, [concept, lesson, onProgressChange, recordProgress]);
+  }, [lesson, onProgressChange, recordProgress]);
 
   return {
     completedNow,

@@ -1,9 +1,5 @@
-import type { Concept, Lesson } from "../types/lesson";
+import type { Lesson } from "../types/lesson";
 import type {
-  ConceptProgress,
-  ConceptState,
-  IsoTimestamp,
-  ProgressAttemptId,
   ProgressStore,
 } from "../types/progress";
 import { toLocalDate } from "./date";
@@ -20,18 +16,11 @@ const touch = (progress: ProgressStore, now: Date): ProgressStore => ({
   updatedAt: nowIso(now),
 });
 
-const attemptId = (lessonId: string, now: Date) =>
-  `${lessonId}:${nowIso(now)}` as ProgressAttemptId;
-
 const createAttempt = (lessonId: string, now: Date) => ({
-  id: attemptId(lessonId, now),
   lessonId: progressLessonId(lessonId),
   startedAt: nowIso(now),
-  completedAt: null,
-  status: "in_progress" as const,
   validationAttempts: nonNegativeInteger(0),
   hintsRevealed: nonNegativeInteger(0),
-  durationSeconds: nonNegativeInteger(0),
 });
 
 const getAttemptIndex = (progress: ProgressStore, lessonId: string) =>
@@ -69,67 +58,8 @@ const updateAttempt = (
   };
 };
 
-const durationSeconds = (startedAt: string, completedAt: string) => {
-  const durationMs = Date.parse(completedAt) - Date.parse(startedAt);
-
-  return nonNegativeInteger(Math.max(0, Math.round(durationMs / 1000)));
-};
-
 const hasCompletion = (progress: ProgressStore, lessonId: string) =>
   progress.completions.some((completion) => completion.lessonId === lessonId);
-
-const initialConceptProgress = (conceptId: string): ConceptProgress => ({
-  conceptId: progressConceptId(conceptId),
-  state: "introduced",
-  completedLessons: nonNegativeInteger(0),
-  successfulReviews: nonNegativeInteger(0),
-  lastPracticedAt: null,
-  nextReviewAt: null,
-});
-
-const conceptState = (
-  completedLessons: number,
-  masteryThreshold: number,
-): ConceptState => {
-  if (completedLessons >= masteryThreshold) {
-    return "comfortable";
-  }
-
-  return completedLessons >= 2 ? "practicing" : "introduced";
-};
-
-const updateConceptProgress = (
-  progress: ProgressStore,
-  concept: Concept,
-  completedAt: IsoTimestamp,
-) => {
-  const current =
-    progress.concepts[concept.id] ?? initialConceptProgress(concept.id);
-  const completedLessons = nonNegativeInteger(current.completedLessons + 1);
-
-  return {
-    ...progress.concepts,
-    [concept.id]: {
-      ...current,
-      completedLessons,
-      lastPracticedAt: completedAt,
-      state: conceptState(completedLessons, concept.masteryThreshold),
-      nextReviewAt: null,
-    },
-  };
-};
-
-const completeAttempt = (
-  progress: ProgressStore,
-  lessonId: string,
-  completedAt: IsoTimestamp,
-) =>
-  updateAttempt(progress, lessonId, (attempt) => ({
-    ...attempt,
-    completedAt: attempt.completedAt ?? completedAt,
-    durationSeconds: durationSeconds(attempt.startedAt, completedAt),
-    status: "completed",
-  }));
 
 export const ensureLessonAttempt = (lessonId: string, now = new Date()) =>
   updateProgress((progress) =>
@@ -172,26 +102,24 @@ export const recordHintReveal = (
 
 export const recordLessonCompletion = (
   lesson: Lesson,
-  concept: Concept | null,
   now = new Date(),
 ) => {
   let completedNow = false;
   const result = updateProgress((current) => {
     const withAttempt = ensureAttempt(current, lesson.id, now);
 
-    if (hasCompletion(withAttempt, lesson.id) || !concept) {
+    if (hasCompletion(withAttempt, lesson.id)) {
       return touch(withAttempt, now);
     }
 
     completedNow = true;
     const completedAt = nowIso(now);
-    const completed = completeAttempt(withAttempt, lesson.id, completedAt);
 
     return touch(
       {
-        ...completed,
+        ...withAttempt,
         completions: [
-          ...completed.completions,
+          ...withAttempt.completions,
           {
             lessonId: progressLessonId(lesson.id),
             conceptId: progressConceptId(lesson.conceptId),
@@ -200,7 +128,6 @@ export const recordLessonCompletion = (
             timezoneOffsetMinutes: now.getTimezoneOffset(),
           },
         ],
-        concepts: updateConceptProgress(completed, concept, completedAt),
       },
       now,
     );
