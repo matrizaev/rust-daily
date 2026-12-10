@@ -1,6 +1,9 @@
 # Rust Daily Product Specification
 
-Status: current implementation and product contract.
+Status: source of truth for the implemented product and its supported
+workflows. Implementation and curriculum source files remain authoritative
+for their respective domains. Future features are specified temporarily when
+their implementation begins.
 
 ## 1. Product
 
@@ -13,23 +16,19 @@ ownership model. It is not a beginner tutorial. Lessons use small realistic
 APIs, domain types, errors, tests, and application boundaries instead of
 algorithm puzzles.
 
-The long-term curriculum target is 500 lessons. The implemented curriculum
-contains:
+The implemented curriculum contains:
 
-- 109 lessons;
-- 18 learning arcs;
-- 109 concepts;
+- 140 lessons;
+- 19 learning arcs;
+- 138 concepts;
 - schema V2 source content for every lesson;
 - structural browser checks and Cargo-backed tests for every lesson;
-- 71 `std`, 34 `advanced`, and 4 `advanced-db` Cargo-test steps;
-- 37 lessons with backend compile-fail validation, covering 56 public
+- 102 `std`, 34 `advanced`, and 4 `advanced-db` Cargo-test steps;
+- 51 lessons with backend compile-fail validation, covering 76 public
   compile-fail cases.
 
 The platform supports backend compile-fail validation for single-crate lessons
 that need to prove an invalid API use does not compile.
-
-The future curriculum direction is maintained in
-[FUTURE_ADVANCED_CONCEPTS_IMPLEMENTATION_PLAN.md](FUTURE_ADVANCED_CONCEPTS_IMPLEMENTATION_PLAN.md).
 
 ## 2. Intended Outcome
 
@@ -161,7 +160,7 @@ Solutions are never revealed automatically after failures.
 
 ### 5.1 Current Arcs
 
-The 109 implemented lessons cover:
+The 140 implemented lessons cover:
 
 | Arc | Lessons | Primary focus |
 | --- | ---: | --- |
@@ -183,6 +182,7 @@ The 109 implemented lessons cover:
 | `asteroids-domain` | 7 | Newtypes, state machines, typed entities, and a composed game update |
 | `validate-prepare-commit` | 5 | Validate requests, prepare state changes, and commit infallibly |
 | `intent-to-durable-outcome` | 7 | Pure policy, async ports, commit-time checks, SQLite, and response boundaries |
+| `authoritative-world` | 31 | Authority boundaries, deterministic mechanics, deferred work, and semantic outcomes |
 
 ### 5.2 Sequencing
 
@@ -457,6 +457,32 @@ respect reduced motion, expose validation state to assistive technology, and
 avoid horizontal page overflow. The editor and primary workflow must work on
 tablet and desktop layouts.
 
+### 8.5 Playground
+
+The `#playground` route is an ephemeral lesson surface outside the curriculum.
+Opening it without a payload provides a scratch Rust workspace. A shared link
+may provide one base64url-encoded public schema V2 `Lesson` in the `lesson`
+query parameter.
+
+Playground payloads are decoded and validated before rendering. The decoded
+payload is limited to 32 KiB and must follow the public runtime lesson schema,
+including exactly one editable artifact, safe unique paths, and supported
+validation modes. Invalid, duplicate, unsupported, or oversized payloads show a
+bounded error instead of falling back to a curriculum lesson.
+
+Playground reuses the lesson editor, read-only context, hints, completion
+explanation, browser checks, and existing backend validation path. It never
+creates curriculum attempts, hints, completions, concept state, or daily
+selection. Shared payloads store drafts under
+`playground:<payload-fingerprint>`; the scratch workspace uses
+`playground:scratch`. Identical payloads restore the same draft, while any
+content change selects a different one.
+
+The URL fragment is client-side state. It is not sent to the backend except
+for source and validation data from an explicit supported check. Playground
+links contain lesson code and must be treated as public, shareable, and
+tamperable rather than private or secure.
+
 ## 9. Persistence and Privacy
 
 The browser stores:
@@ -465,6 +491,8 @@ The browser stores:
 | --- | --- |
 | `rust-daily:v1:progress` | Attempts, completions, and concept state |
 | `rust-daily:v1:draft:<lesson-id>` | Draft source |
+| `rust-daily:v1:draft:playground:<fingerprint>` | Playground payload draft |
+| `rust-daily:v1:draft:playground:scratch` | Scratch Playground draft |
 | `rust-daily:v1:settings` | Display and editor preferences |
 
 The backend has no database and no account model. Submitted source exists in a
@@ -483,7 +511,43 @@ local drafts and progress.
 Cargo validation requires the backend. The current product does not claim
 offline compilation.
 
-## 11. Technical and Operational Boundaries
+## 11. Authoring And Contribution Harness
+
+Canonical curriculum source is stored under `lessons/`. Authors must not edit
+generated files under `frontend/src/content/` or
+`frontend/public/content/lessons/`. The root `scripts/curriculum/` commands are
+the supported authoring interface:
+
+| Command | Current purpose |
+| --- | --- |
+| `plan-arc` | Validate and optionally write arc and concept planning metadata |
+| `scaffold-lesson` | Create the next source lesson from supported presets, including continuity support and dry-run reports |
+| `review` | Run source, parity, solution, and rubric-oriented review checks |
+| `validate-source` | Validate canonical lesson source and author-owned metadata |
+| `validate-changed` | Validate the changed lesson set |
+| `changed-lessons` | Report lessons affected relative to a Git base |
+| `generate` | Generate runtime content; `--check` verifies parity without writes |
+| `check-generated` | Check parity, references, and generated runtime content |
+| `author-check` | Run the normal changed-work authoring gate |
+| `export-markdown` | Generate the derived curriculum reference at `docs/FULL_CURRICULUM.md` |
+
+`scripts/test-lesson-solutions.sh` supports targeted, whole-corpus, changed,
+parallel, and structured-output solution checks. `scripts/smoke-runner-all`
+provides the aggregate backend runner smoke gate. Pull requests use the same
+content and solution checks as local authoring, scoped to changed work where
+full-corpus execution would add unnecessary cost.
+
+Source validation enforces safe paths, one editable artifact, supported
+validation configuration, final-hint/reference-solution parity, active arc
+continuity, and deterministic curriculum quality checks. The
+[curriculum review rubric](CURRICULUM_REVIEW_RUBRIC.md) covers the judgment
+that cannot be reduced safely to deterministic validation.
+
+The root commands are authoritative. Older frontend npm aliases may remain for
+compatibility, but documentation and automation should call
+`scripts/curriculum/` directly.
+
+## 12. Technical and Operational Boundaries
 
 The implementation is divided into:
 
@@ -500,7 +564,7 @@ Detailed component and runtime flows are defined in
 Configuration is layered from `config/default.yaml`, an environment-specific
 YAML file, and `RUST_DAILY_*` environment overrides.
 
-## 12. Quality Gates
+## 13. Quality Gates
 
 A lesson change is complete only when:
 
@@ -526,7 +590,7 @@ and focused curriculum-script tests when harness code changes. Coverage and
 full-corpus lesson solution commands remain available as local or release
 confidence checks, but are not mandatory PR gates.
 
-## 13. Current Exclusions
+## 14. Current Exclusions
 
 Editing more than one artifact in a lesson is a permanent product non-goal.
 Multi-crate runner transport is also out of scope; future lessons may add
@@ -539,9 +603,11 @@ The current implementation does not include:
 - browser-based Rust compilation;
 - adaptive review scheduling;
 - notifications or analytics;
-- databases, migrations, benchmarks, trybuild-style diagnostics, FFI, or
+- external database services, benchmarks, trybuild-style diagnostics, FFI, or
   dedicated unsafe validation;
 - large multi-module capstone workspaces.
 
-These are deliberate future increments, not implied current capabilities.
+SQLite, migrations, and transaction exercises are supported only through the
+backend-controlled `advanced-db` dependency set and supplied single-crate
+fixtures. These are deliberate boundaries, not implied future capabilities.
 Multi-crate and procedural-macro workspace support remain out of scope.
