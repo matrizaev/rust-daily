@@ -1,0 +1,62 @@
+schema_version = 3
+
+[specs]
+active_globs = ["specs/*.md"]
+id_regex = '^specs/(?P<id>[0-9]+)(?:-[a-z0-9-]+)?\.md$'
+ordering = "numeric"
+selection = "next"
+
+[plan]
+path_template = ".spec-loop/plans/{spec_id}.md"
+
+[review.context]
+argv = ["git", "diff"]
+
+[[checks]]
+name = "backend-format"
+argv = ["cargo", "fmt", "--manifest-path", "backend/Cargo.toml", "--all", "--check"]
+timeout_seconds = 600
+
+[[checks]]
+name = "backend-lint"
+argv = ["make", "lint"]
+timeout_seconds = 1200
+
+[[checks]]
+name = "backend-test"
+argv = ["make", "test"]
+timeout_seconds = 1200
+
+[[checks]]
+name = "frontend-build"
+argv = ["npm", "--prefix", "frontend", "run", "build"]
+timeout_seconds = 1200
+
+[[checks]]
+name = "frontend-test"
+argv = ["npm", "--prefix", "frontend", "run", "test"]
+timeout_seconds = 1200
+
+[[checks]]
+name = "content-source"
+argv = ["scripts/curriculum/validate-source"]
+timeout_seconds = 1200
+
+[[checks]]
+name = "generated-parity"
+argv = ["scripts/curriculum/generate", "--check"]
+timeout_seconds = 1200
+
+[[checks]]
+name = "generated-content"
+argv = ["scripts/curriculum/check-generated"]
+timeout_seconds = 1200
+
+[[checks]]
+name = "changed-lesson-solutions"
+argv = ["scripts/test-lesson-solutions.sh", "--changed", "--jobs", "4", "--base", "origin/main"]
+timeout_seconds = 1800
+
+[agent]
+backend = "pi"
+executable = "pi"

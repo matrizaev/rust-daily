@@ -38,6 +38,21 @@ coverage output, and `*.tsbuildinfo`.
 - `scripts/curriculum/check-generated`: run generated parity, refs, and runtime content checks.
 - `scripts/test-lesson-solutions.sh lessons`: run all authored lesson solutions.
 
+## Spec Loop
+
+Active implementation specifications live under `specs/` and use numbered
+Markdown names such as `specs/001-feature-name.md`. Spec Loop is configured by
+the schema-v3 `.spec-loop.toml` profile, uses the Pi backend, and stores reviewed
+plans under `.spec-loop/plans/`. A spec is temporary implementation input; fold
+its durable behavior into maintained code and documentation, then remove it
+after the work ships.
+
+Plans and feature specs are temporary artifacts and must not be kept in
+version control. Existing maintained documentation, including files under
+`docs/`, is the source of truth for the current implemented state. After work
+ships, update that documentation and remove the corresponding plan and spec;
+do not retain them as historical records.
+
 ## Lesson Authoring Rules
 Author lessons under `lessons/` and regenerate frontend content; do not edit
 generated lesson JSON directly as the source of truth. A lesson may compile a
