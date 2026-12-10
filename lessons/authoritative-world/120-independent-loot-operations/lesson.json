@@ -75,8 +75,7 @@
     },
     {
       "level": 3,
-      "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use super::{ActionError, ActionOutcome, LootCollected, LootError, World};\nuse crate::{ActorId, ControllerId, Position};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Intent {\n    Attack { target: ActorId },\n    Move { destination: Position },\n}\n\nimpl World {\n    pub fn submit(\n        &mut self,\n        controller: ControllerId,\n        intent: Intent,\n    ) -> Result<ActionOutcome, ActionError> {\n        let source = self\n            .actor_for(controller)\n            .ok_or(ActionError::UnknownController)?;\n        self.execute_intent(source, intent)\n    }\n\n    fn execute_intent(\n        &mut self,\n        source: ActorId,\n        intent: Intent,\n    ) -> Result<ActionOutcome, ActionError> {\n        match intent {\n            Intent::Attack { target } => self.attack(source, target).map(ActionOutcome::Attack),\n            Intent::Move { destination } => self\n                .move_actor(source, destination)\n                .map(ActionOutcome::Movement),\n        }\n    }\n}\n\nimpl World {\n    pub fn collect_loot(\n        &mut self,\n        controller: ControllerId,\n        defeated: ActorId,\n    ) -> Result<LootCollected, LootError> {\n        let collector = self\n            .actor_for(controller)\n            .ok_or(LootError::UnknownController)?;\n        self.claim_loot(collector, defeated)\n    }\n}\n"
+      "body": "Reveal the authored implementation for this snapshot."
     }
   ],
   "completionExplanation": "ActorLife moves the potential drop into the dead state as part of the hit. Collection consumes that item only after its own authorization and validation. A rejected claim cannot undo a hit or consume the item.",

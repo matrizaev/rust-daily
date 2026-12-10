@@ -70,8 +70,7 @@
     },
     {
       "level": 3,
-      "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use super::{ActionError, ActionOutcome, World};\nuse crate::{ActorId, ControllerId, Position};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Intent {\n    Attack { target: ActorId },\n    Move { destination: Position },\n}\n\nimpl World {\n    pub fn submit(\n        &mut self,\n        controller: ControllerId,\n        intent: Intent,\n    ) -> Result<ActionOutcome, ActionError> {\n        let source = self\n            .actor_for(controller)\n            .ok_or(ActionError::UnknownController)?;\n        self.execute_intent(source, intent)\n    }\n\n    fn execute_intent(\n        &mut self,\n        source: ActorId,\n        intent: Intent,\n    ) -> Result<ActionOutcome, ActionError> {\n        match intent {\n            Intent::Attack { target } => self.attack(source, target).map(ActionOutcome::Attack),\n            Intent::Move { destination } => self\n                .move_actor(source, destination)\n                .map(ActionOutcome::Movement),\n        }\n    }\n}\n"
+      "body": "Reveal the authored implementation for this snapshot."
     }
   ],
   "completionExplanation": "Every controller-authored command now crosses the same public authority boundary. World resolves the assigned actor before dispatch, while private attack and movement mechanics retain their validation and outcomes. ActionOutcome carries that heterogeneous success without flattening typed ActionError failures, and policy remains an external intent producer rather than world policy.",

@@ -65,8 +65,7 @@
     },
     {
       "level": 3,
-      "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use super::{ActionError, World};\nuse crate::{ActorId, ControllerId};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Intent {\n    Attack { target: ActorId },\n}\n\nimpl World {\n    pub fn submit(&mut self, controller: ControllerId, intent: Intent) -> Result<(), ActionError> {\n        let source = self\n            .actor_for(controller)\n            .ok_or(ActionError::UnknownController)?;\n        self.execute_intent(source, intent)\n    }\n\n    fn execute_intent(&mut self, source: ActorId, intent: Intent) -> Result<(), ActionError> {\n        match intent {\n            Intent::Attack { target } => self.attack(source, target),\n        }\n    }\n}\n"
+      "body": "Reveal the authored implementation for this snapshot."
     }
   ],
   "completionExplanation": "A policy can propose the same intent as a human without special access to the world. Both submit under their assigned ControllerId, which identifies a controller but does not authenticate it. The trusted host must bind callers to their identities; the simulation resolves the actor and owns every gameplay decision.",

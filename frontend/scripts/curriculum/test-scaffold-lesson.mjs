@@ -209,17 +209,11 @@ const assertCommonLessonShape = async (root, presetId) => {
   const testFiles = lesson.files.filter((file) => file.role === "test");
   const backend = backendStep(lesson);
   const notes = await readFile(join(lessonDir(root, presetId), "notes.md"), "utf8");
-  const solution = await readFile(
-    join(lessonDir(root, presetId), "solution", editableFiles[0]?.path ?? "src/lib.rs"),
-    "utf8",
-  );
-  const finalHint = lesson.hints.at(-1);
-
   assert(editableFiles.length === 1, `${presetId} must have one editable file`);
   assert(editableFiles[0].path === "src/lib.rs", `${presetId} editable path mismatch`);
   assert(
-    finalHint?.solutionCode === solution,
-    `${presetId} final hint solutionCode must match generated solution`,
+    lesson.hints.every((hint) => !("solutionCode" in hint)),
+    `${presetId} source hints must not inline solution code`,
   );
   assert(
     testFiles.some((file) => file.path === "tests/public.rs"),

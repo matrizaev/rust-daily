@@ -105,8 +105,7 @@
     },
     {
       "level": 3,
-      "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ClientUpdate {\n    Health { actor: ActorId, remaining: u16 },\n    Defeated { actor: ActorId },\n}\n\npub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {\n    events\n        .iter()\n        .map(|event| match event.fact() {\n            CombatFact::DamageApplied { attack } => ClientUpdate::Health {\n                actor: attack.target(),\n                remaining: match attack.target_state() {\n                    PostHitState::Survived(health) => health.get(),\n                    PostHitState::Defeated => 0,\n                },\n            },\n            CombatFact::Defeated { actor } => ClientUpdate::Defeated { actor },\n        })\n        .collect()\n}\n"
+      "body": "Reveal the authored implementation for this snapshot."
     }
   ],
   "completionExplanation": "This projection is just a transformation. Removing a trait removes API and indirection without changing what callers get. Contrast the worker port, where two useful implementations actually coexist.",

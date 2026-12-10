@@ -1,6 +1,6 @@
 import { push } from "../lib/diagnostics.mjs";
 import { validateHintObject } from "../lib/lesson-helpers.mjs";
-import { isRecord, isString, normalizeSource } from "../lib/primitives.mjs";
+import { isRecord, isString } from "../lib/primitives.mjs";
 import { REQUIRED_LIB_PATH } from "../lib/path-rules.mjs";
 import {
   editablePath,
@@ -20,10 +20,7 @@ export const validateHints = (errors, lesson) => {
   );
 };
 
-const finalHint = (lesson) =>
-  Array.isArray(lesson.hints) ? lesson.hints[lesson.hints.length - 1] : null;
-
-const validateHintSolutionPlacement = (errors, lesson) => {
+const validateHintsDoNotInlineSolutions = (errors, lesson) => {
   if (!Array.isArray(lesson.hints)) {
     return;
   }
@@ -33,11 +30,11 @@ const validateHintSolutionPlacement = (errors, lesson) => {
       return;
     }
 
-    const hasSolutionCode = Object.hasOwn(hint, "solutionCode");
-    const isFinalHint = index === lesson.hints.length - 1;
-
-    if (hasSolutionCode && !isFinalHint) {
-      push(errors, `${lesson.id} hint ${index + 1} must not define solutionCode.`);
+    if (Object.hasOwn(hint, "solutionCode")) {
+      push(
+        errors,
+        `${lesson.id} hint ${index + 1} must not inline solutionCode; use author.solutionPath.`,
+      );
     }
   });
 };
@@ -57,7 +54,7 @@ export const validateAuthor = async (errors, lessonJsonPath, lesson) => {
   );
   await validateAuthorSolutionRoot(errors, lessonJsonPath, lesson);
   await validateEditableSolution(errors, lessonJsonPath, lesson);
-  await validateFinalHintSolution(errors, lessonJsonPath, lesson);
+  validateHintsDoNotInlineSolutions(errors, lesson);
 };
 
 const validateAuthorSolutionRoot = async (errors, lessonJsonPath, lesson) => {
@@ -95,65 +92,6 @@ const validateEditableSolution = async (errors, lessonJsonPath, lesson) => {
     ))
   ) {
     push(errors, `${lesson.id} editable file ${path} must have a matching solution file.`);
-  }
-};
-
-const hintHasStringSolution = (hint) => {
-  if (!isRecord(hint)) {
-    return false;
-  }
-
-  return Object.hasOwn(hint, "solutionCode") && typeof hint.solutionCode === "string";
-};
-
-const lessonHasAuthorSolutionRoot = (lesson) => {
-  if (!isRecord(lesson.author)) {
-    return false;
-  }
-
-  return isString(lesson.author.solutionPath);
-};
-
-const canCompareFinalHintSolution = (lesson, hint) =>
-  [
-    hintHasStringSolution(hint),
-    Boolean(editablePath(lesson)),
-    lessonHasAuthorSolutionRoot(lesson),
-  ].every(Boolean);
-
-const validateFinalHintHasSolution = (errors, lesson, hint) => {
-  if (isRecord(hint) && hintHasStringSolution(hint)) {
-    return true;
-  }
-
-  if (isRecord(hint)) {
-    push(errors, `${lesson.id} final hint must define solutionCode.`);
-  }
-
-  return false;
-};
-
-const validateFinalHintSolution = async (errors, lessonJsonPath, lesson) => {
-  const hint = finalHint(lesson);
-
-  validateHintSolutionPlacement(errors, lesson);
-
-  if (!validateFinalHintHasSolution(errors, lesson, hint)) {
-    return;
-  }
-
-  if (!canCompareFinalHintSolution(lesson, hint)) {
-    return;
-  }
-
-  const solution = await readSolution(lessonJsonPath, lesson);
-  const path = editablePath(lesson);
-
-  if (normalizeSource(hint.solutionCode) !== normalizeSource(solution)) {
-    push(
-      errors,
-      `${lesson.id} final hint solutionCode must match author solution for ${path}.`,
-    );
   }
 };
 

@@ -35,8 +35,7 @@
     },
     {
       "level": 3,
-      "body": "Use thiserror for the Display and Error implementations.",
-      "solutionCode": "use thiserror::Error;\n\n#[non_exhaustive]\n#[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]\npub enum CreateOrderError {\n    #[error(\"order must contain at least one line\")]\n    EmptyOrder,\n    #[error(\"order line quantity must be positive\")]\n    InvalidQuantity,\n}"
+      "body": "Use thiserror for the Display and Error implementations."
     }
   ],
   "completionExplanation": "The domain error is typed, readable, and designed for API evolution.",

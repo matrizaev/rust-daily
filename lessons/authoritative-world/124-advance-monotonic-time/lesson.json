@@ -85,8 +85,7 @@
     },
     {
       "level": 3,
-      "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use std::time::Duration;\n\nuse super::World;\n\npub const ATTACK_COOLDOWN: Duration = Duration::from_secs(2);\n\n#[derive(Default)]\npub(super) struct Cooldown {\n    ready_at: Duration,\n}\n\nimpl Cooldown {\n    pub(super) fn is_ready(&self, now: Duration) -> bool {\n        now >= self.ready_at\n    }\n\n    pub(super) fn after_attack(now: Duration) -> Option<Self> {\n        let ready_at = now.checked_add(ATTACK_COOLDOWN)?;\n        Some(Self { ready_at })\n    }\n}\n\nimpl World {\n    pub fn advance(&mut self, elapsed: Duration) -> Result<(), ClockOverflow> {\n        let next = self.now().checked_add(elapsed).ok_or(ClockOverflow)?;\n        self.time = Some(next);\n        Ok(())\n    }\n\n    pub fn now(&self) -> Duration {\n        self.time.unwrap_or_default()\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct ClockOverflow;\n"
+      "body": "Reveal the authored implementation for this snapshot."
     }
   ],
   "completionExplanation": "Monotonicity follows from adding a nonnegative duration or refusing to change time. Overflow remains distinct from a rejected action. The host clock used for measuring real elapsed time can stay outside the world.",

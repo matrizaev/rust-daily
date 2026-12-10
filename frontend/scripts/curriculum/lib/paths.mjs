@@ -9,12 +9,6 @@ export const LESSONS_ROOT = process.env.LESSONS_ROOT_OVERRIDE
   ? resolve(process.env.LESSONS_ROOT_OVERRIDE)
   : join(REPO_ROOT, "lessons");
 
-export const FRONTEND_LESSONS_PATH = join(
-  FRONTEND_DIR,
-  "src",
-  "content",
-  "lessons.json",
-);
 export const FRONTEND_LESSON_INDEX_PATH = join(
   FRONTEND_DIR,
   "src",

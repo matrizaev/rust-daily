@@ -49,7 +49,6 @@ describe("useLessonProgress in Playground mode", () => {
         const onProgressChange = vi.fn();
         const { result } = renderHook(() =>
             useLessonProgress({
-                concept: null,
                 lesson,
                 onProgressChange,
                 progress: {} as ProgressStore,

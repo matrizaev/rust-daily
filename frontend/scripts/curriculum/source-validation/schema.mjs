@@ -168,7 +168,7 @@ const validateLessonScalars = (errors, label, lesson) => {
 
 const validateLessonNestedFields = (errors, label, lesson) => {
   validateNestedRecords(errors, label, lesson.files, "file", new Set(["path", "role", "sourcePath"]));
-  validateNestedRecords(errors, label, lesson.hints, "hint", new Set(["level", "body", "solutionCode"]));
+  validateNestedRecords(errors, label, lesson.hints, "hint", new Set(["level", "body"]));
   reportUnknownFields(errors, `${label} author`, lesson.author, new Set(["solutionPath", "notesPath"]));
   validateStrictValidationShape(errors, `${label} validation`, lesson.validation);
 };

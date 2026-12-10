@@ -35,8 +35,7 @@
     },
     {
       "level": 3,
-      "body": "Quantities are small non-negative counts, so u32 is enough here.",
-      "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Item {\n    pub sku: String,\n    pub name: String,\n    pub quantity: u32,\n    pub reserved: u32,\n}"
+      "body": "Quantities are small non-negative counts, so u32 is enough here."
     }
   ],
   "completionExplanation": "The Item struct gives later helpers a clear vocabulary. Named fields make summary code easier to read than tuple positions.",

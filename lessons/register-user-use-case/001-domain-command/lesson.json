@@ -40,8 +40,7 @@
     },
     {
       "level": 3,
-      "body": "Keep src/domain.rs free of framework imports.",
-      "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq, Hash)]\npub struct EmailAddress(String);\n\nimpl EmailAddress {\n    pub fn new(value: impl Into<String>) -> Self {\n        Self(value.into())\n    }\n\n    pub fn as_str(&self) -> &str {\n        &self.0\n    }\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct RegisterUserCommand {\n    email: EmailAddress,\n    display_name: String,\n}\n\nimpl RegisterUserCommand {\n    pub fn new(email: EmailAddress, display_name: impl Into<String>) -> Self {\n        Self {\n            email,\n            display_name: display_name.into(),\n        }\n    }\n\n    pub fn email(&self) -> &EmailAddress {\n        &self.email\n    }\n\n    pub fn display_name(&self) -> &str {\n        &self.display_name\n    }\n}"
+      "body": "Keep src/domain.rs free of framework imports."
     }
   ],
   "completionExplanation": "The core register-user types are runtime-independent and can be reused by HTTP, jobs, or tests.",

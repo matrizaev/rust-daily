@@ -143,7 +143,6 @@ scripts/curriculum/generate --check
 ```
 
 2. Implement by generating into a temporary staging directory and comparing:
-   - `frontend/src/content/lessons.json`
    - `frontend/src/content/lessonIndex.json`
    - `frontend/src/content/concepts.json`
    - `frontend/src/content/contentRevision.json`

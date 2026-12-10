@@ -107,7 +107,7 @@ const lessonValidation = (options) => {
   };
 };
 
-const buildLessonJson = (options, solutionCode) => ({
+const buildLessonJson = (options) => ({
   schemaVersion: 2,
   id: options.lessonId,
   arcId: options.arc,
@@ -134,7 +134,6 @@ const buildLessonJson = (options, solutionCode) => ({
     {
       level: 3,
       body: placeholder("final hint before solution."),
-      solutionCode,
     },
   ],
   completionExplanation: placeholder("explain why the completed solution is idiomatic."),
@@ -220,7 +219,7 @@ const readonlyCopyWrites = async (options) =>
 export const buildWritePlan = async (options) => {
   const starterContent = await editableStarterContent(options);
   const solutionContent = await editableSolutionContent(options);
-  const lessonJson = buildLessonJson(options, solutionContent);
+  const lessonJson = buildLessonJson(options);
   const readonlyWrites = (await readonlyCopyWrites(options)).flat();
   const writes = [
     textWrite(join(options.lessonDir, "lesson.json"), `${JSON.stringify(lessonJson, null, 2)}\n`),

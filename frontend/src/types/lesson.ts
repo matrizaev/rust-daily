@@ -50,7 +50,7 @@ export type Lesson = {
   files: LessonFile[];
   hints: LessonHint[];
   completionExplanation: string;
-  validation?: LessonValidation;
+  validation: LessonValidation;
 };
 
 /** Lightweight lesson metadata loaded up front for navigation. */

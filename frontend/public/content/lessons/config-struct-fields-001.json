@@ -27,7 +27,7 @@
       {
         "level": 3,
         "body": "Booleans are fine for small binary flags such as TLS on or off.",
-        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Config {\n    pub service_url: String,\n    pub max_connections: usize,\n    pub use_tls: bool,\n}"
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Config {\n    pub service_url: String,\n    pub max_connections: usize,\n    pub use_tls: bool,\n}\n"
       }
     ],
     "completionExplanation": "The Config type gives the service one explicit setup object. Owned fields make the value easy to store without tying it to temporary input lifetimes.",

@@ -57,13 +57,8 @@ export const DEPENDENCY_SET_DETAILS = {
   },
 } satisfies Record<DependencySet, DependencySetDetails>;
 
-const validationSteps = (validation?: LessonValidation): LessonValidationStep[] => {
-  if (!validation) {
-    return [];
-  }
-
-  return validation.mode === "all" ? validation.validations : [validation];
-};
+const validationSteps = (validation: LessonValidation): LessonValidationStep[] =>
+  validation.mode === "all" ? validation.validations : [validation];
 
 const isBackendValidationStep = (
   validation: LessonValidationStep,
@@ -75,10 +70,10 @@ const isBackendValidationStep = (
   validation.mode === "backend-compile-fail";
 
 export const dependencySetForValidation = (
-  validation?: LessonValidation,
+  validation: LessonValidation,
 ): DependencySet =>
   validationSteps(validation).find(isBackendValidationStep)?.dependencySet ?? "std";
 
 export const dependencySetDetailsForValidation = (
-  validation?: LessonValidation,
+  validation: LessonValidation,
 ) => DEPENDENCY_SET_DETAILS[dependencySetForValidation(validation)];

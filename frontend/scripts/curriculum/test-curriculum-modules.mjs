@@ -146,7 +146,7 @@ const testBuildWritePlan = () =>
 
     assert.equal(lessonJson.id, "fixture-001");
     assert.equal(lessonJson.validation.validations.length, 3);
-    assert.equal(lessonJson.hints.at(-1).solutionCode, "pub fn solution() {}\n");
+    assert(!("solutionCode" in lessonJson.hints.at(-1)));
     assert(writePaths.some((path) => path.endsWith("lesson.json")));
     assert(writePaths.some((path) => path.endsWith("compile_fail/public_contract.rs")));
   });

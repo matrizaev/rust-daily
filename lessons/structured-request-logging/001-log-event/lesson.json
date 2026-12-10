@@ -35,8 +35,7 @@
     },
     {
       "level": 3,
-      "body": "Keep the message constant so fields remain queryable.",
-      "solutionCode": "pub fn log_request_received(request_id: &str) {\n    tracing::info!(\n        event_name = \"request.received\",\n        request_id = %request_id,\n        \"request received\"\n    );\n}"
+      "body": "Keep the message constant so fields remain queryable."
     }
   ],
   "completionExplanation": "The event now uses real tracing metadata instead of a custom log-record struct or interpolated string, and the test captures the emitted fields through a subscriber.",

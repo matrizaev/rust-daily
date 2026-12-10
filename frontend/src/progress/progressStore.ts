@@ -13,4 +13,4 @@ export {
   recordLessonCompletion,
   recordValidationAttempt,
 } from "./progressMutations";
-export { isProgressStore } from "./progressValidation";
+export { isProgressStore, normalizeProgressStore } from "./progressValidation";

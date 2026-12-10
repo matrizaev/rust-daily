@@ -35,8 +35,7 @@
     },
     {
       "level": 3,
-      "body": "Match FileRead { .. } in kind.",
-      "solutionCode": "use thiserror::Error;\n\n#[derive(Debug, Error)]\npub enum ConfigLoadError {\n    #[error(\"missing APP_PORT\")]\n    MissingEnvironment,\n    #[error(\"invalid APP_PORT\")]\n    InvalidPort,\n    #[error(\"failed to read config file\")]\n    FileRead {\n        #[source]\n        source: std::io::Error,\n    },\n}\n\nimpl ConfigLoadError {\n    pub fn kind(&self) -> &'static str {\n        match self {\n            Self::MissingEnvironment => \"missing_environment\",\n            Self::InvalidPort => \"invalid_port\",\n            Self::FileRead { .. } => \"file_read\",\n        }\n    }\n}"
+      "body": "Match FileRead { .. } in kind."
     }
   ],
   "completionExplanation": "The top-level config error keeps its stable message while preserving the concrete I/O cause in the standard error chain.",

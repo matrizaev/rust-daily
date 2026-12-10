@@ -85,8 +85,7 @@
     },
     {
       "level": 3,
-      "body": "Return ObservationMismatch first, then InsufficientObservedInventory; otherwise construct ReservationIntent with the command fields.",
-      "solutionCode": "use super::{InventoryObservation, PolicyRejection, ReservationCommand, ReservationIntent};\n\npub fn decide(\n    command: &ReservationCommand,\n    observation: &InventoryObservation,\n) -> Result<ReservationIntent, PolicyRejection> {\n    if command.item_id != observation.item_id {\n        return Err(PolicyRejection::ObservationMismatch);\n    }\n\n    if command.quantity.value() > observation.available {\n        return Err(PolicyRejection::InsufficientObservedInventory);\n    }\n\n    Ok(ReservationIntent {\n        item_id: command.item_id,\n        quantity: command.quantity,\n    })\n}\n"
+      "body": "Return ObservationMismatch first, then InsufficientObservedInventory; otherwise construct ReservationIntent with the command fields."
     }
   ],
   "completionExplanation": "The order for 3 fits the observed 5, so policy returns an intent. Nothing is reserved yet. Next, wire that proposal through the application service without letting a missing item or rejected request reach commit.",

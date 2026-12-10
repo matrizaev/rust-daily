@@ -105,8 +105,7 @@
     },
     {
       "level": 3,
-      "body": "Reveal the authored implementation for this snapshot.",
-      "solutionCode": "use crate::{ActorId, CombatConsequence, CombatFact, PostHitState};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ClientUpdate {\n    Health { actor: ActorId, remaining: u16 },\n    Defeated { actor: ActorId },\n}\n\npub trait CombatProjection {\n    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>);\n}\n\npub struct ClientProjection;\n\nimpl CombatProjection for ClientProjection {\n    fn render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>) {\n        output.push(match event.fact() {\n            CombatFact::DamageApplied { attack } => ClientUpdate::Health {\n                actor: attack.target(),\n                remaining: match attack.target_state() {\n                    PostHitState::Survived(health) => health.get(),\n                    PostHitState::Defeated => 0,\n                },\n            },\n            CombatFact::Defeated { actor } => ClientUpdate::Defeated { actor },\n        });\n    }\n}\n\nfn project_with<P: CombatProjection>(\n    events: &[CombatConsequence],\n    projection: P,\n) -> Vec<ClientUpdate> {\n    let mut output = Vec::with_capacity(events.len());\n    for event in events {\n        projection.render(event, &mut output);\n    }\n    output\n}\n\npub fn project_combat(events: &[CombatConsequence]) -> Vec<ClientUpdate> {\n    project_with(events, ClientProjection)\n}\n"
+      "body": "Reveal the authored implementation for this snapshot."
     }
   ],
   "completionExplanation": "The adapter no longer owns any defeat decision. A lethal damage fact alone still projects health, and only combat’s separate defeat fact projects a defeat notification. Removing the extra production path avoids both duplicate messages and a deduplication ledger.",

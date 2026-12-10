@@ -27,7 +27,7 @@
       {
         "level": 3,
         "body": "Keep numeric values as numbers instead of formatting them into text.",
-        "solutionCode": "pub fn log_request_received(request_id: &str) {\n    tracing::info!(\n        event_name = \"request.received\",\n        request_id = %request_id,\n        \"request received\"\n    );\n}\n\npub fn log_request_started(\n    request_id: &str,\n    user_id: Option<&str>,\n    attempt: u32,\n) {\n    tracing::info!(\n        event_name = \"request.started\",\n        request_id = %request_id,\n        user_id = user_id.unwrap_or(\"anonymous\"),\n        attempt,\n        \"request processing started\"\n    );\n}"
+        "solutionCode": "pub fn log_request_received(request_id: &str) {\n    tracing::info!(\n        event_name = \"request.received\",\n        request_id = %request_id,\n        \"request received\"\n    );\n}\n\npub fn log_request_started(\n    request_id: &str,\n    user_id: Option<&str>,\n    attempt: u32,\n) {\n    tracing::info!(\n        event_name = \"request.started\",\n        request_id = %request_id,\n        user_id = user_id.unwrap_or(\"anonymous\"),\n        attempt,\n        \"request processing started\"\n    );\n}\n"
       }
     ],
     "completionExplanation": "Request metadata is now queryable by stable field names across tracing backends.",

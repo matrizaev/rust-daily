@@ -5,11 +5,10 @@ export const createProgressStore = (now = new Date()): ProgressStore => {
   const timestamp = nowIso(now);
 
   return {
-    version: 1,
+    version: 2,
     createdAt: timestamp,
     updatedAt: timestamp,
     attempts: [],
     completions: [],
-    concepts: {},
   };
 };

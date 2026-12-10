@@ -27,7 +27,7 @@
       {
         "level": 3,
         "body": "Use &'a str for each borrowed text field.",
-        "solutionCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}"
+        "solutionCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}\n"
       }
     ],
     "completionExplanation": "Borrowed fields let the entry view point into existing text. The lifetime parameter states that the entry cannot outlive the data it references.",

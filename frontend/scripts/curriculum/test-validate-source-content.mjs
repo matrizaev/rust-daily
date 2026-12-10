@@ -53,7 +53,6 @@ const baseLesson = ({
   title,
   instructions,
   files,
-  solutionCode,
   checks,
 }) => ({
   schemaVersion: 2,
@@ -82,7 +81,6 @@ const baseLesson = ({
     {
       level: 3,
       body: "Final hint.",
-      solutionCode,
     },
   ],
   completionExplanation: "Fixture complete.",
@@ -152,7 +150,6 @@ const createFixtureState = () => ({
             sourcePath: "tests/public.rs",
           },
         ],
-        solutionCode: lessonOneSolution,
         checks: [
           {
             type: "source_includes",
@@ -187,7 +184,6 @@ const createFixtureState = () => ({
             sourcePath: "tests/public.rs",
           },
         ],
-        solutionCode: lessonTwoSolution,
         checks: [
           {
             type: "source_includes",
@@ -222,8 +218,6 @@ const applyRawTupleDetourFixture = (state) => {
   state.files.set("fixture-arc/002-next/starter/src/lib.rs", configDomainSolution);
   state.files.set("fixture-arc/002-next/starter/src/next.rs", rawTupleDetourSolution);
   state.files.set("fixture-arc/002-next/solution/src/next.rs", rawTupleDetourSolution);
-  state.lessons[0].lesson.hints[2].solutionCode = configDomainSolution;
-  state.lessons[1].lesson.hints[2].solutionCode = rawTupleDetourSolution;
 };
 
 const writeFixture = async (root, state) => {
@@ -424,9 +418,9 @@ const cases = [
     },
   },
   {
-    name: "final hint mismatch fails",
+    name: "inline final solution fails",
     expectPass: false,
-    expectedOutput: "fixture-001 final hint solutionCode must match author solution for src/lib.rs.",
+    expectedOutput: "fixture-001 hint 3 must not inline solutionCode; use author.solutionPath.",
     mutate: (state) => {
       state.lessons[0].lesson.hints[2].solutionCode = "pub fn wrong() {}\n";
     },
@@ -434,7 +428,7 @@ const cases = [
   {
     name: "non-final solutionCode fails",
     expectPass: false,
-    expectedOutput: "fixture-001 hint 1 must not define solutionCode.",
+    expectedOutput: "fixture-001 hint 1 must not inline solutionCode; use author.solutionPath.",
     mutate: (state) => {
       state.lessons[0].lesson.hints[0].solutionCode = lessonOneSolution;
     },
