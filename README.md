@@ -155,11 +155,11 @@ inventory and `scripts/smoke-runner-all --help` for aggregate options. Set
 
 ## Documentation
 
+- [Documentation index](docs/README.md)
 - [Product specification](docs/SPEC.md)
 - [System architecture](ARCHITECTURE.md)
 - [Production deployment](docs/DEPLOYMENT.md)
-- [Lessons 91-500 roadmap](docs/FUTURE_ADVANCED_CONCEPTS_IMPLEMENTATION_PLAN.md)
-- [The Authoritative World: December 2026 arc](docs/rust-daily-authoritative-world-arc-spec.md)
+- [Curriculum review rubric](docs/CURRICULUM_REVIEW_RUBRIC.md)
 
 ## Deployment
 

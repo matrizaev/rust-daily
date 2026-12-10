@@ -1,6 +1,6 @@
 # Curriculum Review Rubric
 
-Status: maintained authoring checklist for lessons 91-500.
+Status: maintained authoring checklist for new curriculum beyond lesson 140.
 
 ## Purpose
 
@@ -25,7 +25,7 @@ Each arc review should end in one of three states:
 Before reviewing individual lessons, confirm the arc:
 
 - has a clear final API, module, service, or behavior slice;
-- extends existing curriculum instead of repackaging lessons 1-90;
+- extends existing curriculum instead of repackaging implemented coverage;
 - builds toward work a Rust engineer could plausibly encounter in a real
   project, even when examples are intentionally small;
 - has 5-8 focused lessons unless there is a specific reason to differ;
