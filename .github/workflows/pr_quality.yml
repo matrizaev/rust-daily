@@ -40,7 +40,7 @@ jobs:
       - name: Test
         run: npm run test
       - name: Fallow dupes
-        run: yes | npx fallow dupes
+        run: yes | npx fallow duplication
       - name: Fallow dead code
         run: yes | npx fallow dead-code
       - name: Fallow health

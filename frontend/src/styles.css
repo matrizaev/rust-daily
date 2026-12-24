@@ -1205,6 +1205,7 @@ p {
 }
 
 .validation-panel {
+  min-width: 0;
   padding: 16px 18px;
   border-top: 1px solid var(--border);
   background: var(--surface);
@@ -1303,6 +1304,7 @@ p {
   font-size: 0.85rem;
   user-select: text;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .hint-heading {
