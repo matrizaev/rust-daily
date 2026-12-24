@@ -91,7 +91,7 @@ make coverage
 cd frontend
 npm run content:validate-source:test
 npm run build
-yes | npx fallow dupes
+yes | npx fallow duplication
 yes | npx fallow dead-code
 yes | npx fallow health
 

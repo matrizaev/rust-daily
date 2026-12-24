@@ -90,7 +90,7 @@ cd frontend && npm run content:validate-source:test
 ## Validation Expectations
 - Backend changes: run `make format`, `make lint`, and `make test`.
 - Frontend changes: run `cd frontend && npm run build`, `npm run test`, and the
-  required Fallow checks from `frontend/`: `yes | npx fallow dupes`,
+  required Fallow checks from `frontend/`: `yes | npx fallow duplication`,
   `yes | npx fallow dead-code`, and `yes | npx fallow health`.
 - Lesson/content changes: run the content pipeline and affected lesson solution
   tests listed above.

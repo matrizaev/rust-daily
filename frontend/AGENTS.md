@@ -77,7 +77,7 @@ For frontend code changes, run from `frontend/`:
 ```text
 npm run build
 npm run test
-yes | npx fallow dupes
+yes | npx fallow duplication
 yes | npx fallow dead-code
 yes | npx fallow health
 ```
