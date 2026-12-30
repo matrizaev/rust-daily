@@ -1,0 +1,1 @@
+The order now follows one path: observe, decide, commit once. The earlier stock read still cannot reserve anything by itself—a competing checkout may change availability before commit. Next, make that race deterministic and enforce the commit-time rule.

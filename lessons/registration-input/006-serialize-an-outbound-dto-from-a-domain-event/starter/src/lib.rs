@@ -1,0 +1,177 @@
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmailAddress {
+    value: String,
+}
+
+impl EmailAddress {
+    pub fn as_str(&self) -> &str {
+        &self.value
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EmailValidationError {
+    Empty,
+    MissingAt,
+    MissingDomain,
+}
+
+impl TryFrom<&str> for EmailAddress {
+    type Error = EmailValidationError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        if value.is_empty() {
+            return Err(EmailValidationError::Empty);
+        }
+
+        let (_local, domain) = value
+            .split_once('@')
+            .ok_or(EmailValidationError::MissingAt)?;
+
+        if domain.is_empty() {
+            return Err(EmailValidationError::MissingDomain);
+        }
+
+        Ok(Self {
+            value: value.to_owned(),
+        })
+    }
+}
+
+impl std::fmt::Display for EmailAddress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.value)
+    }
+}
+
+impl std::fmt::Display for EmailValidationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Empty => write!(f, "email address is empty"),
+            Self::MissingAt => write!(f, "email address is missing @"),
+            Self::MissingDomain => write!(f, "email address is missing a domain"),
+        }
+    }
+}
+
+impl std::error::Error for EmailValidationError {}
+
+impl std::str::FromStr for EmailAddress {
+    type Err = EmailValidationError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::try_from(value)
+    }
+}
+
+use serde::Deserialize;
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct RegisterUserDto {
+    pub email: Option<String>,
+    pub display_name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegisterUserCommand {
+    email: EmailAddress,
+    display_name: String,
+}
+
+impl RegisterUserCommand {
+    pub fn new(email: EmailAddress, display_name: impl Into<String>) -> Self {
+        Self {
+            email,
+            display_name: display_name.into(),
+        }
+    }
+
+    pub fn email(&self) -> &EmailAddress {
+        &self.email
+    }
+
+    pub fn display_name(&self) -> &str {
+        &self.display_name
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegisterUserValidationError {
+    MissingEmail,
+    MissingDisplayName,
+    EmptyEmail,
+    InvalidEmail(EmailValidationError),
+    EmptyDisplayName,
+}
+
+impl TryFrom<RegisterUserDto> for RegisterUserCommand {
+    type Error = RegisterUserValidationError;
+
+    fn try_from(value: RegisterUserDto) -> Result<Self, Self::Error> {
+        let email = value
+            .email
+            .ok_or(RegisterUserValidationError::MissingEmail)?;
+        let display_name = value
+            .display_name
+            .ok_or(RegisterUserValidationError::MissingDisplayName)?;
+        let email = email.trim();
+        let display_name = display_name.trim();
+
+        if email.is_empty() {
+            return Err(RegisterUserValidationError::EmptyEmail);
+        }
+
+        if display_name.is_empty() {
+            return Err(RegisterUserValidationError::EmptyDisplayName);
+        }
+
+        Ok(Self {
+            email: EmailAddress::try_from(email).map_err(RegisterUserValidationError::InvalidEmail)?,
+            display_name: display_name.to_owned(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct BulkRegisterDto {
+    pub users: Vec<RegisterUserDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BulkRegisterCommand {
+    commands: Vec<RegisterUserCommand>,
+}
+
+impl BulkRegisterCommand {
+    pub fn commands(&self) -> &[RegisterUserCommand] {
+        &self.commands
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BulkRegisterError {
+    EmptyBatch,
+    InvalidUser {
+        index: usize,
+        error: RegisterUserValidationError,
+    },
+}
+
+impl TryFrom<BulkRegisterDto> for BulkRegisterCommand {
+    type Error = BulkRegisterError;
+
+    fn try_from(value: BulkRegisterDto) -> Result<Self, Self::Error> {
+        if value.users.is_empty() {
+            return Err(BulkRegisterError::EmptyBatch);
+        }
+
+        let mut commands = Vec::with_capacity(value.users.len());
+        for (index, dto) in value.users.into_iter().enumerate() {
+            let command = RegisterUserCommand::try_from(dto)
+                .map_err(|error| BulkRegisterError::InvalidUser { index, error })?;
+            commands.push(command);
+        }
+
+        Ok(Self { commands })
+    }
+}

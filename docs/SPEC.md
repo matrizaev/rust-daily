@@ -18,13 +18,13 @@ algorithm puzzles.
 
 The implemented curriculum contains:
 
-- 140 lessons;
-- 19 learning arcs;
-- 138 concepts;
+- 167 lessons;
+- 15 learning arcs;
+- 167 concepts;
 - schema V2 source content for every lesson;
-- structural browser checks and Cargo-backed tests for every lesson;
-- 102 `std`, 34 `advanced`, and 4 `advanced-db` Cargo-test steps;
-- 51 lessons with backend compile-fail validation, covering 76 public
+- Cargo-backed tests for every lesson and structural checks in 99 lessons;
+- 127 `std`, 33 `advanced`, and 7 `advanced-db` Cargo-test steps;
+- 44 lessons with backend compile-fail validation, covering 68 public
   compile-fail cases.
 
 The platform supports backend compile-fail validation for single-crate lessons
@@ -113,7 +113,13 @@ This is a permanent product constraint, not a temporary UI limitation.
 
 Lessons within an arc evolve one active codebase.
 
-- A later starter begins from the previous lesson's solution.
+- New projects and new source files start with a comment. Learners write
+  every new piece of application code in the editable file.
+- Each later starter carries forward the complete authored reference project
+  from the previous lesson, including every file that becomes read-only.
+  Public tests and validation fixtures may be supplied separately.
+- Registration continues as one project across `registration-input`,
+  `register-user-use-case`, and `structured-request-logging`.
 - Earlier public behavior remains active unless the lesson explicitly teaches
   a migration.
 - Prior code must not be hidden in archived modules,
@@ -160,29 +166,25 @@ Solutions are never revealed automatically after failures.
 
 ### 5.1 Current Arcs
 
-The 140 implemented lessons cover:
+The 167 implemented lessons cover:
 
 | Arc | Lessons | Primary focus |
 | --- | ---: | --- |
-| `config-service` | 6 | Structs, defaults, validation, and borrowed lookup |
-| `parse-user` | 7 | Typed errors, sources, conversions, and parsing |
-| `inventory-summary` | 6 | Collections, folds, loops, iteration, and sorting |
-| `log-lines` | 5 | Borrowing, lifetimes, matching, `Cow`, and tests |
-| `request-api` | 6 | Consuming builders, `Default`, `Result`, and docs |
-| `email-address-value-object` | 6 | Private domain values and standard parsing traits |
-| `money-value-object` | 6 | Invariants, checked operations, and formatting |
-| `host-port-config` | 6 | Strong configuration types and composition |
-| `dto-conversions` | 6 | Serde DTOs and domain boundary conversions |
-| `collection-wrappers` | 6 | Borrowed, owned, and mutable iterator APIs |
-| `config-loader-errors` | 6 | `thiserror`, source chains, and application context |
-| `boundary-error-mapping` | 6 | Error translation and public API judgment |
-| `register-user-use-case` | 6 | Async ports, shared state, timeout, and Actix boundary |
-| `structured-request-logging` | 6 | `tracing`, spans, fields, redaction, and propagation |
-| `table-driven-domain-tests` | 6 | Tables, docs, property tests, and small macros |
-| `asteroids-domain` | 7 | Newtypes, state machines, typed entities, and a composed game update |
-| `validate-prepare-commit` | 5 | Validate requests, prepare state changes, and commit infallibly |
-| `intent-to-durable-outcome` | 7 | Pure policy, async ports, commit-time checks, SQLite, and response boundaries |
-| `authoritative-world` | 31 | Authority boundaries, deterministic mechanics, deferred work, and semantic outcomes |
+| `config-service` | 4 | Own service settings, override defaults and borrow the first usable configuration. |
+| `inventory-summary` | 4 | Query stock records without consuming the input or allocating owned names. |
+| `parse-user` | 6 | Construct the row parser, preserve parse failures and test the public conversions. |
+| `log-lines` | 5 | Borrow entries, classify alerts and allocate only when normalizing text. |
+| `money-value-object` | 11 | Use checked monetary arithmetic and protect a percentage policy with examples and properties. |
+| `request-api` | 4 | Turn incomplete request data into typed requests through one validation path. |
+| `collection-wrappers` | 5 | Design a collection that supports shared, mutable and consuming iteration. |
+| `host-port-config` | 8 | Validate hosts and ports, load external settings and preserve failure context. |
+| `registration-input` | 6 | Build an address, then convert individual and bulk JSON requests into checked commands. |
+| `register-user-use-case` | 10 | Implement the repository, coordinate duplicate checks and translate typed failures into responses. |
+| `structured-request-logging` | 5 | Capture structured outcomes and protect secrets in the registration service. |
+| `asteroids-domain` | 21 | Implement motion, state transitions, projectile lifetimes and a repeatable simulation tick. |
+| `validate-prepare-commit` | 10 | Build a ledger, resolve failures before mutation and commit through exclusive access. |
+| `intent-to-durable-outcome` | 15 | Validate a reservation, recheck stock inside a transaction and publish committed receipts. |
+| `authoritative-world` | 53 | Build a simulation from an empty world through combat, navigation and ordered turn reports. |
 
 ### 5.2 Sequencing
 

@@ -1,0 +1,65 @@
+{
+  "id": "check-transfer-inputs-before-lookup-155",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "In src/request.rs, define TransferRequest::new(source: AccountId, destination: AccountId, amount_cents: u64). Add TransferRequestError with SameAccount and ZeroAmount. Derive Debug, Clone, Copy, PartialEq and Eq for both types. Implement validate(&self) -> Result<NonZeroU64, TransferRequestError>. Reject equal IDs first, then zero.",
+    "files": [
+      {
+        "path": "src/account.rs",
+        "role": "readonly",
+        "content": "use crate::{AccountId, Money};\nuse std::collections::HashSet;\n\n/// Returned when a ledger is built from entries that repeat an account ID.\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct DuplicateAccount(AccountId);\n\nimpl DuplicateAccount {\n    pub const fn id(self) -> AccountId {\n        self.0\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub(super) struct Account {\n    pub(super) id: AccountId,\n    pub(super) balance: Money,\n}\n\n/// The in-memory account store that later lessons mutate.\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Ledger {\n    pub(super) accounts: Vec<Account>,\n}\n\nimpl Ledger {\n    /// Build a ledger, rejecting an entry that repeats an account ID.\n    pub fn try_new(\n        entries: impl IntoIterator<Item = (AccountId, Money)>,\n    ) -> Result<Self, DuplicateAccount> {\n        let mut ids = HashSet::new();\n        let mut accounts = Vec::new();\n\n        for (id, balance) in entries {\n            if !ids.insert(id) {\n                return Err(DuplicateAccount(id));\n            }\n            accounts.push(Account { id, balance });\n        }\n\n        Ok(Self { accounts })\n    }\n\n    /// The balance of one account, if this ledger holds it.\n    pub fn balance(&self, id: AccountId) -> Option<Money> {\n        self.accounts\n            .iter()\n            .find(|account| account.id == id)\n            .map(|account| account.balance)\n    }\n}\n"
+      },
+      {
+        "path": "src/request.rs",
+        "role": "editable",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "src/preparation.rs",
+        "role": "readonly",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "src/commit.rs",
+        "role": "readonly",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "src/pipeline.rs",
+        "role": "readonly",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "src/lib.rs",
+        "role": "readonly",
+        "content": "/// Identifies one account held by the ledger.\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct AccountId(u32);\n\nimpl AccountId {\n    pub const fn new(value: u32) -> Self {\n        Self(value)\n    }\n\n    pub const fn value(self) -> u32 {\n        self.0\n    }\n}\n\n/// An amount in whole cents. Money carries no sign; direction comes from the\n/// transfer that moves it.\n#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]\npub struct Money(u64);\n\nimpl Money {\n    pub const fn from_cents(cents: u64) -> Self {\n        Self(cents)\n    }\n\n    pub const fn cents(self) -> u64 {\n        self.0\n    }\n}\n\nmod account;\npub use account::*;\nmod request;\npub use request::*;\nmod preparation;\npub use preparation::*;\nmod commit;\npub use commit::*;\nmod pipeline;\npub use pipeline::*;\n"
+      },
+      {
+        "role": "test",
+        "path": "tests/contract.rs",
+        "content": "use rust_daily_lesson::*;\n#[test]\nfn contract() {\n    let a = AccountId::new(1);\n    let b = AccountId::new(2);\n    let check = |to, v| TransferRequest::new(a, to, v).validate();\n    assert_eq!(check(a, 0), Err(TransferRequestError::SameAccount));\n    assert_eq!(check(b, 0), Err(TransferRequestError::ZeroAmount));\n    assert_eq!(check(b, 2).unwrap().get(), 2);\n}\n\n#[test]\nfn rejects_self_transfers_even_for_a_positive_amount() {\n    let a = AccountId::new(3);\n    let b = AccountId::new(4);\n    assert_eq!(\n        TransferRequest::new(a, a, 1).validate(),\n        Err(TransferRequestError::SameAccount)\n    );\n    assert_eq!(\n        TransferRequest::new(a, b, u64::MAX)\n            .validate()\n            .unwrap()\n            .get(),\n        u64::MAX\n    );\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Do not look up balances during request validation."
+      },
+      {
+        "level": 2,
+        "body": "Use NonZeroU64::new followed by ok_or to return a checked amount."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "use crate::AccountId;\nuse std::num::NonZeroU64;\n\n/// A transfer exactly as the caller supplied it.\n///\n/// A request can still describe work the domain must never execute: a transfer\n/// to the same account or a transfer of nothing.\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct TransferRequest {\n    source: AccountId,\n    destination: AccountId,\n    amount_cents: u64,\n}\n\nimpl TransferRequest {\n    pub const fn new(source: AccountId, destination: AccountId, amount_cents: u64) -> Self {\n        Self {\n            source,\n            destination,\n            amount_cents,\n        }\n    }\n}\n\n/// The request-only reasons a transfer must not be executed.\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum TransferRequestError {\n    SameAccount,\n    ZeroAmount,\n}\n\nimpl TransferRequest {\n    pub fn validate(&self) -> Result<NonZeroU64, TransferRequestError> {\n        if self.source == self.destination {\n            return Err(TransferRequestError::SameAccount);\n        }\n        NonZeroU64::new(self.amount_cents).ok_or(TransferRequestError::ZeroAmount)\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "Validation produces a positive amount without yet authorizing a change to either account.",
+    "validation": {
+      "mode": "backend-cargo-test",
+      "timeoutMs": 10000,
+      "dependencySet": "std"
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "id": "consume-a-wrapper-with-owned-intoiterator-035",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Implement IntoIterator for OrderLines, yielding owned OrderLine values through std::vec::IntoIter<OrderLine>. Use the consuming iterator in into_skus(lines: OrderLines) -> Vec<String>. Move each SKU without cloning and preserve order and duplicates.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct OrderLine {\n    pub sku: String,\n    pub quantity: u32,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct OrderLines {\n    lines: Vec<OrderLine>,\n}\n\nimpl OrderLines {\n    pub fn new(lines: Vec<OrderLine>) -> Self {\n        Self { lines }\n    }\n\n    pub fn len(&self) -> usize {\n        self.lines.len()\n    }\n\n    pub fn is_empty(&self) -> bool {\n        self.lines.is_empty()\n    }\n\n    pub fn as_slice(&self) -> &[OrderLine] {\n        &self.lines\n    }\n}\n\nimpl OrderLines {\n    pub fn iter(&self) -> std::slice::Iter<'_, OrderLine> {\n        self.lines.iter()\n    }\n}\n\nimpl<'a> IntoIterator for &'a OrderLines {\n    type Item = &'a OrderLine;\n    type IntoIter = std::slice::Iter<'a, OrderLine>;\n\n    fn into_iter(self) -> Self::IntoIter {\n        self.iter()\n    }\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{OrderLine, OrderLines};\n\n#[test]\nfn owned_iteration_moves_lines_out() {\n    let lines = OrderLines::new(vec![OrderLine {\n        sku: \"A\".to_owned(),\n        quantity: 2,\n    }]);\n    let iter: std::vec::IntoIter<OrderLine> = lines.into_iter();\n    let skus: Vec<String> = iter.map(|line| line.sku).collect();\n\n    assert_eq!(skus, vec![\"A\".to_owned()]);\n}\n"
+      },
+      {
+        "path": "tests/behavior.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    let lines = OrderLines::new(vec![OrderLine{sku:\"A\".into(),quantity:2}]);\n    assert_eq!((&lines).into_iter().count(),1);\n    let owned: Vec<OrderLine> = lines.into_iter().collect();\n    assert_eq!(owned[0].sku,\"A\");\n}\n"
+      },
+      {
+        "role": "test",
+        "path": "tests/contract.rs",
+        "content": "use rust_daily_lesson::{OrderLine, OrderLines};\n#[test]\nfn consumes_skus_in_order_without_reallocating_them() {\n    let rows = OrderLines::new(\n        [\"X\", \"Y\", \"X\"]\n            .into_iter()\n            .map(|sku| OrderLine {\n                sku: sku.to_owned(),\n                quantity: 1,\n            })\n            .collect(),\n    );\n    let pointers: Vec<_> = rows.as_slice().iter().map(|row| row.sku.as_ptr()).collect();\n    let skus: Vec<String> = rust_daily_lesson::into_skus(rows);\n    assert_eq!(skus, [\"X\", \"Y\", \"X\"]);\n    assert_eq!(\n        skus.iter().map(|sku| sku.as_ptr()).collect::<Vec<_>>(),\n        pointers\n    );\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Owned IntoIterator should consume self."
+      },
+      {
+        "level": 2,
+        "body": "The item type is OrderLine, not &OrderLine."
+      },
+      {
+        "level": 3,
+        "body": "Move the inner Vec into its own iterator.",
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct OrderLine {\n    pub sku: String,\n    pub quantity: u32,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct OrderLines {\n    lines: Vec<OrderLine>,\n}\n\nimpl OrderLines {\n    pub fn new(lines: Vec<OrderLine>) -> Self {\n        Self { lines }\n    }\n\n    pub fn len(&self) -> usize {\n        self.lines.len()\n    }\n\n    pub fn is_empty(&self) -> bool {\n        self.lines.is_empty()\n    }\n\n    pub fn as_slice(&self) -> &[OrderLine] {\n        &self.lines\n    }\n}\n\nimpl OrderLines {\n    pub fn iter(&self) -> std::slice::Iter<'_, OrderLine> {\n        self.lines.iter()\n    }\n}\n\nimpl IntoIterator for OrderLines {\n    type Item = OrderLine;\n    type IntoIter = std::vec::IntoIter<OrderLine>;\n\n    fn into_iter(self) -> Self::IntoIter {\n        self.lines.into_iter()\n    }\n}\n\nimpl<'a> IntoIterator for &'a OrderLines {\n    type Item = &'a OrderLine;\n    type IntoIter = std::slice::Iter<'a, OrderLine>;\n\n    fn into_iter(self) -> Self::IntoIter {\n        self.iter()\n    }\n}\n\npub fn into_skus(lines: OrderLines) -> Vec<String> {\n    lines.into_iter().map(|line| line.sku).collect()\n}\n"
+      }
+    ],
+    "completionExplanation": "Callers can now choose ownership transfer with for line in lines when they are done with the wrapper.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "impl_trait_for_type",
+              "traitName": "IntoIterator",
+              "typeName": "OrderLines"
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

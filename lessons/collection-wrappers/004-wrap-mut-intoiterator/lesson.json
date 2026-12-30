@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 2,
+  "id": "wrap-mut-intoiterator-005",
+  "arcId": "collection-wrappers",
+  "arcTitle": "Iterate over order lines",
+  "order": 38,
+  "day": 4,
+  "arcLength": 5,
+  "title": "Mutate through wrapper iterators",
+  "conceptId": "mutate-through-wrapper-iterators",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Some update operations should borrow the wrapper mutably and edit each line in place without exposing the Vec field.",
+  "instructions": "Add iter_mut(&mut self) -> std::slice::IterMut<'_, OrderLine> and implement IntoIterator for &mut OrderLines, yielding &mut OrderLine values without exposing the inner Vec.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Mutable iteration should borrow the wrapper mutably."
+    },
+    {
+      "level": 2,
+      "body": "Yield &mut OrderLine so callers can update line fields in place."
+    },
+    {
+      "level": 3,
+      "body": "Delegate the IntoIterator implementation to iter_mut."
+    }
+  ],
+  "completionExplanation": "The wrapper supports controlled in-place updates while preserving ownership of the collection.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_method",
+            "implFor": "OrderLines",
+            "methodName": "iter_mut",
+            "requiredSignatureIncludes": [
+              "&mut self"
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "IntoIterator",
+              "type Item",
+              "iter_mut"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

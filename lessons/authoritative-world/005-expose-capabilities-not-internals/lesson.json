@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 2,
+  "id": "expose-capabilities-not-internals-105",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 119,
+  "day": 5,
+  "arcLength": 53,
+  "title": "Expose capabilities, not internals",
+  "conceptId": "expose-capabilities-not-internals",
+  "difficulty": "easy",
+  "estimatedMinutes": 10,
+  "scenario": "A movement request might name the current position. The caller needs to distinguish an unchanged position from a rejected command.",
+  "instructions": "Define public MovementOutcome. Implement World::submit_move(controller, destination) -> Result<MovementOutcome, ActionError>. Resolve the optional actor_for lookup to UnknownController on a miss. Report UnknownActor with the resolved ID if actor storage has no record, and reject a dead actor before any write. Return Unchanged { actor } when the destination equals the current position; otherwise save the old position, apply the relocation, and return Moved { actor, from, to }. Derive Debug, Clone, Copy, PartialEq, Eq for MovementOutcome, Position.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The caller needs to request movement, not borrow an actor mutably. Capture what happened while the world still has the previous position."
+    },
+    {
+      "level": 2,
+      "body": "Resolve the assignment and check life. Compare the old position to the request before writing. Copy both endpoints into Moved."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot."
+    }
+  ],
+  "completionExplanation": "The world keeps both validation and mutation at one boundary. A successful no-op produces no movement facts, and an actual move records both endpoints before a later action can change them.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "actor-registry-is-private",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/actor_registry_is_private.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "id": "wrap-positions-on-a-screen-066",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 70,
+  "day": 2,
+  "arcLength": 21,
+  "title": "Wrap positions on a screen",
+  "conceptId": "wrap-positions-on-a-screen",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "scenario": "In the simulation service, a ship can cross several screen widths during a slow frame. Movement must wrap in both directions.",
+  "instructions": "Build Screen with private dimensions and const new, width, height and center. Implement contains and wrap for Vec2 positions. Keep both edges inclusive. Wrap each outside coordinate independently. Derive Debug, Clone, Copy, PartialEq for Screen. For values outside the inclusive range use the Euclidean remainder, even across several screen widths.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use rem_euclid only outside the bounds."
+    },
+    {
+      "level": 2,
+      "body": "Check each axis against its own inclusive bounds first. Only apply rem_euclid to a coordinate beyond those bounds."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Objects at a boundary remain on screen. Euclidean remainders handle negative coordinates without a special case.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

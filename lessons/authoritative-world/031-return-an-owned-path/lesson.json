@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 2,
+  "id": "return-an-owned-path-126",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 145,
+  "day": 31,
+  "arcLength": 53,
+  "title": "Return an owned path",
+  "conceptId": "return-an-owned-path",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The navigation worker needs to return its computed path along with the exact request facts used to compute it.",
+  "instructions": "Work in world::navigation. Implement RouteRequest::finish(self, waypoints: Vec<Position>) -> RouteResult. Move the route facts and waypoints into private result fields. Define RouteApplyError with UnknownActor, ActorDefeated, StaleOrigin and InvalidPath. Derive Debug, Clone, Copy, PartialEq, Eq for RouteApplyError. Derive Debug, PartialEq, Eq for RouteResult.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Consume the request and preserve its original endpoints even when the path is empty."
+    },
+    {
+      "level": 2,
+      "body": "Consume self in finish and move the entire waypoints vector into the result. Two paths with the same endpoints can still differ."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "An owned response binds worker output to its original request. Only the simulation will decide whether that path still applies.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

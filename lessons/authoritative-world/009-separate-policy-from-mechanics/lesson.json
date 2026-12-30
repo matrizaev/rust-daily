@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "id": "separate-policy-from-mechanics-109",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 123,
+  "day": 9,
+  "arcLength": 53,
+  "title": "Separate policy from mechanics",
+  "conceptId": "separate-policy-from-mechanics",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The controller must choose whether to request an attack using only the observation. The world remains free to reject its proposal.",
+  "instructions": "Edit src/policy.rs. Implement decide_attack(&Observation) -> Option<Intent>. Propose Intent::Attack for a distinct living target within Manhattan distance one, only if the observing actor is also alive. Return None otherwise. Decide only from the observation, without gaining access to World or executing the intent.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Policy decides what to ask for. The world decides what is legal at execution time."
+    },
+    {
+      "level": 2,
+      "body": "Match own.life against ObservedLife::Alive and require target.liveness to be Liveness::Alive. Then check identity and Position::manhattan_distance. Return a target-only intent rather than executing it."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot."
+    }
+  ],
+  "completionExplanation": "Policy uses only a detached observation. Its result is a proposal, not a hit. The next lesson gives the host one public way to submit that proposal or a manually chosen intent.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

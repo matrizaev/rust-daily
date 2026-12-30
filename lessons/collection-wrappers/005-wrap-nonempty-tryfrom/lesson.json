@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 2,
+  "id": "wrap-nonempty-tryfrom-006",
+  "arcId": "collection-wrappers",
+  "arcTitle": "Iterate over order lines",
+  "order": 39,
+  "day": 5,
+  "arcLength": 5,
+  "title": "Validate and drain collection wrappers",
+  "conceptId": "validate-and-drain-collection-wrappers",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The order service rejects an empty batch at intake. After validation, fulfillment drains the lines and leaves an empty buffer for the caller to inspect.",
+  "instructions": "Keep the iterator API active. Make the existing OrderLines::new constructor private, add drain(&mut self) -> std::vec::Drain<'_, OrderLine>, and implement TryFrom<Vec<OrderLine>> for OrderLines, returning OrderLinesError::Empty for an empty Vec. Derive Debug, Clone, Copy, PartialEq, Eq for OrderLinesError. Nonempty is a construction rule. Draining transfers all owned lines out and leaves a valid empty wrapper.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "TryFrom is the right public API when construction can fail."
+    },
+    {
+      "level": 2,
+      "body": "Keep new available to this module by removing pub. TryFrom can still call Self::new after checking that the Vec is not empty."
+    },
+    {
+      "level": 3,
+      "body": "Use the private constructor after the non-empty check passes."
+    }
+  ],
+  "completionExplanation": "TryFrom enforces the intake rule. Draining hands ownership to fulfillment while keeping an empty collection available for inspection.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "enum_unit_variants",
+            "enumName": "OrderLinesError",
+            "requiredVariants": [
+              "Empty"
+            ]
+          },
+          {
+            "type": "impl_trait_for_type",
+            "traitName": "TryFrom<Vec<OrderLine>>",
+            "typeName": "OrderLines"
+          },
+          {
+            "type": "impl_method",
+            "implFor": "OrderLines",
+            "methodName": "drain",
+            "requiredSignatureIncludes": [
+              "&mut self"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "orderlines-new-is-private",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/orderlines_new_is_private.rs"
+          },
+          {
+            "name": "orderlines-direct-fields",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "forbiddenDiagnostics": [
+              "has no field named"
+            ],
+            "sourcePath": "compile_fail/orderlines_direct_fields.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

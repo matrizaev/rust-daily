@@ -1,0 +1,1 @@
+Monotonicity follows from adding a nonnegative duration or refusing to change time. Overflow remains distinct from a rejected action. The host clock used for measuring real elapsed time can stay outside the world.

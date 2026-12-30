@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "id": "read-a-user-row-009",
+  "arcId": "parse-user",
+  "arcTitle": "Import users from text",
+  "order": 9,
+  "day": 1,
+  "arcLength": 6,
+  "title": "Read a user row",
+  "conceptId": "read-a-user-row",
+  "difficulty": "easy",
+  "estimatedMinutes": 7,
+  "scenario": "An import service receives a single unquoted row in the form id,name,email. Support wants to know which required column was absent.",
+  "instructions": "Define User with public owned String fields id, name and email. Write parse_user(input: &str) -> Result<User, ParseUserError> for comma-separated rows. Return MissingId, MissingName or MissingEmail for absent or empty fields. Keep the ID as text today. Derive Debug, Clone, PartialEq, Eq for User, ParseUserError. For \"7,,a@b\" return MissingName. Keep each column in its original position.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use split and next. Filter out empty strings before converting Option into Result."
+    },
+    {
+      "level": 2,
+      "body": "Call next() once per column. Filter the Option from each call for nonempty text before applying ok_or with the column error."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Reading required columns separately lets the caller identify a missing field before attempting numeric conversion.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 2,
+  "id": "resolve-projectile-impacts-and-award-points-154",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 88,
+  "day": 20,
+  "arcLength": 21,
+  "title": "Resolve projectile impacts and award points",
+  "conceptId": "resolve-projectile-impacts-and-award-points",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "A scoring test must account for one impact per bullet even if several rocks overlap.",
+  "instructions": "In src/domain/session.rs import circle_collide and AsteroidDestruction. Handle projectile impacts in PlayingGame::update after motion. Add BULLET_RADIUS = 2.0. For each bullet remove the first colliding rock, add its score, append fragments and remove the bullet. Later bullets may hit the new fragments this frame. Keep returning Continued.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Scan by index so you can mutate both vectors."
+    },
+    {
+      "level": 2,
+      "body": "After swap_remove, inspect the same bullet index again. Advance only after a miss."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Each consumed bullet awards points once. Processing the swapped-in element avoids skipping a second impact.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

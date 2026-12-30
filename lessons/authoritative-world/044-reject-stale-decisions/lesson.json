@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 2,
+  "id": "reject-stale-decisions-136",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 158,
+  "day": 44,
+  "arcLength": 53,
+  "title": "Prove revision exhaustion leaves the actor unchanged",
+  "conceptId": "reject-stale-decisions",
+  "difficulty": "advanced",
+  "estimatedMinutes": 10,
+  "scenario": "A navigation test starts one revision below the counter limit. A failed request, route or move must leave the actor at its last accepted position.",
+  "instructions": "In world::domain_regression add a test named exhausted_revision_rejects_request_apply_and_move_without_mutating_the_actor. Admit an actor using the existing setup helper and set route_revision to u64::MAX - 1. Request a valid route to spend the last revision. Check that a second request, applying the first route and a direct move all return their respective RevisionExhausted errors. Assert the original position and maximum revision after the failures. Qualify the three error variants with RouteRequestError, RouteApplyError and ActionError. Compare each returned Result with Err(RouteRequestError::RevisionExhausted), Err(RouteApplyError::RevisionExhausted) or Err(ActionError::RevisionExhausted), respectively.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Hold the first finished route until after the overflowing request. It should still match the current revision."
+    },
+    {
+      "level": 2,
+      "body": "Use the controller and actor IDs from setup(1). Inspect world.actors[&id].route_revision together with world.position(id)."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Checking all three write paths at the counter limit reveals any path that changes position or revision before its fallible work succeeds.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "u64::MAX",
+              "Err(RouteRequestError::RevisionExhausted)",
+              "Err(RouteApplyError::RevisionExhausted)",
+              "Err(ActionError::RevisionExhausted)",
+              "#[test]"
+            ],
+            "forbiddenSnippets": []
+          },
+          {
+            "type": "function_signature",
+            "functionName": "exhausted_revision_rejects_request_apply_and_move_without_mutating_the_actor",
+            "requiredSignatureIncludes": [
+              "exhausted_revision_rejects_request_apply_and_move_without_mutating_the_actor"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

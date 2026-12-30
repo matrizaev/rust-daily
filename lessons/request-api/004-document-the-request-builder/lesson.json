@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 2,
+  "id": "document-the-request-builder-032",
+  "arcId": "request-api",
+  "arcTitle": "Build an inventory request API",
+  "order": 34,
+  "day": 4,
+  "arcLength": 4,
+  "title": "Document the request builder",
+  "conceptId": "document-the-request-builder",
+  "difficulty": "easy",
+  "estimatedMinutes": 7,
+  "scenario": "New inventory-client maintainers need a copyable `GET /items` example that builds a complete request and handles Result. The docs should show normal body-free usage without hiding the builder's failure path.",
+  "instructions": "Add a short doc comment example above RequestBuilder. Show creating a builder, setting method and path, and checking the Result from build without unwrap or expect. Include an incomplete request and assert the MissingMethod error too. Use a fenced /// example and compare both results with Ok(...) and Err(...) using assert_eq!.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Doc comments use /// before the item they describe."
+    },
+    {
+      "level": 2,
+      "body": "A compact example should show the normal path and assert on the Result instead of unwrapping it."
+    },
+    {
+      "level": 3,
+      "body": "Keep the example focused on how a caller should read the API."
+    }
+  ],
+  "completionExplanation": "The executable `GET /items` example shows inventory-client callers how to build a complete request and handle the fallible API at the point of use.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "/// ```",
+              "Ok(",
+              "Err(",
+              "assert_eq!",
+              "build(",
+              ".method(",
+              ".path("
+            ],
+            "forbiddenSnippets": [
+              ".unwrap()",
+              ".expect(",
+              "panic!"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

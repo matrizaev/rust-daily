@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 2,
+  "id": "borrow-two-ledger-entries-in-request-order-157",
+  "arcId": "validate-prepare-commit",
+  "arcTitle": "Validate, prepare, then commit",
+  "order": 96,
+  "day": 7,
+  "arcLength": 10,
+  "title": "Borrow two ledger entries in request order",
+  "conceptId": "borrow-two-ledger-entries-in-request-order",
+  "difficulty": "advanced",
+  "estimatedMinutes": 8,
+  "scenario": "The ledger needs two distinct mutable accounts even when a transfer runs in reverse storage order.",
+  "instructions": "In src/preparation.rs, add pub(super) Ledger::account_pair_mut(&mut self, source: AccountId, destination: AccountId) returning Option<(&mut crate::account::Account, &mut crate::account::Account)>. Reject equal or missing IDs. Split accounts with split_at_mut at the larger index, preserving request order. Write a unit test named both_account_orders for both orders, a repeated ID and a missing account. Keep prepare_transfer unchanged.",
+  "files": [
+    {
+      "path": "src/account.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/account.rs"
+    },
+    {
+      "path": "src/request.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/request.rs"
+    },
+    {
+      "path": "src/preparation.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/preparation.rs"
+    },
+    {
+      "path": "src/commit.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/commit.rs"
+    },
+    {
+      "path": "src/pipeline.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/pipeline.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/account_order.rs",
+      "sourcePath": "tests/account_order.rs"
+    },
+    {
+      "path": "tests/plan.rs",
+      "role": "test",
+      "sourcePath": "tests/plan.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Locate both indices before taking mutable slices."
+    },
+    {
+      "level": 2,
+      "body": "At the split, the larger index becomes the first element of the right slice. Swap the returned references if the source index was larger."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Disjoint slices let the compiler verify exclusive access to both accounts while preserving the meaning of source and destination.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "fn account_pair_mut",
+              "split_at_mut",
+              "#[test]",
+              ".account_pair_mut("
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "both_account_orders",
+            "requiredSignatureIncludes": [
+              "both_account_orders"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

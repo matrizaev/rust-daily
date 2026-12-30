@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 2,
+  "id": "read-a-setting-without-losing-its-cause-043",
+  "arcId": "host-port-config",
+  "arcTitle": "Load a service endpoint",
+  "order": 45,
+  "day": 6,
+  "arcLength": 8,
+  "title": "Read a setting without losing its cause",
+  "conceptId": "read-a-setting-without-losing-its-cause",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "A service reads its port from a settings file. Operators need the original I/O failure when access is denied.",
+  "instructions": "Change FileRead to the tuple variant FileRead(#[from] std::io::Error). Let thiserror derive both Error::source and From<std::io::Error>. Write read_setting(path: &std::path::Path) -> Result<String, ConfigLoadError> using read_to_string and ?. Preserve the file_read kind. Add a unit test for a missing settings file. Use Error::source() to check that the underlying io::Error has kind NotFound.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use #[from] when conversion is mechanical and loses no semantic information."
+    },
+    {
+      "level": 2,
+      "body": "A #[from] field is also treated as the source."
+    },
+    {
+      "level": 3,
+      "body": "No handwritten From implementation is needed."
+    }
+  ],
+  "completionExplanation": "I/O failures now convert with ? through a derived From implementation while retaining their source chain.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "#[from]",
+              "#[test]",
+              "source",
+              "NotFound"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

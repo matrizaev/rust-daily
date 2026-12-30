@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 2,
+  "id": "randomness-is-a-dependency-120",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 138,
+  "day": 24,
+  "arcLength": 53,
+  "title": "Randomness is a dependency",
+  "conceptId": "randomness-is-a-dependency",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "In the simulation service, seeded critical hits must replay exactly. Keep the sample separate from damage calculation so the rule can be tested directly.",
+  "instructions": "Work in combat and world::attack. Define AttackRoll::Normal and Critical. Add an inline rolls module with a default u64 RollStream. For next, use wrapping multiplication by 6364136223846793005 then wrapping addition of one. Top two bits both set mean critical. Draw once after readiness. Double modified damage for a critical hit with saturation before clamping to health. Derive Debug, Clone, Copy, PartialEq, Eq for AttackRoll. Derive Default for RollStream. Name the constructor World::with_roll_seed(seed: u64). Add the roll argument to damage_amount and store the stream on World.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/rolls.rs",
+      "sourcePath": "tests/rolls.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Keep roll selection separate from arithmetic. A blocked hit still consumes a draw."
+    },
+    {
+      "level": 2,
+      "body": "Use wrapping_mul and wrapping_add on the stored u64. Shift right by 62 and compare with 3 to identify a critical sample."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Separating samples from math makes the exact same calculation useful for deterministic unit cases and seeded simulation. The world owns sampling and the domain decides what each sample means.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

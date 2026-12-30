@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "id": "prepare-an-account-for-storage-053",
+  "arcId": "register-user-use-case",
+  "arcTitle": "Register users across service boundaries",
+  "order": 55,
+  "day": 2,
+  "arcLength": 10,
+  "title": "Prepare an account for storage",
+  "conceptId": "prepare-an-account-for-storage",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The registration repository stores owned values. Convert the validated command into the exact record storage needs.",
+  "instructions": "Continue the registration project in src/lib.rs. Add a public inline application module. Import RegisterUserCommand. Define UserId with new and value for u64. Convert commands using NewUser::from_command and expose borrowed email and display_name strings. Derive Debug, Clone, Copy, PartialEq, Eq, Hash for UserId. Derive Debug, Clone, PartialEq, Eq for NewUser. Move the owned strings out of the command into NewUser without cloning.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The application module is a child of the module declaring the command and email types."
+    },
+    {
+      "level": 2,
+      "body": "Take command by value. Move command.email.value and command.display_name directly into the new record."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The command is consumed once. Its owned strings can move into the persistence record without separate allocations.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

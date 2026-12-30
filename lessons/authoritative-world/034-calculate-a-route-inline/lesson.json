@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 2,
+  "id": "calculate-a-route-inline-129",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 148,
+  "day": 34,
+  "arcLength": 53,
+  "title": "Calculate a route inline",
+  "conceptId": "calculate-a-route-inline",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The first route planner runs locally. It should queue completed paths for later application in submission order.",
+  "instructions": "In src/worker.rs, write InlineNavigator with a FIFO of completed results and take_result. Its submit method inserts a corner at (to.x, from.y) only when both coordinates differ, then appends the destination. Write dispatch_route(&World, &mut InlineNavigator, ControllerId, Position) to create and submit a request, propagating RouteRequestError. Derive Default for InlineNavigator.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use VecDeque and push_back each finished request."
+    },
+    {
+      "level": 2,
+      "body": "A single horizontal or vertical segment needs only the destination. Otherwise push the corner first and use pop_front for completed results."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Inline calculation returns an owned result. Position stays unchanged until the world accepts the completed path.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

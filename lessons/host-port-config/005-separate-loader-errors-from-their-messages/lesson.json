@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "id": "separate-loader-errors-from-their-messages-042",
+  "arcId": "host-port-config",
+  "arcTitle": "Load a service endpoint",
+  "order": 44,
+  "day": 5,
+  "arcLength": 8,
+  "title": "Separate loader errors from their messages",
+  "conceptId": "separate-loader-errors-from-their-messages",
+  "difficulty": "easy",
+  "estimatedMinutes": 7,
+  "scenario": "Typed errors are for programs; Display provides stable human-readable messages at the boundary.",
+  "instructions": "Define ConfigLoadError with MissingEnvironment, InvalidPort, and FileRead variants. Derive thiserror::Error and give every variant a concise #[error(...)] message. Keep the derived thiserror messages. Add ConfigLoadError::kind(&self) -> &'static str with stable snake_case values for each variant. Derive Debug, Error for ConfigLoadError. Use the exact messages \"missing APP_PORT\", \"invalid APP_PORT\" and \"failed to read config file\", respectively.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part62_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part62_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Display text is for people; a kind value is for logs and metrics."
+    },
+    {
+      "level": 2,
+      "body": "Match on self and return a static string."
+    },
+    {
+      "level": 3,
+      "body": "Do not parse the Display message to classify errors."
+    }
+  ],
+  "completionExplanation": "The error now has both human-readable text and a stable machine-readable classification.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_method",
+            "implFor": "ConfigLoadError",
+            "methodName": "kind",
+            "requiredSignatureIncludes": [
+              "fn kind(&self) -> &str"
+            ]
+          },
+          {
+            "type": "derived_trait_for_type",
+            "traitName": "thiserror::Error",
+            "typeName": "ConfigLoadError"
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

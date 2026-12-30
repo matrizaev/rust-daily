@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "id": "write-parser-behavior-checks-014",
+  "arcId": "parse-user",
+  "arcTitle": "Import users from text",
+  "order": 14,
+  "day": 6,
+  "arcLength": 6,
+  "title": "Write parser behavior checks",
+  "conceptId": "write-parser-behavior-checks",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The parser arc ends with examples that document success and failure behavior for future maintainers.",
+  "instructions": "Write a cfg(test) module for parse_user with parses_valid_user and rejects_missing_email tests. Use assert_eq! for a complete row and matches! for MissingEmail. Avoid unwrap and expect. Add a third test named malformed_id_keeps_its_source showing that a nonnumeric ID returns InvalidId with a ParseIntError source. Check the source type with is::<ParseIntError>() or downcast_ref::<ParseIntError>().",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "A useful success example compares the full Ok(User { ... }) value."
+    },
+    {
+      "level": 2,
+      "body": "A useful failure example checks the exact error variant, not just that an error happened."
+    },
+    {
+      "level": 3,
+      "body": "matches!(result, Err(ParseUserError::MissingEmail)) is a compact shape for the failure case."
+    }
+  ],
+  "completionExplanation": "Focused behavior checks turn the parser contract into executable examples for humans and future tooling. They show both the happy path and the important failure shape.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "#[cfg(test)]",
+              "#[test]",
+              "assert_eq!",
+              "matches!",
+              "InvalidId",
+              "ParseIntError",
+              "MissingEmail",
+              "::<ParseIntError>"
+            ],
+            "forbiddenSnippets": [
+              ".unwrap()",
+              ".expect(",
+              "panic!",
+              "unimplemented!"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "parses_valid_user",
+            "requiredSignatureIncludes": [
+              "()"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "rejects_missing_email",
+            "requiredSignatureIncludes": [
+              "()"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "malformed_id_keeps_its_source",
+            "requiredSignatureIncludes": [
+              "()"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

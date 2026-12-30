@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 2,
+  "id": "asteroid-kinds-radii-scores-and-splitting-076",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 82,
+  "day": 14,
+  "arcLength": 21,
+  "title": "Asteroid kinds, radii, scores, and splitting",
+  "conceptId": "asteroid-kinds-radii-scores-and-splitting",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "Every asteroid shares the same kinematic body, but its size kind decides the collision radius, the score event it produces when destroyed, and whether it splits into two fragments. The game service needs a typed representation so these per-kind behaviors cannot be mixed up.",
+  "instructions": "In src/domain/asteroid.rs, add AsteroidDestruction and Asteroid::destroy using Random. Small rocks become Destroyed. Otherwise return Fragments containing two next-smaller rocks at the parent position. Draw an angle in 0..TAU and speed in 40..110 for each fragment. Multiply (cos, sin) of the angle by the speed. Expose SPEED_MIN and SPEED_MAX to the parent module. Derive Debug, Clone, Copy for AsteroidDestruction.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Asteroid::new stores the AsteroidKind and AsteroidBody in private fields; kind(), radius(), and score() read from that shared representation."
+    },
+    {
+      "level": 2,
+      "body": "destroy(self, rng) builds two Asteroid values with the next-smaller kind at the parent's position and random velocities; Small returns Destroyed."
+    },
+    {
+      "level": 3,
+      "body": "The reference approach for this lesson."
+    }
+  ],
+  "completionExplanation": "Consuming the asteroid gives its destruction one outcome. Scripted random draws make both fragment velocities reproducible.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "pub struct Asteroid {",
+              "kind: AsteroidKind",
+              "body: AsteroidBody",
+              "SPEED_MIN",
+              "SPEED_MAX"
+            ],
+            "forbiddenSnippets": [
+              "pub enum Asteroid {"
+            ]
+          },
+          {
+            "type": "enum_unit_variants",
+            "enumName": "AsteroidDestruction",
+            "requiredVariants": [
+              "Fragments",
+              "Destroyed"
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "Asteroid",
+            "methodName": "destroy",
+            "requiredSignatureIncludes": [
+              "Random"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "asteroid-body-private",
+            "expectedDiagnostics": [
+              "unresolved import"
+            ],
+            "sourcePath": "compile_fail/asteroid_body_private.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

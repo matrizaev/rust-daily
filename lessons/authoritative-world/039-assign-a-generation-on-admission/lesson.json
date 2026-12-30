@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 2,
+  "id": "assign-a-generation-on-admission-133",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 153,
+  "day": 39,
+  "arcLength": 53,
+  "title": "Assign a generation on admission",
+  "conceptId": "assign-a-generation-on-admission",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "In the simulation service, an actor ID may be reused after removal. The simulation needs to tell the two lifetimes apart even at identical coordinates.",
+  "instructions": "Work in world::World::admit. Add a generation: u64 field to World and Actor. Reserve the next value by checked addition after duplicate checks, with GenerationExhausted on failure. Add a domain_regression test using the last generation to prove failed admissions consume nothing. Name the regression test rejected_admissions_never_consume_a_generation_or_install_an_assignment. Create a cfg(test) module domain_regression inside world so it can inspect the private counter. Write setup(id: u32) -> ActorSetup in it, using ControllerId(id) and position (0, 0). In the test use u64::MAX to check the final successful admission and the next GenerationExhausted rejection.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Check both vacant slots and the counter before installing either record."
+    },
+    {
+      "level": 2,
+      "body": "Start the counter two below u64::MAX. Reject both duplicate cases between valid admissions and inspect the maps after exhaustion."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Removing an actor frees its controller. A later admission with the same ID still represents a different lifetime.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "u64::MAX",
+              "AdmissionError::GenerationExhausted",
+              "#[test]",
+              "mod domain_regression"
+            ],
+            "forbiddenSnippets": []
+          },
+          {
+            "type": "function_signature",
+            "functionName": "rejected_admissions_never_consume_a_generation_or_install_an_assignment",
+            "requiredSignatureIncludes": [
+              "rejected_admissions_never_consume_a_generation_or_install_an_assignment"
+            ]
+          },
+          {
+            "type": "struct_fields",
+            "structName": "Actor",
+            "requiredFields": [
+              {
+                "name": "generation",
+                "typeIncludes": [
+                  "u64"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "struct_fields",
+            "structName": "World",
+            "requiredFields": [
+              {
+                "name": "generation",
+                "typeIncludes": [
+                  "u64"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "setup",
+            "requiredSignatureIncludes": [
+              "u32",
+              "ActorSetup"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

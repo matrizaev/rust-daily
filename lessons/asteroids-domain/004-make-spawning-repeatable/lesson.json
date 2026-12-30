@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 2,
+  "id": "make-spawning-repeatable-068",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 72,
+  "day": 4,
+  "arcLength": 21,
+  "title": "Make spawning repeatable",
+  "conceptId": "make-spawning-repeatable",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "A test needs to reproduce a sequence of spawn coordinates without depending on a global random generator.",
+  "instructions": "Define a public Random trait with range(min: f32, max: f32) -> f32 and chance(p: f64) -> bool. Implement it for ScriptedRandom. Implement ScriptedRandom::new(Vec<f32>) using a cycling sequence of unit samples. Scale each draw to the requested range, using the minimum for an empty sequence. For chance, widen the unit draw to f64 and return true only when it is strictly below p. Declare a public inline domain module with private score, lives_wave, ship, weapon, asteroid, player and session submodules. Re-export each with pub use name::* so the empty files can be filled in turn. Use &mut self for each draw. The module declarations connect the files you will edit next while src/lib.rs is read-only.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Move a cursor forward after each sample. Use the remainder to wrap the cursor into the script."
+    },
+    {
+      "level": 2,
+      "body": "Check for an empty sample list before taking a remainder. Scale a unit draw using min + (max - min) * sample."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "An injected sequence makes the simulation replayable. The domain module groups the types that will consume this input.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "pub mod domain",
+              "mod score;",
+              "mod lives_wave;",
+              "mod ship;",
+              "mod weapon;",
+              "mod asteroid;",
+              "mod player;",
+              "mod session;",
+              "pub use score::*",
+              "pub use lives_wave::*",
+              "pub use ship::*",
+              "pub use weapon::*",
+              "pub use asteroid::*",
+              "pub use player::*",
+              "pub use session::*"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

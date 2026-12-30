@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 2,
+  "id": "remove-an-actor-and-release-its-controller-165",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 152,
+  "day": 38,
+  "arcLength": 53,
+  "title": "Remove an actor and release its controller",
+  "conceptId": "remove-an-actor-and-release-its-controller",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "When a player leaves the simulation service, the controller should be able to join again.",
+  "instructions": "Store controller: ControllerId on Actor during admission. Add RemovalError::UnknownActor with Debug, Clone, Copy, PartialEq and Eq. Implement World::remove(&mut self, id: ActorId) -> Result<(), RemovalError>. Delete the actor and its controller assignment.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The removed actor still owns the controller ID you need for cleanup."
+    },
+    {
+      "level": 2,
+      "body": "Use the value returned by actors.remove and only remove the controller mapping after success."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Storing the reverse association allows removal of both entries without scanning every controller.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

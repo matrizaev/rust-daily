@@ -1,0 +1,45 @@
+{
+  "id": "wrap-positions-on-a-screen-066",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Build Screen with private dimensions and const new, width, height and center. Implement contains and wrap for Vec2 positions. Keep both edges inclusive. Wrap each outside coordinate independently. Derive Debug, Clone, Copy, PartialEq for Screen. For values outside the inclusive range use the Euclidean remainder, even across several screen widths.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "/// Minimal 2D vector (a stand-in for a math crate in this std-only arc).\n#[derive(Debug, Clone, Copy, PartialEq)]\npub struct Vec2 {\n    pub x: f32,\n    pub y: f32,\n}\n\nimpl Vec2 {\n    pub const ZERO: Self = Self::new(0.0, 0.0);\n\n    pub const fn new(x: f32, y: f32) -> Self {\n        Self { x, y }\n    }\n\n    pub fn length(self) -> f32 {\n        (self.x * self.x + self.y * self.y).sqrt()\n    }\n}\n\nimpl std::ops::Add for Vec2 {\n    type Output = Self;\n\n    fn add(self, other: Self) -> Self {\n        Self::new(self.x + other.x, self.y + other.y)\n    }\n}\n\nimpl std::ops::AddAssign for Vec2 {\n    fn add_assign(&mut self, other: Self) {\n        *self = *self + other;\n    }\n}\n\nimpl std::ops::Sub for Vec2 {\n    type Output = Self;\n\n    fn sub(self, other: Self) -> Self {\n        Self::new(self.x - other.x, self.y - other.y)\n    }\n}\n\nimpl std::ops::Mul<f32> for Vec2 {\n    type Output = Self;\n\n    fn mul(self, scalar: f32) -> Self {\n        Self::new(self.x * scalar, self.y * scalar)\n    }\n}\n\nimpl std::ops::MulAssign<f32> for Vec2 {\n    fn mul_assign(&mut self, scalar: f32) {\n        *self = *self * scalar;\n    }\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    let s=Screen::new(100.0,60.0);\n    assert_eq!(s.center(),Vec2::new(50.0,30.0));\n    assert_eq!(s.wrap(Vec2::new(-1.0,61.0)),Vec2::new(99.0,1.0));\n    assert!(s.contains(Vec2::new(s.width(),s.height())));\n    assert_eq!(s.wrap(Vec2::new(100.0,60.0)),Vec2::new(100.0,60.0));\n}\n"
+      },
+      {
+        "role": "test",
+        "path": "tests/contract.rs",
+        "content": "use rust_daily_lesson::*;\n#[test]\nfn contract() {\n    let screen = Screen::new(100.0, 60.0);\n    for (x, y, a, b) in [\n        (304.0, -121.0, 4.0, 59.0),\n        (-207.0, 185.0, 93.0, 5.0),\n        (100.0, -1.0, 100.0, 59.0),\n        (0.0, 60.0, 0.0, 60.0),\n    ] {\n        assert_eq!(screen.wrap(Vec2::new(x, y)), Vec2::new(a, b));\n    }\n}\n\n#[test]\nfn both_coordinates_must_be_within_the_inclusive_edges() {\n    const SCREEN: Screen = Screen::new(100.0, 60.0);\n    for (x, y) in [(0.0, 0.0), (0.0, 60.0), (100.0, 0.0), (40.0, 20.0)] {\n        assert!(SCREEN.contains(Vec2::new(x, y)));\n    }\n    for (x, y) in [(-1.0, 40.0), (101.0, 30.0), (20.0, -1.0), (10.0, 61.0)] {\n        assert!(!SCREEN.contains(Vec2::new(x, y)));\n    }\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Use rem_euclid only outside the bounds."
+      },
+      {
+        "level": 2,
+        "body": "Check each axis against its own inclusive bounds first. Only apply rem_euclid to a coordinate beyond those bounds."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "/// Minimal 2D vector (a stand-in for a math crate in this std-only arc).\n#[derive(Debug, Clone, Copy, PartialEq)]\npub struct Vec2 {\n    pub x: f32,\n    pub y: f32,\n}\n\nimpl Vec2 {\n    pub const ZERO: Self = Self::new(0.0, 0.0);\n\n    pub const fn new(x: f32, y: f32) -> Self {\n        Self { x, y }\n    }\n\n    pub fn length(self) -> f32 {\n        (self.x * self.x + self.y * self.y).sqrt()\n    }\n}\n\nimpl std::ops::Add for Vec2 {\n    type Output = Self;\n\n    fn add(self, other: Self) -> Self {\n        Self::new(self.x + other.x, self.y + other.y)\n    }\n}\n\nimpl std::ops::AddAssign for Vec2 {\n    fn add_assign(&mut self, other: Self) {\n        *self = *self + other;\n    }\n}\n\nimpl std::ops::Sub for Vec2 {\n    type Output = Self;\n\n    fn sub(self, other: Self) -> Self {\n        Self::new(self.x - other.x, self.y - other.y)\n    }\n}\n\nimpl std::ops::Mul<f32> for Vec2 {\n    type Output = Self;\n\n    fn mul(self, scalar: f32) -> Self {\n        Self::new(self.x * scalar, self.y * scalar)\n    }\n}\n\nimpl std::ops::MulAssign<f32> for Vec2 {\n    fn mul_assign(&mut self, scalar: f32) {\n        *self = *self * scalar;\n    }\n}\n\n/// The playfield in world units.\n#[derive(Debug, Clone, Copy, PartialEq)]\npub struct Screen {\n    width: f32,\n    height: f32,\n}\n\nimpl Screen {\n    pub const fn new(width: f32, height: f32) -> Self {\n        Self { width, height }\n    }\n\n    pub const fn width(self) -> f32 {\n        self.width\n    }\n\n    pub const fn height(self) -> f32 {\n        self.height\n    }\n\n    /// Center of the playfield.\n    pub const fn center(self) -> Vec2 {\n        Vec2::new(self.width / 2.0, self.height / 2.0)\n    }\n\n    /// Re-enter a position from the opposite edge.\n    pub fn wrap(self, mut pos: Vec2) -> Vec2 {\n        if !(0.0..=self.width).contains(&pos.x) {\n            pos.x = pos.x.rem_euclid(self.width);\n        }\n        if !(0.0..=self.height).contains(&pos.y) {\n            pos.y = pos.y.rem_euclid(self.height);\n        }\n        pos\n    }\n\n    /// Whether a point is on screen, edges included.\n    pub fn contains(self, pos: Vec2) -> bool {\n        pos.x >= 0.0 && pos.x <= self.width && pos.y >= 0.0 && pos.y <= self.height\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "Objects at a boundary remain on screen. Euclidean remainders handle negative coordinates without a special case.",
+    "validation": {
+      "mode": "backend-cargo-test",
+      "timeoutMs": 10000,
+      "dependencySet": "std"
+    }
+  }
+}

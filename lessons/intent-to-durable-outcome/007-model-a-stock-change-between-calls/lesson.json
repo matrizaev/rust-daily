@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 2,
+  "id": "model-a-stock-change-between-calls-094",
+  "arcId": "intent-to-durable-outcome",
+  "arcTitle": "Intent to durable outcome",
+  "order": 106,
+  "day": 7,
+  "arcLength": 15,
+  "title": "Model a stock change between calls",
+  "conceptId": "model-a-stock-change-between-calls",
+  "difficulty": "advanced",
+  "estimatedMinutes": 10,
+  "scenario": "A deterministic test needs to reproduce an order that another buyer overtakes between the availability check and commit.",
+  "instructions": "In src/infrastructure/controlled_repository.rs, build ControlledRepository::new(item_id, observed_available, current_available). Keep the earlier reading immutable. Expose it as observation(&self) -> InventoryObservation, including the configured item ID. Use a Mutex around State holding current stock, the next reservation ID starting at 1 and a commit counter starting at 0. Expose current_available() and commit_calls(). For instance, the observation may show five units while only two are currently available. Use a state: Mutex<State> field with available: u32, next_reservation_id: i64 and commit_calls: usize in State.",
+  "files": [
+    {
+      "path": "src/application.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/application.rs"
+    },
+    {
+      "path": "src/adapter/reservation_response.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/adapter/reservation_response.rs"
+    },
+    {
+      "path": "src/infrastructure/controlled_repository.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/infrastructure/controlled_repository.rs"
+    },
+    {
+      "path": "src/infrastructure/inventory_row.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/inventory_row.rs"
+    },
+    {
+      "path": "src/infrastructure/sqlite_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/sqlite_repository.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/state.rs",
+      "sourcePath": "tests/state.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use a single mutex for every field that must change together."
+    },
+    {
+      "level": 2,
+      "body": "Keep observed_available beside the mutex. Initialize the mutable stock, next ID and call count inside one locked state."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Keeping a past observation separate from current inventory lets a test reproduce a competing order without timing assumptions.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 2,
+  "id": "return-rejected-work-intact-131",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 150,
+  "day": 36,
+  "arcLength": 53,
+  "title": "Return rejected work intact",
+  "conceptId": "return-rejected-work-intact",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "When a worker is busy, a second request must stay with the caller so it can be retried without displacing earlier work.",
+  "instructions": "In src/worker.rs, write DeferredNavigator with a private pending Option<RouteRequest> and take_request. Implement NavigationWorker so an empty mailbox accepts one request and a full mailbox returns the new request intact. Support dynamic workers by allowing ?Sized in dispatch_route. Derive Default for DeferredNavigator.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Check for an existing value before writing the slot."
+    },
+    {
+      "level": 2,
+      "body": "Return Err(request) before assigning when pending is occupied. Use Option::take to give ownership back to the caller."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The caller can retry the exact rejected request after the older one is removed. The mailbox cannot silently replace pending work.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

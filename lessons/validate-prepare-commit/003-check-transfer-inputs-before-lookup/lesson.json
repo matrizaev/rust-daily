@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 2,
+  "id": "check-transfer-inputs-before-lookup-155",
+  "arcId": "validate-prepare-commit",
+  "arcTitle": "Validate, prepare, then commit",
+  "order": 92,
+  "day": 3,
+  "arcLength": 10,
+  "title": "Check transfer inputs before lookup",
+  "conceptId": "check-transfer-inputs-before-lookup",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The service can reject malformed transfers before opening a ledger.",
+  "instructions": "In src/request.rs, define TransferRequest::new(source: AccountId, destination: AccountId, amount_cents: u64). Add TransferRequestError with SameAccount and ZeroAmount. Derive Debug, Clone, Copy, PartialEq and Eq for both types. Implement validate(&self) -> Result<NonZeroU64, TransferRequestError>. Reject equal IDs first, then zero.",
+  "files": [
+    {
+      "path": "src/account.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/account.rs"
+    },
+    {
+      "path": "src/request.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/request.rs"
+    },
+    {
+      "path": "src/preparation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/preparation.rs"
+    },
+    {
+      "path": "src/commit.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/commit.rs"
+    },
+    {
+      "path": "src/pipeline.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/pipeline.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Do not look up balances during request validation."
+    },
+    {
+      "level": 2,
+      "body": "Use NonZeroU64::new followed by ok_or to return a checked amount."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Validation produces a positive amount without yet authorizing a change to either account.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

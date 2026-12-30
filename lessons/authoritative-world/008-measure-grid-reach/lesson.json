@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 2,
+  "id": "measure-grid-reach-108",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 122,
+  "day": 8,
+  "arcLength": 53,
+  "title": "Measure grid reach",
+  "conceptId": "measure-grid-reach",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "In the simulation service, an autonomous controller can attack only within one grid step. A coordinate at the edge of the map must not overflow the distance calculation.",
+  "instructions": "Implement Position::manhattan_distance(self, other: Self) -> u32 for the full i16 range. Define Intent::Attack { target: ActorId } inside world. Declare mod policy and re-export its public functions. Derive Debug, Clone, Copy, PartialEq, Eq for Intent.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Calculate each difference with abs_diff, widening before addition."
+    },
+    {
+      "level": 2,
+      "body": "Convert the two abs_diff results to u32 separately. The maximum sum is 131070."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A grid query must handle the distance between opposite map extremes without overflow. The intent carries a target while the caller supplies controller identity.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "mod policy;",
+              "pub use policy::*"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

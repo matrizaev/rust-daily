@@ -1,0 +1,1 @@
+The response is derived from the receipt after the database commits. Dropping the response leaves the stock change and reservation intact. An unknown commit outcome needs its own problem code so a caller can investigate before retrying.

@@ -1,0 +1,1 @@
+The explicit sequence encodes precedence without a configurable modifier framework. Integer flooring and saturation are domain decisions here; tests cover an odd remainder, a full block, and a large amount.

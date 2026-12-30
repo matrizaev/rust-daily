@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 2,
+  "id": "extract-the-relocation-operation-164",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 142,
+  "day": 28,
+  "arcLength": 53,
+  "title": "Extract the relocation operation",
+  "conceptId": "extract-the-relocation-operation",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The navigation system will soon apply routes. Direct movement and routes must agree about unchanged destinations.",
+  "instructions": "In world add Actor::relocate(&mut self, actor: ActorId, to: Position) -> MovementOutcome. Extract the existing comparison, update and outcome construction from move_actor. Keep lookup and liveness checks in World. Delegate using actor.relocate.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Start at the comparison with actor.position. This part does not need access to any other actor."
+    },
+    {
+      "level": 2,
+      "body": "The helper receives the already resolved ID. Return a plain outcome from it and wrap that in Ok at the call site."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The same authorized write can serve two callers without duplicating the decision about unchanged positions.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              ".relocate("
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "Actor",
+            "methodName": "relocate",
+            "requiredSignatureIncludes": [
+              "&mut self",
+              "ActorId",
+              "Position",
+              "MovementOutcome"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

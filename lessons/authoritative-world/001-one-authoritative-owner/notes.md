@@ -1,0 +1,1 @@
+Admission either stores a new actor or reports ActorAlreadyExists without replacing it. By contrast, health is a query: None means there is no actor to read. The world owns both the registry and the write boundary.

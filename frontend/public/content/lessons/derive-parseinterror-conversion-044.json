@@ -1,0 +1,71 @@
+{
+  "id": "derive-parseinterror-conversion-044",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Change InvalidPort to InvalidPort(#[from] ParseIntError), update kind, and implement parse_port(&str) -> Result<u16, ConfigLoadError> using ?. Validate with Port::new. Add ZeroPort with kind zero_port and message port must be positive.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "use std::num::NonZeroU16;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Port(NonZeroU16);\n\nimpl Port {\n    pub fn new(value: u16) -> Option<Self> {\n        NonZeroU16::new(value).map(Self)\n    }\n\n    pub fn value(&self) -> u16 {\n        self.0.get()\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum HostValidationError {\n    Empty,\n    InvalidCharacters,\n}\n\nfn validate_host(value: &str) -> Result<(), HostValidationError> {\n    if value.is_empty() {\n        return Err(HostValidationError::Empty);\n    }\n\n    if value.contains(char::is_whitespace) {\n        return Err(HostValidationError::InvalidCharacters);\n    }\n\n    Ok(())\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Host(String);\n\nimpl Host {\n    pub fn as_str(&self) -> &str {\n        &self.0\n    }\n}\n\nimpl TryFrom<&str> for Host {\n    type Error = HostValidationError;\n\n    fn try_from(value: &str) -> Result<Self, Self::Error> {\n        validate_host(value)?;\n\n        Ok(Self(value.to_owned()))\n    }\n}\n\nimpl TryFrom<String> for Host {\n    type Error = HostValidationError;\n\n    fn try_from(value: String) -> Result<Self, Self::Error> {\n        validate_host(value.as_str())?;\n\n        Ok(Self(value))\n    }\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Endpoint {\n    host: Host,\n    port: Port,\n}\n\nimpl Endpoint {\n    pub fn new(host: Host, port: Port) -> Self {\n        Self { host, port }\n    }\n\n    pub fn host(&self) -> &Host {\n        &self.host\n    }\n\n    pub fn port(&self) -> Port {\n        self.port\n    }\n}\n\nimpl Port {\n    pub const LOCAL_DEVELOPMENT: Self = Self(match NonZeroU16::new(8080) {\n        Some(port) => port,\n        None => NonZeroU16::MIN,\n    });\n}\n\nimpl Host {\n    pub fn localhost() -> Self {\n        Self(\"localhost\".to_owned())\n    }\n}\n\nimpl Default for Endpoint {\n    fn default() -> Self {\n        Self::new(Host::localhost(), Port::LOCAL_DEVELOPMENT)\n    }\n}\n\nimpl std::fmt::Display for Endpoint {\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        write!(f, \"{}:{}\", self.host().as_str(), self.port().value())\n    }\n}\n\nuse thiserror::Error;\n\n#[derive(Debug, Error)]\npub enum ConfigLoadError {\n    #[error(\"missing APP_PORT\")]\n    MissingEnvironment,\n    #[error(\"invalid APP_PORT\")]\n    InvalidPort,\n    #[error(\"failed to read config file\")]\n    FileRead(#[from] std::io::Error),\n}\n\nimpl ConfigLoadError {\n    pub fn kind(&self) -> &'static str {\n        match self {\n            Self::MissingEnvironment => \"missing_environment\",\n            Self::InvalidPort => \"invalid_port\",\n            Self::FileRead(_) => \"file_read\",\n        }\n    }\n}\n\npub fn read_setting(path: &std::path::Path) -> Result<String, ConfigLoadError> {\n    Ok(std::fs::read_to_string(path)?)\n}\n\n#[cfg(test)]\n#[test]\nfn missing_file_keeps_its_cause() {\n    use std::error::Error;\n    use std::io;\n    let err = read_setting(std::path::Path::new(\"absent/config\")).unwrap_err();\n    let cause = err.source().unwrap().downcast_ref::<io::Error>().unwrap();\n    assert_eq!(cause.kind(), io::ErrorKind::NotFound);\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{parse_port, ConfigLoadError};\n\n#[test]\nfn parses_valid_port() {\n    assert_eq!(parse_port(\"8080\").expect(\"port should parse\"), 8080);\n}\n\n#[test]\nfn classifies_invalid_port() {\n    let error = parse_port(\"eight\").expect_err(\"text is not a port\");\n\n    assert!(matches!(error, ConfigLoadError::InvalidPort(_)));\n    assert_eq!(error.kind(), \"invalid_port\");\n}\n"
+      },
+      {
+        "path": "tests/behavior.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{parse_port, ConfigLoadError};\nuse std::error::Error;\nuse std::num::ParseIntError;\n#[test]\nfn zero_has_its_own_kind_and_message() {\n    let error = parse_port(\"0\").unwrap_err();\n    assert!(matches!(error, ConfigLoadError::ZeroPort));\n    assert_eq!(error.kind(), \"zero_port\");\n    assert_eq!(error.to_string(), \"port must be positive\");\n}\n#[test]\nfn preserves_the_cause_for_values_outside_the_port_range() {\n    let cause = \"65536\".parse::<u16>().unwrap_err();\n    let converted: ConfigLoadError = cause.clone().into();\n    for error in [converted, parse_port(\"65536\").unwrap_err()] {\n        assert_eq!(\n            error.source().unwrap().downcast_ref::<ParseIntError>(),\n            Some(&cause)\n        );\n    }\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "ParseIntError is the concrete cause of InvalidPort."
+      },
+      {
+        "level": 2,
+        "body": "Derive From with #[from]."
+      },
+      {
+        "level": 3,
+        "body": "Port::new(value.parse()?).map(|port| port.value()).ok_or(ConfigLoadError::ZeroPort) keeps malformed numbers and zero separate.",
+        "solutionCode": "use std::num::NonZeroU16;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Port(NonZeroU16);\n\nimpl Port {\n    pub fn new(value: u16) -> Option<Self> {\n        NonZeroU16::new(value).map(Self)\n    }\n\n    pub fn value(&self) -> u16 {\n        self.0.get()\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum HostValidationError {\n    Empty,\n    InvalidCharacters,\n}\n\nfn validate_host(value: &str) -> Result<(), HostValidationError> {\n    if value.is_empty() {\n        return Err(HostValidationError::Empty);\n    }\n\n    if value.contains(char::is_whitespace) {\n        return Err(HostValidationError::InvalidCharacters);\n    }\n\n    Ok(())\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Host(String);\n\nimpl Host {\n    pub fn as_str(&self) -> &str {\n        &self.0\n    }\n}\n\nimpl TryFrom<&str> for Host {\n    type Error = HostValidationError;\n\n    fn try_from(value: &str) -> Result<Self, Self::Error> {\n        validate_host(value)?;\n\n        Ok(Self(value.to_owned()))\n    }\n}\n\nimpl TryFrom<String> for Host {\n    type Error = HostValidationError;\n\n    fn try_from(value: String) -> Result<Self, Self::Error> {\n        validate_host(value.as_str())?;\n\n        Ok(Self(value))\n    }\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Endpoint {\n    host: Host,\n    port: Port,\n}\n\nimpl Endpoint {\n    pub fn new(host: Host, port: Port) -> Self {\n        Self { host, port }\n    }\n\n    pub fn host(&self) -> &Host {\n        &self.host\n    }\n\n    pub fn port(&self) -> Port {\n        self.port\n    }\n}\n\nimpl Port {\n    pub const LOCAL_DEVELOPMENT: Self = Self(match NonZeroU16::new(8080) {\n        Some(port) => port,\n        None => NonZeroU16::MIN,\n    });\n}\n\nimpl Host {\n    pub fn localhost() -> Self {\n        Self(\"localhost\".to_owned())\n    }\n}\n\nimpl Default for Endpoint {\n    fn default() -> Self {\n        Self::new(Host::localhost(), Port::LOCAL_DEVELOPMENT)\n    }\n}\n\nimpl std::fmt::Display for Endpoint {\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        write!(f, \"{}:{}\", self.host().as_str(), self.port().value())\n    }\n}\n\nuse thiserror::Error;\n\n#[derive(Debug, Error)]\npub enum ConfigLoadError {\n    #[error(\"port must be positive\")]\n    ZeroPort,\n    #[error(\"missing APP_PORT\")]\n    MissingEnvironment,\n    #[error(\"invalid APP_PORT\")]\n    InvalidPort(#[from] std::num::ParseIntError),\n    #[error(\"failed to read config file\")]\n    FileRead(#[from] std::io::Error),\n}\n\nimpl ConfigLoadError {\n    pub fn kind(&self) -> &'static str {\n        match self {\n            Self::ZeroPort => \"zero_port\",\n            Self::MissingEnvironment => \"missing_environment\",\n            Self::InvalidPort(_) => \"invalid_port\",\n            Self::FileRead(_) => \"file_read\",\n        }\n    }\n}\n\npub fn parse_port(value: &str) -> Result<u16, ConfigLoadError> {\n    Port::new(value.parse()?).map(|port| port.value()).ok_or(ConfigLoadError::ZeroPort)\n}\n\npub fn read_setting(path: &std::path::Path) -> Result<String, ConfigLoadError> {\n    Ok(std::fs::read_to_string(path)?)\n}\n\n#[cfg(test)]\n#[test]\nfn missing_file_keeps_its_cause() {\n    use std::error::Error;\n    use std::io;\n    let err = read_setting(std::path::Path::new(\"absent/config\")).unwrap_err();\n    let cause = err.source().unwrap().downcast_ref::<io::Error>().unwrap();\n    assert_eq!(cause.kind(), io::ErrorKind::NotFound);\n}\n"
+      }
+    ],
+    "completionExplanation": "Port parsing now preserves the parser error and propagates it through an idiomatic derived conversion.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "#[from]",
+                "InvalidPort"
+              ]
+            },
+            {
+              "type": "function_signature",
+              "functionName": "parse_port",
+              "requiredSignatureIncludes": [
+                "&str",
+                "Result<u16, ConfigLoadError>"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "advanced"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,1 @@
+A roll affects all later attacks, so spending one changes authoritative state. Here the last fallible check is independent of the sample; putting it first means there is nothing to copy or restore. Staging becomes useful when a later fallible calculation or preparation step actually depends on the sampled result.

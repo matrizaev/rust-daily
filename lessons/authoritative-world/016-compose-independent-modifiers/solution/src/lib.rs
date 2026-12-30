@@ -1,0 +1,454 @@
+use std::num::NonZeroU16;
+
+mod world {
+    use std::collections::{HashMap, hash_map::Entry};
+
+    use crate::{ActorId, ActorSetup, ControllerId, Position};
+
+    struct Actor {
+        life: ActorLife,
+        position: Position,
+        attack_power: u16,
+        armor: u16,
+        exposed: bool,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ActionError {
+        UnknownActor(ActorId),
+        UnknownController,
+        ActorDefeated,
+        TargetDefeated,
+        SelfTarget,
+        OutOfRange,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum AdmissionError {
+        ActorAlreadyExists,
+        ControllerAlreadyAssigned,
+    }
+
+    #[derive(Default)]
+    pub struct World {
+        actors: HashMap<ActorId, Actor>,
+        controllers: HashMap<ControllerId, ActorId>,
+    }
+
+    impl World {
+        pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {
+            let Entry::Vacant(slot) = self.actors.entry(id) else {
+                return Err(AdmissionError::ActorAlreadyExists);
+            };
+            let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {
+                return Err(AdmissionError::ControllerAlreadyAssigned);
+            };
+            slot.insert(Actor {
+                life: ActorLife::Alive(setup.health),
+                position: setup.position,
+                attack_power: setup.attack_power,
+                armor: setup.armor,
+                exposed: setup.exposed,
+            });
+            controller_slot.insert(id);
+            Ok(())
+        }
+
+        pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {
+            self.actor(id).map(|actor| actor.life)
+        }
+
+        pub fn health(&self, id: ActorId) -> Option<u16> {
+            self.life_of(id).map(ActorLife::projected_health)
+        }
+
+        pub fn position(&self, id: ActorId) -> Option<Position> {
+            self.actor(id).map(|actor| actor.position)
+        }
+
+        fn actor(&self, id: ActorId) -> Option<&Actor> {
+            self.actors.get(&id)
+        }
+
+        fn actor_for(&self, controller: ControllerId) -> Option<ActorId> {
+            self.controllers.get(&controller).copied()
+        }
+
+        fn move_actor(
+            &mut self,
+            id: ActorId,
+            destination: Position,
+        ) -> Result<MovementOutcome, ActionError> {
+            let actor = self
+                .actors
+                .get_mut(&id)
+                .ok_or(ActionError::UnknownActor(id))?;
+            if !actor.life.is_alive() {
+                return Err(ActionError::ActorDefeated);
+            }
+
+            let from = actor.position;
+            if destination == from {
+                return Ok(MovementOutcome::Unchanged { actor: id });
+            }
+            actor.position = destination;
+            Ok(MovementOutcome::Moved {
+                actor: id,
+                from,
+                to: destination,
+            })
+        }
+    }
+
+    pub use control::Intent;
+
+    pub use observation::*;
+
+    pub use attack::{AppliedAttack, AttackOutcome, DamageFacts, damage_amount};
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum ActionOutcome {
+        Attack(AttackOutcome),
+        Movement(MovementOutcome),
+    }
+
+    pub use life::{ActorLife, PostHitState};
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum MovementOutcome {
+        Unchanged {
+            actor: ActorId,
+        },
+        Moved {
+            actor: ActorId,
+            from: Position,
+            to: Position,
+        },
+    }
+
+    mod attack {
+        use std::num::NonZeroU16;
+
+        use super::life::LivingTarget;
+        use super::{ActionError, World};
+        use crate::{ActorId, Position, PostHitState};
+
+        struct AttackFacts {
+            source_alive: bool,
+            target_life: Option<LivingTarget>,
+            source_position: Position,
+            target_position: Position,
+        }
+
+        impl World {
+            pub(super) fn attack(
+                &mut self,
+                source: ActorId,
+                target: ActorId,
+            ) -> Result<AttackOutcome, ActionError> {
+                if source == target {
+                    return Err(ActionError::SelfTarget);
+                }
+                let [attacker, defender] = self.actors.get_disjoint_mut([&source, &target]);
+                let attacker = attacker.ok_or(ActionError::UnknownActor(source))?;
+                let defender = defender.ok_or(ActionError::UnknownActor(target))?;
+                let power = attacker.attack_power;
+                let target_life = check_attack(AttackFacts {
+                    source_alive: attacker.life.is_alive(),
+                    target_life: defender.life.living_target(),
+                    source_position: attacker.position,
+                    target_position: defender.position,
+                })?;
+                let facts = DamageFacts {
+                    power,
+                    armor: defender.armor,
+                    exposed: defender.exposed,
+                };
+                let damage = damage_amount(facts).min(target_life.health().get());
+                let Some(damage) = NonZeroU16::new(damage) else {
+                    return Ok(AttackOutcome::Blocked);
+                };
+                let life_after = target_life.after_damage(damage);
+                defender.life = life_after;
+                Ok(AttackOutcome::Applied(AppliedAttack {
+                    source,
+                    target,
+                    damage,
+                    target_state: life_after.post_hit_state(),
+                }))
+            }
+        }
+
+        fn check_attack(facts: AttackFacts) -> Result<LivingTarget, ActionError> {
+            if !facts.source_alive {
+                return Err(ActionError::ActorDefeated);
+            }
+            let target_life = facts.target_life.ok_or(ActionError::TargetDefeated)?;
+            if facts
+                .source_position
+                .manhattan_distance(facts.target_position)
+                > 1
+            {
+                return Err(ActionError::OutOfRange);
+            }
+            Ok(target_life)
+        }
+
+        /// Compute nominal damage before clamping at the target's remaining health.
+        pub fn damage_amount(facts: DamageFacts) -> u16 {
+            let after_armor = facts.power.saturating_sub(facts.armor);
+            if facts.exposed {
+                after_armor.saturating_add(after_armor / 2)
+            } else {
+                after_armor
+            }
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum AttackOutcome {
+            Blocked,
+            Applied(AppliedAttack),
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct AppliedAttack {
+            source: ActorId,
+            target: ActorId,
+            damage: NonZeroU16,
+            target_state: PostHitState,
+        }
+
+        impl AppliedAttack {
+            pub fn source(&self) -> ActorId {
+                self.source
+            }
+            pub fn target(&self) -> ActorId {
+                self.target
+            }
+            pub fn damage(&self) -> NonZeroU16 {
+                self.damage
+            }
+            pub fn target_state(&self) -> PostHitState {
+                self.target_state
+            }
+        }
+
+        #[derive(Debug, Clone, Copy)]
+        pub struct DamageFacts {
+            pub power: u16,
+            pub armor: u16,
+            pub exposed: bool,
+        }
+    }
+
+    mod control {
+        use super::{ActionError, ActionOutcome, World};
+        use crate::{ActorId, ControllerId, Position};
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Intent {
+            Attack { target: ActorId },
+            Move { destination: Position },
+        }
+
+        impl World {
+            pub fn submit(
+                &mut self,
+                controller: ControllerId,
+                intent: Intent,
+            ) -> Result<ActionOutcome, ActionError> {
+                let source = self
+                    .actor_for(controller)
+                    .ok_or(ActionError::UnknownController)?;
+                self.execute_intent(source, intent)
+            }
+
+            fn execute_intent(
+                &mut self,
+                source: ActorId,
+                intent: Intent,
+            ) -> Result<ActionOutcome, ActionError> {
+                match intent {
+                    Intent::Attack { target } => self.attack(source, target).map(ActionOutcome::Attack),
+                    Intent::Move { destination } => self
+                        .move_actor(source, destination)
+                        .map(ActionOutcome::Movement),
+                }
+            }
+        }
+    }
+
+    mod life {
+        use std::num::NonZeroU16;
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum ActorLife {
+            Alive(NonZeroU16),
+            Dead,
+        }
+
+        /// Historical state following an applied attack; it contains no loot data.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum PostHitState {
+            Survived(NonZeroU16),
+            Defeated,
+        }
+
+        #[derive(Debug, Clone, Copy)]
+        pub(crate) struct LivingTarget {
+            health: NonZeroU16,
+        }
+
+        impl LivingTarget {
+            pub(crate) fn health(self) -> NonZeroU16 {
+                self.health
+            }
+
+            pub(crate) fn after_damage(self, damage: NonZeroU16) -> ActorLife {
+                NonZeroU16::new(self.health.get().saturating_sub(damage.get()))
+                    .map_or(ActorLife::Dead, ActorLife::Alive)
+            }
+        }
+
+        impl ActorLife {
+            pub(crate) fn living_target(self) -> Option<LivingTarget> {
+                match self {
+                    Self::Alive(health) => Some(LivingTarget { health }),
+                    Self::Dead => None,
+                }
+            }
+
+            pub fn is_alive(self) -> bool {
+                matches!(self, Self::Alive(_))
+            }
+
+            /// Numeric health for readers of the compatibility query or client view.
+            pub fn projected_health(self) -> u16 {
+                match self {
+                    Self::Alive(health) => health.get(),
+                    Self::Dead => 0,
+                }
+            }
+
+            pub(crate) fn post_hit_state(self) -> PostHitState {
+                match self {
+                    Self::Alive(health) => PostHitState::Survived(health),
+                    Self::Dead => PostHitState::Defeated,
+                }
+            }
+        }
+    }
+
+    mod observation {
+        use std::num::NonZeroU16;
+
+        use crate::{ActorId, ActorLife, ControllerId, Position, World};
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum ObservationError {
+            UnknownController,
+            UnknownActor(ActorId),
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum ObservedLife {
+            Alive(NonZeroU16),
+            Dead,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Liveness {
+            Alive,
+            Dead,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct OwnActor {
+            pub id: ActorId,
+            pub position: Position,
+            pub life: ObservedLife,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct VisibleActor {
+            pub id: ActorId,
+            pub position: Position,
+            pub liveness: Liveness,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct Observation {
+            pub own: OwnActor,
+            pub target: VisibleActor,
+        }
+
+        impl World {
+            pub fn observe(
+                &self,
+                controller: ControllerId,
+                target: ActorId,
+            ) -> Result<Observation, ObservationError> {
+                let source = self
+                    .actor_for(controller)
+                    .ok_or(ObservationError::UnknownController)?;
+                let own = self
+                    .actor(source)
+                    .ok_or(ObservationError::UnknownActor(source))?;
+                let seen = self
+                    .actor(target)
+                    .ok_or(ObservationError::UnknownActor(target))?;
+                Ok(Observation {
+                    own: OwnActor {
+                        id: source,
+                        position: own.position,
+                        life: match own.life {
+                            ActorLife::Alive(health) => ObservedLife::Alive(health),
+                            ActorLife::Dead => ObservedLife::Dead,
+                        },
+                    },
+                    target: VisibleActor {
+                        id: target,
+                        position: seen.position,
+                        liveness: if seen.life.is_alive() {
+                            Liveness::Alive
+                        } else {
+                            Liveness::Dead
+                        },
+                    },
+                })
+            }
+        }
+    }
+}
+pub use world::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ActorId(pub u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ControllerId(pub u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Position {
+    pub x: i16,
+    pub y: i16,
+}
+
+impl Position {
+    pub fn manhattan_distance(self, other: Self) -> u32 {
+        u32::from(self.x.abs_diff(other.x)) + u32::from(self.y.abs_diff(other.y))
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ActorSetup {
+    pub controller: ControllerId,
+    pub position: Position,
+    pub health: NonZeroU16,
+    pub attack_power: u16,
+    pub armor: u16,
+    pub exposed: bool,
+}
+
+mod policy;
+pub use policy::*;

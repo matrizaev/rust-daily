@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 2,
+  "id": "compose-the-simulation-turn-145",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 167,
+  "day": 53,
+  "arcLength": 53,
+  "title": "Compose the simulation turn",
+  "conceptId": "compose-the-simulation-turn",
+  "difficulty": "advanced",
+  "estimatedMinutes": 9,
+  "scenario": "A simulation turn consumes elapsed time, completed routes, explicit commands and a roster. Its report must preserve the outcome of every operation in execution order.",
+  "instructions": "In src/turn.rs, write run_turn(&mut World, elapsed: Duration, routes: impl IntoIterator<Item = RouteResult>, inputs: impl IntoIterator<Item = TurnInput>, roster: &BTreeMap<ControllerId, ActorId>) -> Result<TurnReport, ClockOverflow>. Advance time first, then apply routes, submit explicit inputs and run the existing autonomous pass. Retain every outcome in input order. Stop on clock overflow.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "src/regression.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/regression.rs"
+    },
+    {
+      "path": "src/turn.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/turn.rs"
+    },
+    {
+      "path": "tests/gameplay.rs",
+      "role": "test",
+      "sourcePath": "tests/gameplay.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    },
+    {
+      "path": "tests/turn.rs",
+      "role": "test",
+      "sourcePath": "tests/turn.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Only failure to advance the clock prevents a turn. A rejected route or action is a result of one operation, not a reason to discard others."
+    },
+    {
+      "level": 2,
+      "body": "Use ? on advance, then collect route and input results into separate vectors. Call run_autonomous_pass with the borrowed roster last."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot."
+    }
+  ],
+  "completionExplanation": "The function’s sequence is the turn contract. World still owns every authoritative check and state change, and publication remains a caller concern. Reusing existing operations keeps the integration short and prevents different mechanics for standalone and batched calls.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "no-direct-intent-execution",
+            "expectedDiagnostics": [
+              "method `execute_intent` is private"
+            ],
+            "sourcePath": "compile_fail/no_direct_intent_execution.rs"
+          },
+          {
+            "name": "no-direct-actor-storage",
+            "expectedDiagnostics": [
+              "field `actors` of struct `World` is private"
+            ],
+            "sourcePath": "compile_fail/no_direct_actor_storage.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

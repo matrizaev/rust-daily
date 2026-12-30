@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 2,
+  "id": "preserve-semantic-output-order-141",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 163,
+  "day": 49,
+  "arcLength": 53,
+  "title": "Preserve semantic output order",
+  "conceptId": "preserve-semantic-output-order",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "scenario": "The client must see the final damage update before it retires a defeated actor. Damage and defeat already have one semantic producer each; combine them into one ordered mapping rather than relying on callers to request them in the right order.",
+  "instructions": "Work in world::consequences and the crate root. Write AttackOutcome::consequences returning an iterator. Chain the optional damage fact before the optional defeat fact, then make the individual helpers private. Declare both files now because the next regression uses the public API from a separate file and the turn coordinator will also need a crate-root declaration. Declare mod regression; under #[cfg(test)] and use mod turn; with pub use turn::* for the coordinator.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "src/regression.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/regression.rs"
+    },
+    {
+      "path": "src/turn.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/turn.rs"
+    },
+    {
+      "path": "tests/gameplay.rs",
+      "role": "test",
+      "sourcePath": "tests/gameplay.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The order belongs to one mapping used by every consumer. It is not a property to recover from the client display."
+    },
+    {
+      "level": 2,
+      "body": "Each helper returns Option<CombatConsequence>. Convert the damage option into an iterator and chain the defeat option after it."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot."
+    }
+  ],
+  "completionExplanation": "The operation is committed before either fact is derived. One cardinality-limited mapping preserves damage-before-defeat without a mutable event buffer or an independent client inference.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "mod regression;",
+              "mod turn;",
+              "pub use turn::*",
+              "fn consequences"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "consequence-cannot-be-fabricated",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/consequence_cannot_be_fabricated.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

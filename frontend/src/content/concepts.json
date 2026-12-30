@@ -1,15 +1,169 @@
 [
   {
-    "id": "error-enum-design",
-    "name": "Error enum design",
-    "description": "Model distinct parser failure modes with a typed Rust enum instead of stringly typed errors.",
+    "id": "build-a-service-configuration",
+    "name": "Build a service configuration",
+    "description": "Default gives callers a clear starting point while keeping each field explicit. It is useful when most configuration values are optional overrides.",
     "prerequisites": [],
     "difficulty": [
-      "easy",
+      "easy"
+    ],
+    "lessonIds": [
+      "build-a-service-configuration-001"
+    ],
+    "tags": [
+      "default",
+      "traits",
+      "configuration"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "chain-url-and-timeout-overrides",
+    "name": "Chain URL and timeout overrides",
+    "description": "Option makes absence part of the type instead of encoding it with a sentinel value. Callers must handle both configured and not-configured cases.",
+    "prerequisites": [
+      "build-a-service-configuration"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "chain-url-and-timeout-overrides-002"
+    ],
+    "tags": [
+      "option",
+      "configuration",
+      "types"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "return-validation-errors-with-result",
+    "name": "Return validation errors with Result",
+    "description": "Result gives callers a success or a specific reason for failure. That is more useful than a boolean once validation can fail in multiple ways.",
+    "prerequisites": [
+      "chain-url-and-timeout-overrides"
+    ],
+    "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "error-enum-parse-user-001"
+      "return-validation-errors-with-result-003"
+    ],
+    "tags": [
+      "result",
+      "errors",
+      "validation"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "borrow-config-candidates",
+    "name": "Borrow config candidates",
+    "description": "Borrowing keeps startup selection lightweight. The caller keeps ownership of every Config candidate, and the selected Config is a reference into the existing slice.",
+    "prerequisites": [
+      "return-validation-errors-with-result"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "borrow-config-candidates-004"
+    ],
+    "tags": [
+      "borrowing",
+      "api-design",
+      "strings"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "model-stock-and-borrow-available-names",
+    "name": "Model stock and borrow available names",
+    "description": "filter_map fits this helper because filtering and mapping happen together. It keeps the output borrowed from the input slice instead of allocating new strings.",
+    "prerequisites": [],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "model-stock-and-borrow-available-names-005"
+    ],
+    "tags": [
+      "iterators",
+      "borrowing",
+      "collections"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "report-total-and-unavailable-stock",
+    "name": "Report total and unavailable stock",
+    "description": "fold makes the accumulator mechanics explicit: start at zero, visit each item, and return the next total. That gives later reducer logic a clear place to grow.",
+    "prerequisites": [
+      "model-stock-and-borrow-available-names"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "report-total-and-unavailable-stock-006"
+    ],
+    "tags": [
+      "iterators",
+      "accumulation"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "select-priority-restock-notes",
+    "name": "Select priority restock notes",
+    "description": "Idiomatic Rust values clarity over using an iterator chain everywhere. The best shape is the one that makes the inventory rule easiest to verify during a review.",
+    "prerequisites": [
+      "report-total-and-unavailable-stock"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "select-priority-restock-notes-007"
+    ],
+    "tags": [
+      "iterators",
+      "readability",
+      "refactoring"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "sort-items-by-borrowed-comparison",
+    "name": "Sort items by borrowed comparison",
+    "description": "Sorting by borrowed comparison keeps the ordering rule close to the sort call without cloning every String. That is usually the better API choice when the key is already stored in each item.",
+    "prerequisites": [
+      "select-priority-restock-notes"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "sort-items-by-borrowed-comparison-008"
+    ],
+    "tags": [
+      "collections",
+      "sorting",
+      "borrowing"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "read-a-user-row",
+    "name": "Read a user row",
+    "description": "Reading required columns separately lets the caller identify a missing field before attempting numeric conversion.",
+    "prerequisites": [],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "read-a-user-row-009"
     ],
     "tags": [
       "enums",
@@ -20,37 +174,38 @@
     "masteryThreshold": 3
   },
   {
-    "id": "display-parse-error",
-    "name": "Display for errors",
-    "description": "Implement human-readable formatting while keeping the error type programmatic.",
+    "id": "reject-malformed-user-identifiers",
+    "name": "Reject malformed user identifiers",
+    "description": "Each parser failure now has a named enum variant. Empty fields and invalid IDs become typed results that callers can match on instead of parsing strings or comparing error messages.",
     "prerequisites": [
-      "error-enum-design"
+      "read-a-user-row"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "display-parse-user-error-002"
+      "reject-malformed-user-identifiers-010"
     ],
     "tags": [
-      "display",
+      "enums",
       "errors",
-      "formatting"
+      "api-design",
+      "parsing"
     ],
     "masteryThreshold": 3
   },
   {
-    "id": "error-trait",
-    "name": "Error trait",
-    "description": "Mark a displayable error type as a standard Rust error.",
+    "id": "expose-readable-parser-errors",
+    "name": "Expose readable parser errors",
+    "description": "Implementing Error makes ParseUserError compatible with APIs that accept standard Rust errors. Empty implementations are common when there is no source error to expose.",
     "prerequisites": [
-      "display-parse-error"
+      "reject-malformed-user-identifiers"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "error-trait-parse-user-error-003"
+      "expose-readable-parser-errors-011"
     ],
     "tags": [
       "errors",
@@ -59,37 +214,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "error-source",
-    "name": "Source errors",
-    "description": "Preserve lower-level error values inside higher-level domain errors.",
+    "id": "preserve-the-numeric-error-source",
+    "name": "Preserve the numeric error source",
+    "description": "From centralizes the low-level to high-level error conversion. Call sites can ask for ParseUserError without rewriting the wrapping logic each time.",
     "prerequisites": [
-      "error-trait"
+      "expose-readable-parser-errors"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "source-parse-int-error-004"
-    ],
-    "tags": [
-      "errors",
-      "parsing",
-      "diagnostics"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "from-error-conversion",
-    "name": "From for errors",
-    "description": "Centralize conversion from a low-level error into a domain error.",
-    "prerequisites": [
-      "error-source"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "from-parse-int-error-005"
+      "preserve-the-numeric-error-source-012"
     ],
     "tags": [
       "from",
@@ -99,11 +234,11 @@
     "masteryThreshold": 3
   },
   {
-    "id": "tryfrom-user",
-    "name": "TryFrom for parsing",
-    "description": "Represent fallible text-to-domain conversion with TryFrom.",
+    "id": "parse-user-with-tryfrom",
+    "name": "Parse User with TryFrom",
+    "description": "TryFrom communicates that parsing can fail and gives callers a standard conversion shape. Delegating keeps one parsing implementation instead of two drifting copies.",
     "prerequisites": [
-      "from-error-conversion"
+      "preserve-the-numeric-error-source"
     ],
     "difficulty": [
       "medium"
@@ -119,17 +254,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "basic-tests",
-    "name": "Basic behavior checks",
-    "description": "Write focused examples that document success and failure behavior.",
+    "id": "write-parser-behavior-checks",
+    "name": "Write parser behavior checks",
+    "description": "Focused behavior checks turn the parser contract into executable examples for humans and future tooling. They show both the happy path and the important failure shape.",
     "prerequisites": [
-      "tryfrom-user"
+      "parse-user-with-tryfrom"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "parse-user-public-tests-007"
+      "write-parser-behavior-checks-014"
     ],
     "tags": [
       "tests",
@@ -139,397 +274,15 @@
     "masteryThreshold": 3
   },
   {
-    "id": "struct-field-design",
-    "name": "Struct field design",
-    "description": "Choose owned field types for a small configuration object.",
+    "id": "borrow-entries-in-a-log-view",
+    "name": "Borrow entries in a log view",
+    "description": "The view type captures the relationship between the borrowed slice and the borrowed text inside each entry. The lifetime keeps those references tied together.",
     "prerequisites": [],
     "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "config-struct-fields-001"
-    ],
-    "tags": [
-      "structs",
-      "configuration",
-      "ownership"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "default-impl",
-    "name": "Default",
-    "description": "Provide a sensible default state for a domain type.",
-    "prerequisites": [
-      "struct-field-design"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "config-default-impl-002"
-    ],
-    "tags": [
-      "default",
-      "traits",
-      "configuration"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "methods-basic",
-    "name": "Methods",
-    "description": "Add small inherent methods that improve a type's calling ergonomics.",
-    "prerequisites": [
-      "struct-field-design"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "config-methods-003"
-    ],
-    "tags": [
-      "methods",
-      "api-design"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "option-modeling",
-    "name": "Option modeling",
-    "description": "Represent optional configuration explicitly with Option.",
-    "prerequisites": [
-      "struct-field-design"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "config-option-timeout-004"
-    ],
-    "tags": [
-      "option",
-      "configuration",
-      "types"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "result-validation",
-    "name": "Result validation",
-    "description": "Return typed validation failures instead of boolean success flags.",
-    "prerequisites": [
-      "option-modeling",
-      "error-enum-design"
-    ],
-    "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "config-result-validate-005"
-    ],
-    "tags": [
-      "result",
-      "errors",
-      "validation"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "borrowing-api",
-    "name": "Borrowing in APIs",
-    "description": "Avoid unnecessary ownership in read-only helper functions.",
-    "prerequisites": [
-      "methods-basic"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "config-borrowed-key-006"
-    ],
-    "tags": [
-      "borrowing",
-      "api-design",
-      "strings"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "domain-structs",
-    "name": "Domain structs",
-    "description": "Use named fields to model inventory data clearly.",
-    "prerequisites": [],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "inventory-item-struct-001"
-    ],
-    "tags": [
-      "structs",
-      "domain-modeling"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "filter-map",
-    "name": "filter_map",
-    "description": "Filter and transform collection items in one iterator step.",
-    "prerequisites": [
-      "domain-structs",
-      "borrowing-api"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "inventory-filter-map-002"
-    ],
-    "tags": [
-      "iterators",
-      "borrowing",
-      "collections"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "fold-sum",
-    "name": "fold",
-    "description": "Accumulate values across a collection with an explicit reducer.",
-    "prerequisites": [
-      "domain-structs"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "inventory-fold-total-003"
-    ],
-    "tags": [
-      "iterators",
-      "accumulation"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "iterator-judgment",
-    "name": "Iterator judgment",
-    "description": "Choose between loops and iterator chains based on readability.",
-    "prerequisites": [
-      "filter-map",
-      "fold-sum"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "inventory-clear-loop-004"
-    ],
-    "tags": [
-      "iterators",
-      "readability",
-      "refactoring"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "intoiterator-wrapper",
-    "name": "IntoIterator",
-    "description": "Expose natural iteration for an owning wrapper type.",
-    "prerequisites": [
-      "domain-structs"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "inventory-intoiterator-005"
-    ],
-    "tags": [
-      "intoiterator",
-      "collections",
-      "traits"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "sort-by-key",
-    "name": "Borrowed sort comparisons",
-    "description": "Sort slices by comparing borrowed fields when cloning a key would be wasteful.",
-    "prerequisites": [
-      "domain-structs"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "inventory-sort-by-key-006"
-    ],
-    "tags": [
-      "collections",
-      "sorting",
-      "borrowing"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "api-structs",
-    "name": "API surface structs",
-    "description": "Define a small owned type that represents a completed API request.",
-    "prerequisites": [
-      "struct-field-design"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "request-struct-001"
-    ],
-    "tags": [
-      "api-design",
-      "structs",
-      "ownership"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "builder-setters",
-    "name": "Builder setters",
-    "description": "Use consuming setters to make small builder APIs chainable.",
-    "prerequisites": [
-      "api-structs",
-      "methods-basic"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "request-builder-owned-setters-002"
-    ],
-    "tags": [
-      "builder",
-      "methods",
-      "ownership"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "builder-default",
-    "name": "Builder default state",
-    "description": "Create an empty builder with the standard Default trait.",
-    "prerequisites": [
-      "builder-setters",
-      "default-impl"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "request-builder-default-003"
-    ],
-    "tags": [
-      "builder",
-      "default",
-      "traits"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "builder-result",
-    "name": "Builder Result output",
-    "description": "Return Result from builders so incomplete state becomes a typed, recoverable error.",
-    "prerequisites": [
-      "builder-default",
-      "result-validation"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "request-builder-result-004"
-    ],
-    "tags": [
-      "builder",
-      "result",
-      "validation"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "tryfrom-request",
-    "name": "TryFrom for request data",
-    "description": "Convert a raw input type into a validated request with TryFrom.",
-    "prerequisites": [
-      "builder-result",
-      "tryfrom-user"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "request-builder-tryfrom-005"
-    ],
-    "tags": [
-      "tryfrom",
-      "api-design",
-      "conversion"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "doc-examples",
-    "name": "Documentation examples",
-    "description": "Write doc examples that show fallible APIs without unwrap or expect.",
-    "prerequisites": [
-      "tryfrom-request"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "request-doc-example-006"
-    ],
-    "tags": [
-      "docs",
-      "examples",
-      "api-design"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "borrowed-fields",
-    "name": "Borrowed fields",
-    "description": "Use lifetimes to store borrowed string slices in a struct.",
-    "prerequisites": [
-      "borrowing-api"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "log-entry-borrowed-001"
-    ],
-    "tags": [
-      "lifetimes",
-      "borrowing",
-      "strings"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "lifetime-view",
-    "name": "Lifetime-backed views",
-    "description": "Model a view type that borrows a slice of borrowed entries.",
-    "prerequisites": [
-      "borrowed-fields"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "log-view-lifetime-002"
+      "borrow-entries-in-a-log-view-015"
     ],
     "tags": [
       "lifetimes",
@@ -539,11 +292,11 @@
     "masteryThreshold": 3
   },
   {
-    "id": "pattern-matching",
-    "name": "Pattern matching",
-    "description": "Map enum variants to behavior with a clear match expression.",
+    "id": "map-log-levels-with-match",
+    "name": "Map log levels with match",
+    "description": "Pattern matching keeps the alert queue policy exhaustive and visible. Adding a new log level later will naturally point maintainers at this decision.",
     "prerequisites": [
-      "error-enum-design"
+      "borrow-entries-in-a-log-view"
     ],
     "difficulty": [
       "easy"
@@ -559,17 +312,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "cow-strings",
-    "name": "Cow strings",
-    "description": "Use Cow to support borrowed or owned string data.",
+    "id": "allow-borrowed-or-owned-messages",
+    "name": "Allow borrowed or owned messages",
+    "description": "Cow lets the API accept borrowed text by default while still supporting owned normalized messages. It avoids unnecessary allocation without giving up flexibility.",
     "prerequisites": [
-      "borrowed-fields"
+      "map-log-levels-with-match"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "log-message-cow-004"
+      "allow-borrowed-or-owned-messages-017"
     ],
     "tags": [
       "cow",
@@ -579,18 +332,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "focused-tests",
-    "name": "Focused behavior checks",
-    "description": "Write compact examples for important inclusion and exclusion behavior.",
+    "id": "filter-alerts-without-copying-messages",
+    "name": "Filter alerts without copying messages",
+    "description": "The result borrows from the entries, including messages that own their normalized text.",
     "prerequisites": [
-      "pattern-matching",
-      "filter-map"
+      "allow-borrowed-or-owned-messages"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "log-filter-tests-005"
+      "filter-alerts-without-copying-messages-018"
     ],
     "tags": [
       "tests",
@@ -600,182 +352,35 @@
     "masteryThreshold": 3
   },
   {
-    "id": "email-address-private-field",
-    "name": "Private domain fields",
-    "description": "Hide representation details so construction can preserve domain invariants.",
+    "id": "check-log-filtering-behavior",
+    "name": "Check log filtering behavior",
+    "description": "Focused behavior checks document the alert filtering contract. They make the important inclusion and exclusion rules visible for the next reader.",
     "prerequisites": [
-      "domain-structs"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "email-address-private-field-001"
-    ],
-    "tags": [
-      "domain",
-      "types",
-      "architecture"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "tryfrom-email-address",
-    "name": "TryFrom for domain validation",
-    "description": "Use TryFrom to convert raw text into a validated domain value.",
-    "prerequisites": [
-      "email-address-private-field",
-      "tryfrom-user"
+      "filter-alerts-without-copying-messages"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "email-address-tryfrom-str-002"
+      "check-log-filtering-behavior-019"
     ],
     "tags": [
-      "domain",
-      "conversion",
-      "tryfrom"
+      "tests",
+      "examples",
+      "quality"
     ],
     "masteryThreshold": 3
   },
   {
-    "id": "email-validation-error",
-    "name": "Typed validation errors",
-    "description": "Name distinct validation failures with an enum instead of string errors.",
-    "prerequisites": [
-      "tryfrom-email-address",
-      "error-enum-design"
-    ],
+    "id": "represent-minor-units-and-currencies",
+    "name": "Represent minor units and currencies",
+    "description": "A constructor and read-only accessors give callers the operations they need while keeping the representation under the type's control. That makes later validation and checked operations possible without changing every call site.",
+    "prerequisites": [],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "email-address-domain-error-003"
-    ],
-    "tags": [
-      "domain",
-      "errors",
-      "validation"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "display-email-address",
-    "name": "Display for value objects",
-    "description": "Format a domain value through its public representation.",
-    "prerequisites": [
-      "email-address-private-field",
-      "display-parse-error"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "email-address-display-004"
-    ],
-    "tags": [
-      "domain",
-      "display",
-      "traits"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "display-email-validation-error",
-    "name": "Display and Error for validation errors",
-    "description": "Make typed validation errors useful to humans and standard error APIs.",
-    "prerequisites": [
-      "email-validation-error",
-      "error-trait"
-    ],
-    "difficulty": [
-      "easy",
-      "medium"
-    ],
-    "lessonIds": [
-      "email-validation-error-display-005"
-    ],
-    "tags": [
-      "errors",
-      "display",
-      "traits"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "fromstr-email-address",
-    "name": "FromStr for string parsing",
-    "description": "Expose string parsing through the standard FromStr trait while reusing TryFrom validation.",
-    "prerequisites": [
-      "tryfrom-email-address"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "email-address-fromstr-006"
-    ],
-    "tags": [
-      "conversion",
-      "fromstr",
-      "domain"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "money-struct",
-    "name": "Money struct definition",
-    "description": "Represent monetary amounts securely by grouping amounts and currencies together.",
-    "prerequisites": [
-      "domain-structs"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "money-struct-001"
-    ],
-    "tags": [
-      "domain",
-      "types",
-      "structs"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "currency-enum",
-    "name": "Currency enum",
-    "description": "Represent supported currencies using enums to enforce type safety.",
-    "prerequisites": [
-      "money-struct"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "currency-enum-002"
-    ],
-    "tags": [
-      "domain",
-      "enums",
-      "types"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "money-invariants",
-    "name": "Money constructor and accessors",
-    "description": "Keep Money fields private while exposing a narrow constructor and read-only accessors as an invariant boundary.",
-    "prerequisites": [
-      "currency-enum"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "money-invariants-003"
+      "represent-minor-units-and-currencies-020"
     ],
     "tags": [
       "domain",
@@ -785,11 +390,11 @@
     "masteryThreshold": 3
   },
   {
-    "id": "money-add-impl",
-    "name": "Checked money addition",
-    "description": "Return typed errors for currency mismatches and arithmetic overflow instead of panicking.",
+    "id": "add-money-with-a-typed-error",
+    "name": "Add Money with a typed error",
+    "description": "Fallible domain operations should make failure visible in the type signature. A Result keeps currency mismatches and overflow recoverable and testable, while avoiding panics in library code.",
     "prerequisites": [
-      "money-invariants"
+      "represent-minor-units-and-currencies"
     ],
     "difficulty": [
       "medium"
@@ -805,17 +410,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "money-try-from-decimal",
-    "name": "Parsing decimal money strings",
-    "description": "Convert decimal price strings into safe integer minor units with specific typed errors.",
+    "id": "separate-dollars-and-cents",
+    "name": "Separate dollars and cents",
+    "description": "Checking the decimal text before arithmetic avoids rounding and makes each malformed input diagnosable.",
     "prerequisites": [
-      "money-invariants"
+      "add-money-with-a-typed-error"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "money-tryfrom-decimal-005"
+      "separate-dollars-and-cents-022"
     ],
     "tags": [
       "conversion",
@@ -826,17 +431,38 @@
     "masteryThreshold": 3
   },
   {
-    "id": "money-display-format",
-    "name": "Displaying money values",
-    "description": "Implement Display for all supported currency symbols and cents formatting.",
+    "id": "convert-a-decimal-string-to-money",
+    "name": "Convert a decimal string to Money",
+    "description": "Parsing money through TryFrom gives callers a standard fallible conversion API. Using integer minor units and checked arithmetic avoids floating-point rounding, overflow surprises, and panics.",
     "prerequisites": [
-      "money-invariants"
+      "separate-dollars-and-cents"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "convert-a-decimal-string-to-money-023"
+    ],
+    "tags": [
+      "conversion",
+      "tryfrom",
+      "parsing",
+      "checked-arithmetic"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "implement-display-for-money",
+    "name": "Implement Display for Money",
+    "description": "Display provides the standard formatting API while the value object keeps its representation private. Matching every supported currency also prevents enum additions from being silently ignored.",
+    "prerequisites": [
+      "convert-a-decimal-string-to-money"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "money-display-006"
+      "implement-display-for-money-024"
     ],
     "tags": [
       "traits",
@@ -847,252 +473,207 @@
     "masteryThreshold": 3
   },
   {
-    "id": "port-nonzero",
-    "name": "NonZero ports",
-    "description": "Leverage NonZeroU16 so Port values store only non-zero numbers after construction.",
+    "id": "validate-a-promotion-rate",
+    "name": "Validate a promotion rate",
+    "description": "Percentage establishes a compact 0–100 invariant for promotion rates, so invalid campaign input cannot flow into pricing calculations.",
     "prerequisites": [
-      "domain-structs"
+      "implement-display-for-money"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "port-nonzero-001"
+      "validate-a-promotion-rate-146"
     ],
     "tags": [
+      "testing",
       "domain",
-      "types",
-      "safety",
-      "accessors"
+      "bounded-values"
     ],
     "masteryThreshold": 3
   },
   {
-    "id": "host-domain",
-    "name": "Validated Host value object",
-    "description": "Wrap host strings in a validated domain type, using TryFrom<&str> to avoid raw string usage and unnecessary caller allocation.",
+    "id": "bound-the-discount-on-a-price",
+    "name": "Bound the discount on a price",
+    "description": "Dividing into hundreds and a remainder before scaling keeps each product in range. Only the remainder needs rounding.",
     "prerequisites": [
-      "domain-structs"
+      "validate-a-promotion-rate"
     ],
     "difficulty": [
-      "medium"
+      "easy"
     ],
     "lessonIds": [
-      "host-domain-002"
+      "bound-the-discount-on-a-price-025"
     ],
     "tags": [
+      "testing",
       "domain",
-      "types",
-      "validation",
-      "conversion"
+      "bounded-values"
     ],
     "masteryThreshold": 3
   },
   {
-    "id": "host-validation",
-    "name": "Owned Host conversion reuse",
-    "description": "Support TryFrom<String> by reusing borrowed Host validation and storing the original owned String on success.",
+    "id": "test-both-percentage-boundaries",
+    "name": "Test both percentage boundaries",
+    "description": "The example suite now documents accepted promotion rates and rejects invalid campaign discounts before pricing uses them.",
     "prerequisites": [
-      "host-domain"
+      "bound-the-discount-on-a-price"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "host-validation-003"
+      "test-both-percentage-boundaries-026"
     ],
     "tags": [
-      "conversion",
-      "tryfrom",
-      "validation",
-      "allocation"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "host-port-composite",
-    "name": "Composite network endpoints",
-    "description": "Group Host and Port values into an Endpoint with private fields and narrow accessors.",
-    "prerequisites": [
-      "host-domain",
-      "port-nonzero"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "host-port-struct-004"
-    ],
-    "tags": [
-      "domain",
-      "structs",
-      "composition",
-      "encapsulation"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "endpoint-default",
-    "name": "Endpoint local defaults",
-    "description": "Implement Default for known local settings without unwrap, expect, or panic.",
-    "prerequisites": [
-      "host-port-composite"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "endpoint-default-005"
-    ],
-    "tags": [
-      "traits",
-      "default",
-      "configuration",
-      "safety"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "endpoint-display",
-    "name": "Formatting network endpoints",
-    "description": "Format endpoints through their public accessors using Display.",
-    "prerequisites": [
-      "host-port-composite"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "endpoint-display-006"
-    ],
-    "tags": [
-      "traits",
-      "display",
-      "formatting",
-      "encapsulation"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "dto-struct-raw",
-    "name": "Define a raw register-user DTO",
-    "description": "An HTTP adapter receives partial, untrusted data. Start by representing that boundary data separately from the domain command.",
-    "prerequisites": [],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "dto-struct-raw-001"
-    ],
-    "tags": [
-      "conversion",
-      "dto",
-      "adapter"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "register-command-value",
-    "name": "Define a validated register command",
-    "description": "The application layer should receive a command type, not raw optional DTO fields. Keep command fields private and expose read-only accessors.",
-    "prerequisites": [],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "register-command-value-002"
-    ],
-    "tags": [
-      "domain",
-      "conversion",
-      "encapsulation"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "dto-tryfrom-validation",
-    "name": "Convert a DTO into a command with TryFrom",
-    "description": "A raw DTO can be missing required fields. TryFrom gives the adapter a standard fallible conversion into the application command.",
-    "prerequisites": [
-      "register-command-value"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "dto-tryfrom-command-003"
-    ],
-    "tags": [
-      "conversion",
-      "tryfrom",
-      "validation"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "dto-trim-validation",
-    "name": "Trim and reject empty DTO fields",
-    "description": "Boundary strings often contain whitespace. Normalize only after checking the DTO field exists, then reject empty normalized values explicitly.",
-    "prerequisites": [
-      "dto-tryfrom-validation"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "dto-trim-empty-004"
-    ],
-    "tags": [
-      "conversion",
-      "normalization",
-      "validation"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "dto-nested-conversions",
-    "name": "Convert a bulk DTO with indexed errors",
-    "description": "Batch adapter input needs useful error context. Preserve the row index when one nested DTO cannot become a command.",
-    "prerequisites": [
-      "dto-trim-validation"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "dto-bulk-conversion-005"
-    ],
-    "tags": [
-      "conversion",
-      "collections",
+      "tests",
+      "table-driven",
       "errors"
     ],
     "masteryThreshold": 3
   },
   {
-    "id": "from-dto-outbound",
-    "name": "Convert a domain event into an outbound DTO",
-    "description": "Outbound adapters also need explicit boundaries. A domain event can become a transport DTO through an infallible From implementation.",
+    "id": "document-and-test-percentage-display",
+    "name": "Document and test percentage display",
+    "description": "The public docs now give promotion-API callers an executable Result example for constructing a discount rate without unwrap.",
     "prerequisites": [
-      "dto-nested-conversions"
+      "test-both-percentage-boundaries"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "dto-outbound-from-006"
+      "document-and-test-percentage-display-027"
     ],
     "tags": [
-      "conversion",
-      "from",
-      "dto"
+      "docs",
+      "examples",
+      "tests"
     ],
     "masteryThreshold": 3
   },
   {
-    "id": "wrap-collection",
-    "name": "Wrap order lines in a collection type",
-    "description": "A collection wrapper can own a Vec while keeping later invariants and iteration APIs under one type.",
+    "id": "sample-percentage-boundaries-with-proptest",
+    "name": "Sample percentage boundaries with proptest",
+    "description": "Sampling exercises many inputs while the named examples guarantee that exact boundaries run every time.",
+    "prerequisites": [
+      "document-and-test-percentage-display"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "sample-percentage-boundaries-with-proptest-147"
+    ],
+    "tags": [
+      "tests",
+      "table-driven",
+      "diagnostics"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "combine-named-cases-with-property-tests",
+    "name": "Combine named cases with property tests",
+    "description": "The final suite combines readable promotion-rate examples, executable docs, and generated range coverage without hiding discount policy behind macro complexity.",
+    "prerequisites": [
+      "sample-percentage-boundaries-with-proptest"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "combine-named-cases-with-property-tests-028"
+    ],
+    "tags": [
+      "tests",
+      "table-driven",
+      "diagnostics"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "start-a-request-builder",
+    "name": "Start a request builder",
+    "description": "Deriving Default is idiomatic when every field already has the desired default. Option fields make the empty builder state explicit by starting as None.",
+    "prerequisites": [],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "start-a-request-builder-029"
+    ],
+    "tags": [
+      "builder",
+      "default",
+      "traits"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "validate-builder-output",
+    "name": "Validate builder output",
+    "description": "Returning Result keeps invalid builder states from silently becoming invalid requests. Specific missing-field variants tell callers exactly what still needs to be set.",
+    "prerequisites": [
+      "start-a-request-builder"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "request-builder-result-004"
+    ],
+    "tags": [
+      "builder",
+      "result",
+      "validation"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "convert-rawrequest-with-tryfrom",
+    "name": "Convert RawRequest with TryFrom",
+    "description": "TryFrom turns partial inventory request data into a validated Request before transport. Its error type makes missing method or path explicit while preserving an optional body.",
+    "prerequisites": [
+      "validate-builder-output"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "convert-rawrequest-with-tryfrom-031"
+    ],
+    "tags": [
+      "tryfrom",
+      "api-design",
+      "conversion"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "document-the-request-builder",
+    "name": "Document the request builder",
+    "description": "The executable `GET /items` example shows inventory-client callers how to build a complete request and handle the fallible API at the point of use.",
+    "prerequisites": [
+      "convert-rawrequest-with-tryfrom"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "document-the-request-builder-032"
+    ],
+    "tags": [
+      "docs",
+      "examples",
+      "api-design"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "wrap-order-lines-behind-a-slice-api",
+    "name": "Wrap order lines behind a slice API",
+    "description": "OrderLines now owns its representation while exposing a cheap borrowed view for callers.",
     "prerequisites": [],
     "difficulty": [
       "easy"
@@ -1108,37 +689,37 @@
     "masteryThreshold": 3
   },
   {
-    "id": "wrap-borrowed-iter",
-    "name": "Expose borrowed iteration with iter",
-    "description": "Callers often need to inspect a collection wrapper without consuming it. A borrowed iterator exposes a view without leaking fields.",
+    "id": "borrow-a-collection-in-a-for-loop",
+    "name": "Borrow a collection in a for loop",
+    "description": "OrderLines now behaves like standard collections in borrowed for loops.",
     "prerequisites": [
-      "wrap-collection"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "wrap-borrowed-iter-002"
-    ],
-    "tags": [
-      "collections",
-      "borrowing",
-      "iterators"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "wrap-into-iterator",
-    "name": "Consume a wrapper with IntoIterator",
-    "description": "When callers are done with a wrapper, IntoIterator should let them move owned values out naturally.",
-    "prerequisites": [
-      "wrap-borrowed-iter"
+      "wrap-order-lines-behind-a-slice-api"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "wrap-owned-intoiterator-003"
+      "borrow-a-collection-in-a-for-loop-034"
+    ],
+    "tags": [
+      "collections",
+      "borrowing",
+      "intoiterator"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "consume-a-wrapper-with-owned-intoiterator",
+    "name": "Consume a wrapper with owned IntoIterator",
+    "description": "Callers can now choose ownership transfer with for line in lines when they are done with the wrapper.",
+    "prerequisites": [
+      "borrow-a-collection-in-a-for-loop"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "consume-a-wrapper-with-owned-intoiterator-035"
     ],
     "tags": [
       "collections",
@@ -1148,31 +729,11 @@
     "masteryThreshold": 3
   },
   {
-    "id": "wrap-ref-into-iterator",
-    "name": "Iterate over borrowed collection wrappers",
-    "description": "For loops over &OrderLines should borrow each line instead of consuming the wrapper.",
+    "id": "mutate-through-wrapper-iterators",
+    "name": "Mutate through wrapper iterators",
+    "description": "The wrapper supports controlled in-place updates while preserving ownership of the collection.",
     "prerequisites": [
-      "wrap-into-iterator"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "wrap-ref-intoiterator-004"
-    ],
-    "tags": [
-      "collections",
-      "borrowing",
-      "intoiterator"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "wrap-mut-into-iterator",
-    "name": "Iterate mutably over collection wrappers",
-    "description": "Some update operations should borrow the wrapper mutably and edit each line in place without exposing the Vec field.",
-    "prerequisites": [
-      "wrap-ref-into-iterator"
+      "consume-a-wrapper-with-owned-intoiterator"
     ],
     "difficulty": [
       "medium"
@@ -1188,11 +749,11 @@
     "masteryThreshold": 3
   },
   {
-    "id": "wrap-nonempty-tryfrom",
-    "name": "Validate collection wrappers with TryFrom",
-    "description": "An order without lines is invalid. TryFrom<Vec<OrderLine>> can enforce that invariant at the wrapper boundary.",
+    "id": "validate-and-drain-collection-wrappers",
+    "name": "Validate and drain collection wrappers",
+    "description": "TryFrom enforces the intake rule. Draining hands ownership to fulfillment while keeping an empty collection available for inspection.",
     "prerequisites": [
-      "wrap-mut-into-iterator"
+      "mutate-through-wrapper-iterators"
     ],
     "difficulty": [
       "medium"
@@ -1208,35 +769,99 @@
     "masteryThreshold": 3
   },
   {
-    "id": "config-err-enum",
-    "name": "Define ConfigLoadError variants",
-    "description": "A configuration loader can fail for different reasons. Start with an enum that keeps those reasons programmatic.",
+    "id": "use-nonzerou16-for-port-representation",
+    "name": "Use NonZeroU16 for Port representation",
+    "description": "Using NonZeroU16 moves the non-zero rule into the type representation after construction. Downstream code can trust Port values and does not need to repeat the zero check.",
     "prerequisites": [],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "config-err-enum-001"
+      "use-nonzerou16-for-port-representation-038"
     ],
     "tags": [
-      "errors",
-      "configuration",
-      "enums"
+      "domain",
+      "types",
+      "safety",
+      "accessors"
     ],
     "masteryThreshold": 3
   },
   {
-    "id": "config-err-display",
-    "name": "Format ConfigLoadError for people",
-    "description": "Typed errors are for programs; Display provides stable human-readable messages at the boundary.",
+    "id": "define-and-validate-a-host-value-object",
+    "name": "Define and validate a Host value object",
+    "description": "A validated value object keeps raw strings at the boundary. Implementing TryFrom<&str> avoids forcing callers to allocate invalid input, while Host owns the accepted value after validation.",
     "prerequisites": [
-      "config-err-enum"
+      "use-nonzerou16-for-port-representation"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "define-and-validate-a-host-value-object-039"
+    ],
+    "tags": [
+      "domain",
+      "types",
+      "validation",
+      "conversion"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "compose-an-endpoint-from-owned-input",
+    "name": "Compose an endpoint from owned input",
+    "description": "Composing validated value objects makes the endpoint relationship explicit. Keeping Endpoint fields private preserves the ability to add endpoint-level rules later without breaking callers.",
+    "prerequisites": [
+      "define-and-validate-a-host-value-object"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "compose-an-endpoint-from-owned-input-040"
+    ],
+    "tags": [
+      "domain",
+      "structs",
+      "composition",
+      "encapsulation"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "choose-and-display-a-local-endpoint",
+    "name": "Choose and display a local endpoint",
+    "description": "Display gives the composite type a standard textual representation while callers and formatting code continue to use the public API instead of reaching into private fields.",
+    "prerequisites": [
+      "compose-an-endpoint-from-owned-input"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "config-err-display-002"
+      "choose-and-display-a-local-endpoint-041"
+    ],
+    "tags": [
+      "traits",
+      "display",
+      "formatting",
+      "encapsulation"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "separate-loader-errors-from-their-messages",
+    "name": "Separate loader errors from their messages",
+    "description": "The error now has both human-readable text and a stable machine-readable classification.",
+    "prerequisites": [
+      "choose-and-display-a-local-endpoint"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "separate-loader-errors-from-their-messages-042"
     ],
     "tags": [
       "errors",
@@ -1246,37 +871,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "config-err-io-wrap",
-    "name": "Preserve I/O source errors",
-    "description": "When file reading fails, the high-level config error should keep the original std::io::Error as its source.",
+    "id": "read-a-setting-without-losing-its-cause",
+    "name": "Read a setting without losing its cause",
+    "description": "I/O failures now convert with ? through a derived From implementation while retaining their source chain.",
     "prerequisites": [
-      "config-err-display"
+      "separate-loader-errors-from-their-messages"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "config-err-io-source-003"
-    ],
-    "tags": [
-      "errors",
-      "source",
-      "io"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "config-err-from-io",
-    "name": "Convert io::Error with From",
-    "description": "A From implementation centralizes how low-level I/O errors become configuration errors and enables ? at call sites.",
-    "prerequisites": [
-      "config-err-io-wrap"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "config-err-from-io-004"
+      "read-a-setting-without-losing-its-cause-043"
     ],
     "tags": [
       "errors",
@@ -1286,17 +891,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "config-err-parse-wrap",
-    "name": "Wrap ParseIntError for port parsing",
-    "description": "Parsing configuration values should keep lower-level parse details while returning the loader error type.",
+    "id": "derive-parseinterror-conversion",
+    "name": "Derive ParseIntError conversion",
+    "description": "Port parsing now preserves the parser error and propagates it through an idiomatic derived conversion.",
     "prerequisites": [
-      "config-err-from-io"
+      "read-a-setting-without-losing-its-cause"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "config-err-parse-port-005"
+      "derive-parseinterror-conversion-044"
     ],
     "tags": [
       "errors",
@@ -1306,17 +911,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "config-load-error-propagation",
-    "name": "Propagate loader errors with ?",
-    "description": "Once conversions exist, loader functions can stay small and let ? preserve the typed error boundary.",
+    "id": "add-context-at-the-application-boundary",
+    "name": "Add context at the application boundary",
+    "description": "Reusable code returns typed errors, while the application boundary adds operational context for diagnostics.",
     "prerequisites": [
-      "config-err-parse-wrap"
+      "derive-parseinterror-conversion"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "config-load-port-006"
+      "add-context-at-the-application-boundary-045"
     ],
     "tags": [
       "errors",
@@ -1326,15 +931,135 @@
     "masteryThreshold": 3
   },
   {
-    "id": "boundary-domain-error",
-    "name": "Define domain order errors",
-    "description": "Domain errors should name business-rule failures without mentioning databases, HTTP, or UI details.",
+    "id": "validate-a-private-email-address",
+    "name": "Validate a private email address",
+    "description": "A distinct MissingDomain variant keeps validation errors programmatic. Callers can match the exact case without parsing message text.",
     "prerequisites": [],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "validate-a-private-email-address-046"
+    ],
+    "tags": [
+      "domain",
+      "errors",
+      "validation"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "parse-and-format-addresses-and-failures",
+    "name": "Parse and format addresses and failures",
+    "description": "FromStr gives callers the familiar \"text\".parse::<EmailAddress>() API. Delegating to TryFrom avoids two validation implementations that can drift apart.",
+    "prerequisites": [
+      "validate-a-private-email-address"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "parse-and-format-addresses-and-failures-047"
+    ],
+    "tags": [
+      "conversion",
+      "fromstr",
+      "domain"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "keep-json-outside-the-command",
+    "name": "Keep JSON outside the command",
+    "description": "The DTO stays a boundary shape, while the command is a domain/application shape with private state and a narrow API.",
+    "prerequisites": [
+      "parse-and-format-addresses-and-failures"
+    ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "boundary-domain-error-001"
+      "keep-json-outside-the-command-048"
+    ],
+    "tags": [
+      "domain",
+      "conversion",
+      "encapsulation"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "normalize-and-validate-a-registration",
+    "name": "Normalize and validate a registration",
+    "description": "The DTO conversion now performs boundary normalization without leaking whitespace-only values into the command.",
+    "prerequisites": [
+      "keep-json-outside-the-command"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "normalize-and-validate-a-registration-049"
+    ],
+    "tags": [
+      "conversion",
+      "normalization",
+      "validation"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "deserialize-and-validate-a-bulk-dto",
+    "name": "Deserialize and validate a bulk DTO",
+    "description": "Bulk conversion now reuses the single DTO boundary rules and adds batch-level errors without duplicating validation.",
+    "prerequisites": [
+      "normalize-and-validate-a-registration"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "deserialize-and-validate-a-bulk-dto-050"
+    ],
+    "tags": [
+      "conversion",
+      "collections",
+      "errors"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "serialize-an-outbound-dto-from-a-domain-event",
+    "name": "Serialize an outbound DTO from a domain event",
+    "description": "Inbound and outbound serde now live at the transport boundary, while command and event domain types remain independent from JSON details.",
+    "prerequisites": [
+      "deserialize-and-validate-a-bulk-dto"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "serialize-an-outbound-dto-from-a-domain-event-051"
+    ],
+    "tags": [
+      "conversion",
+      "from",
+      "dto"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "preserve-the-registration-rejection",
+    "name": "Preserve the registration rejection",
+    "description": "The adapter can send one safe message while diagnostics can still inspect the typed cause.",
+    "prerequisites": [
+      "serialize-an-outbound-dto-from-a-domain-event"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "preserve-the-registration-rejection-052"
     ],
     "tags": [
       "domain",
@@ -1344,136 +1069,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "boundary-repo-error",
-    "name": "Define repository boundary errors",
-    "description": "Repository failures are infrastructure boundary failures. Keep them distinct from domain rule failures.",
+    "id": "prepare-an-account-for-storage",
+    "name": "Prepare an account for storage",
+    "description": "The command is consumed once. Its owned strings can move into the persistence record without separate allocations.",
     "prerequisites": [
-      "boundary-domain-error"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "boundary-repo-error-002"
-    ],
-    "tags": [
-      "errors",
-      "repository",
-      "boundary"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "boundary-usecase-error",
-    "name": "Define use-case error variants",
-    "description": "The application layer can compose domain and repository errors without leaking adapter response details.",
-    "prerequisites": [
-      "boundary-repo-error"
+      "preserve-the-registration-rejection"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "boundary-usecase-error-003"
-    ],
-    "tags": [
-      "errors",
-      "application",
-      "boundary"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "boundary-domain-from",
-    "name": "Convert domain errors into use-case errors",
-    "description": "From keeps application orchestration code focused by centralizing conversion from domain errors.",
-    "prerequisites": [
-      "boundary-usecase-error"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "boundary-from-domain-004"
-    ],
-    "tags": [
-      "errors",
-      "from",
-      "application"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "boundary-retryable",
-    "name": "Classify retryable boundary errors",
-    "description": "Not every failure should be retried. Classification helpers let application code make decisions without string matching.",
-    "prerequisites": [
-      "boundary-domain-from"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "boundary-retryable-005"
-    ],
-    "tags": [
-      "errors",
-      "classification",
-      "recovery"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "boundary-http-status",
-    "name": "Translate application errors to status codes",
-    "description": "HTTP status codes belong at the adapter edge. Translate typed application errors there instead of putting HTTP concepts in domain code.",
-    "prerequisites": [
-      "boundary-retryable"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "boundary-status-code-006"
-    ],
-    "tags": [
-      "errors",
-      "http",
-      "adapter"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "register-domain-command",
-    "name": "Keep register-user domain types pure",
-    "description": "Domain types should not depend on HTTP, JSON, databases, or logging setup. Start with pure command and value-object types.",
-    "prerequisites": [],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "register-domain-command-001"
-    ],
-    "tags": [
-      "architecture",
-      "domain",
-      "boundaries"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "register-repository-port",
-    "name": "Application-owned capability ports",
-    "description": "Make application code depend on a narrow trait for the external capability it uses, not on a database client or worker implementation.",
-    "prerequisites": [
-      "register-domain-command"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "register-repository-port-002",
-      "narrow-navigation-port-129"
+      "prepare-an-account-for-storage-053"
     ],
     "tags": [
       "architecture",
@@ -1483,17 +1089,37 @@
     "masteryThreshold": 3
   },
   {
-    "id": "register-usecase-function",
-    "name": "Implement a use case over a port",
-    "description": "A use case coordinates domain rules and ports. It should be generic over the port trait so infrastructure stays replaceable.",
+    "id": "specify-the-async-registration-port",
+    "name": "Specify the async registration port",
+    "description": "The application owns an async persistence contract whose returned futures are explicitly safe to move between runtime worker threads.",
     "prerequisites": [
-      "register-repository-port"
+      "prepare-an-account-for-storage"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "register-usecase-003"
+      "specify-the-async-registration-port-054"
+    ],
+    "tags": [
+      "architecture",
+      "ports",
+      "traits"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "implement-an-async-use-case-over-the-port",
+    "name": "Implement an async use case over the port",
+    "description": "The use case coordinates asynchronous persistence while staying generic over the repository implementation.",
+    "prerequisites": [
+      "specify-the-async-registration-port"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "implement-an-async-use-case-over-the-port-055"
     ],
     "tags": [
       "architecture",
@@ -1503,37 +1129,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "register-adapter-dto",
-    "name": "Translate adapter DTOs at the edge",
-    "description": "Adapter DTOs should be converted into domain commands before use-case logic runs.",
+    "id": "share-registration-storage-across-handles",
+    "name": "Share registration storage across handles",
+    "description": "A shared handle lets each request read the same index. Writes will need to hold exclusive access across the entire check and insert.",
     "prerequisites": [
-      "register-usecase-function"
+      "implement-an-async-use-case-over-the-port"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "register-adapter-dto-004"
-    ],
-    "tags": [
-      "architecture",
-      "adapters",
-      "conversion"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "register-inmemory-repo",
-    "name": "Implement an infrastructure repository",
-    "description": "Infrastructure implements application ports. The application trait stays the dependency boundary.",
-    "prerequisites": [
-      "register-adapter-dto"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "register-inmemory-repo-005"
+      "share-registration-storage-across-handles-148"
     ],
     "tags": [
       "architecture",
@@ -1543,17 +1149,37 @@
     "masteryThreshold": 3
   },
   {
-    "id": "register-handler-boundary",
-    "name": "Map a handler boundary without framework leakage",
-    "description": "A handler adapter should translate request DTOs, call the use case, and return response data without pushing HTTP concepts into domain code.",
+    "id": "share-an-in-memory-repository-safely",
+    "name": "Save registrations atomically",
+    "description": "The infrastructure adapter supports concurrent async access without leaking synchronization primitives through the repository port.",
     "prerequisites": [
-      "register-inmemory-repo"
+      "share-registration-storage-across-handles"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "register-handler-boundary-006"
+      "share-an-in-memory-repository-safely-056"
+    ],
+    "tags": [
+      "architecture",
+      "infrastructure",
+      "ports"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "bound-the-registration-attempt",
+    "name": "Bound the registration attempt",
+    "description": "A timeout states that waiting ended. It cannot guarantee that a storage operation did not finish.",
+    "prerequisites": [
+      "share-an-in-memory-repository-safely"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "bound-the-registration-attempt-057"
     ],
     "tags": [
       "architecture",
@@ -1563,35 +1189,77 @@
     "masteryThreshold": 3
   },
   {
-    "id": "log-event-struct",
-    "name": "Represent a structured log event",
-    "description": "Structured logging starts with events that have names and levels instead of ad-hoc strings.",
-    "prerequisites": [],
+    "id": "classify-retries-and-map-failures",
+    "name": "Classify retries and map failures",
+    "description": "Matching typed outcomes keeps HTTP responses stable when error wording changes. A timeout may have an unknown write outcome.",
+    "prerequisites": [
+      "bound-the-registration-attempt"
+    ],
     "difficulty": [
-      "easy"
+      "medium"
     ],
     "lessonIds": [
-      "log-event-001"
+      "classify-retries-and-map-failures-058"
     ],
     "tags": [
-      "logging",
-      "events",
-      "levels"
+      "errors",
+      "http",
+      "adapter"
     ],
     "masteryThreshold": 3
   },
   {
-    "id": "log-event-fields",
-    "name": "Attach request fields to log events",
-    "description": "Useful logs carry fields such as request_id and attempt count so operators can filter and correlate events.",
+    "id": "map-registration-into-a-response",
+    "name": "Map registration into a response",
+    "description": "A framework-independent mapping can be exercised with a repository and a DTO, including invalid data and duplicates.",
     "prerequisites": [
-      "log-event-struct"
+      "classify-retries-and-map-failures"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "map-registration-into-a-response-149"
+    ],
+    "tags": [
+      "architecture",
+      "adapters",
+      "boundaries"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "add-an-actix-handler-boundary",
+    "name": "Add an Actix handler boundary",
+    "description": "The arc ends with cancellation-aware async application code and a thin Actix boundary that preserves module ownership.",
+    "prerequisites": [
+      "map-registration-into-a-response"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "add-an-actix-handler-boundary-059"
+    ],
+    "tags": [
+      "architecture",
+      "adapters",
+      "boundaries"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "record-consistent-request-fields",
+    "name": "Record consistent request fields",
+    "description": "Request metadata is now queryable by stable field names across tracing backends.",
+    "prerequisites": [
+      "add-an-actix-handler-boundary"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "log-fields-002"
+      "record-consistent-request-fields-060"
     ],
     "tags": [
       "logging",
@@ -1601,17 +1269,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "log-redacted-secret",
-    "name": "Redact secrets in formatted output",
-    "description": "Logging helpers should make accidental secret exposure difficult. A wrapper can intentionally hide sensitive values when formatted.",
+    "id": "redact-secrets-before-they-reach-tracing",
+    "name": "Redact secrets before they reach tracing",
+    "description": "Sensitive values now have a logging-safe representation that prevents accidental plaintext formatting.",
     "prerequisites": [
-      "log-event-fields"
+      "record-consistent-request-fields"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "log-redacted-secret-003"
+      "redact-secrets-before-they-reach-tracing-061"
     ],
     "tags": [
       "logging",
@@ -1621,17 +1289,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "log-request-span",
-    "name": "Create events from a request span",
-    "description": "A span carries context shared by multiple events. Request-scoped fields should not be rebuilt by every call site.",
+    "id": "create-a-request-span-for-async-work",
+    "name": "Create a request span for async work",
+    "description": "Request-scoped context can now propagate through synchronous or asynchronous work with a real tracing span.",
     "prerequisites": [
-      "log-redacted-secret"
+      "redact-secrets-before-they-reach-tracing"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "log-request-span-004"
+      "create-a-request-span-for-async-work-062"
     ],
     "tags": [
       "logging",
@@ -1641,17 +1309,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "log-error-kind",
-    "name": "Log error kinds as fields",
-    "description": "Logs should capture error category fields without relying on fragile message parsing.",
+    "id": "record-typed-error-kinds-as-fields",
+    "name": "Record typed error kinds as fields",
+    "description": "Error telemetry now carries a stable machine-readable classification without dumping internal error details.",
     "prerequisites": [
-      "log-request-span"
+      "create-a-request-span-for-async-work"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "log-error-kind-005"
+      "record-typed-error-kinds-as-fields-063"
     ],
     "tags": [
       "logging",
@@ -1661,17 +1329,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "log-boundary-event",
-    "name": "Create logging events at the application boundary",
-    "description": "Domain code should stay free of logging setup. Application boundaries can create events with meaningful fields.",
+    "id": "emit-a-boundary-outcome-event",
+    "name": "Emit a boundary outcome event",
+    "description": "The logging arc now uses spans and structured tracing events with stable fields, typed error kinds, and secret redaction.",
     "prerequisites": [
-      "log-error-kind"
+      "record-typed-error-kinds-as-fields"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "log-boundary-event-006"
+      "emit-a-boundary-outcome-event-064"
     ],
     "tags": [
       "logging",
@@ -1681,133 +1349,15 @@
     "masteryThreshold": 3
   },
   {
-    "id": "percentage-newtype",
-    "name": "Define a bounded Percentage type",
-    "description": "A percentage should not be represented as any arbitrary integer throughout the codebase.",
+    "id": "move-in-two-dimensions",
+    "name": "Move in two dimensions",
+    "description": "The simulation updates position by adding velocity scaled by elapsed seconds. A vector keeps both coordinates together.",
     "prerequisites": [],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "percentage-newtype-001"
-    ],
-    "tags": [
-      "testing",
-      "domain",
-      "bounded-values"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "percentage-valid-table-tests",
-    "name": "Write table-driven valid percentage tests",
-    "description": "Several valid boundary cases should be easy to scan. A table-driven test keeps inputs and expected values together.",
-    "prerequisites": [
-      "percentage-newtype"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "percentage-valid-table-tests-002"
-    ],
-    "tags": [
-      "tests",
-      "table-driven",
-      "domain"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "percentage-invalid-table-tests",
-    "name": "Write table-driven invalid percentage tests",
-    "description": "Invalid cases deserve precise tests too. Table-driven tests make it clear which inputs should fail.",
-    "prerequisites": [
-      "percentage-valid-table-tests"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "percentage-invalid-table-tests-003"
-    ],
-    "tags": [
-      "tests",
-      "table-driven",
-      "errors"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "percentage-display-tests",
-    "name": "Test Display for Percentage",
-    "description": "Formatting is public behavior. A small table keeps display expectations obvious.",
-    "prerequisites": [
-      "percentage-invalid-table-tests"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "percentage-display-tests-004"
-    ],
-    "tags": [
-      "tests",
-      "display",
-      "docs"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "percentage-doc-example",
-    "name": "Document Percentage with an executable example",
-    "description": "A doc example should show normal usage and handle fallible APIs without unwrap or expect.",
-    "prerequisites": [
-      "percentage-display-tests"
-    ],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "percentage-doc-example-005"
-    ],
-    "tags": [
-      "docs",
-      "examples",
-      "tests"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "percentage-named-test-cases",
-    "name": "Name table-driven test cases",
-    "description": "Named cases make failing table-driven tests easier to diagnose and easier for humans to scan.",
-    "prerequisites": [
-      "percentage-doc-example"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "percentage-named-cases-006"
-    ],
-    "tags": [
-      "tests",
-      "table-driven",
-      "diagnostics"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "score-newtype",
-    "name": "Score newtype",
-    "description": "Model a game score as a private-field newtype whose arithmetic saturates.",
-    "prerequisites": [],
-    "difficulty": [
-      "easy"
-    ],
-    "lessonIds": [
-      "score-newtype-001"
+      "move-in-two-dimensions-065"
     ],
     "tags": [
       "newtype",
@@ -1817,18 +1367,96 @@
     "masteryThreshold": 3
   },
   {
-    "id": "lives-wave",
-    "name": "Non-zero lives and wave counters",
-    "description": "Represent remaining lives and the wave counter as non-zero values with total terminal transitions.",
+    "id": "wrap-positions-on-a-screen",
+    "name": "Wrap positions on a screen",
+    "description": "Objects at a boundary remain on screen. Euclidean remainders handle negative coordinates without a special case.",
     "prerequisites": [
-      "score-newtype"
+      "move-in-two-dimensions"
     ],
     "difficulty": [
-      "easy",
+      "easy"
+    ],
+    "lessonIds": [
+      "wrap-positions-on-a-screen-066"
+    ],
+    "tags": [
+      "newtype",
+      "domain-modeling",
+      "arithmetic"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "translate-controls-and-detect-overlap",
+    "name": "Translate controls and detect overlap",
+    "description": "One input record drives a frame. A strict distance comparison distinguishes a hit from a tangent.",
+    "prerequisites": [
+      "wrap-positions-on-a-screen"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "translate-controls-and-detect-overlap-067"
+    ],
+    "tags": [
+      "newtype",
+      "domain-modeling",
+      "arithmetic"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "make-spawning-repeatable",
+    "name": "Make spawning repeatable",
+    "description": "An injected sequence makes the simulation replayable. The domain module groups the types that will consume this input.",
+    "prerequisites": [
+      "translate-controls-and-detect-overlap"
+    ],
+    "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "lives-wave-002"
+      "make-spawning-repeatable-068"
+    ],
+    "tags": [
+      "enums",
+      "domain-modeling"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "score-as-a-saturating-newtype",
+    "name": "Score as a saturating newtype",
+    "description": "Saturating addition keeps a high score at the largest representable value instead of wrapping back to zero.",
+    "prerequisites": [
+      "make-spawning-repeatable"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "score-as-a-saturating-newtype-069"
+    ],
+    "tags": [
+      "newtype",
+      "domain-modeling",
+      "arithmetic"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "non-zero-lives-and-wave-counters",
+    "name": "Non-zero lives and wave counters",
+    "description": "The last life produces GameOver. Keeping the count nonzero prevents an active ship from being represented with zero lives.",
+    "prerequisites": [
+      "score-as-a-saturating-newtype"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "non-zero-lives-and-wave-counters-070"
     ],
     "tags": [
       "newtype",
@@ -1838,17 +1466,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "ship-state",
-    "name": "Ship state machine",
-    "description": "Model the ship as active, invulnerable, or respawning states with timed transitions.",
+    "id": "steer-a-ship",
+    "name": "Steer a ship",
+    "description": "Integrating motion in seconds keeps a ship predictable across frame lengths. Capping speed preserves direction.",
     "prerequisites": [
-      "lives-wave"
+      "non-zero-lives-and-wave-counters"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "ship-state-003"
+      "steer-a-ship-071"
     ],
     "tags": [
       "state-machines",
@@ -1858,17 +1486,37 @@
     "masteryThreshold": 3
   },
   {
-    "id": "weapon-bullet",
-    "name": "Weapon cooldown and bullet lifetime",
-    "description": "Model rate-limited firing and bullet expiry as countdown states.",
+    "id": "ship-as-a-state-machine",
+    "name": "Ship as a state machine",
+    "description": "Each state owns exactly the data it needs. Only the two states that contain a ship can expose a borrow of one.",
     "prerequisites": [
-      "ship-state"
+      "steer-a-ship"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "weapon-bullet-004"
+      "ship-as-a-state-machine-072"
+    ],
+    "tags": [
+      "state-machines",
+      "enums",
+      "duration"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "expire-a-projectile",
+    "name": "Expire a projectile",
+    "description": "Projectile lifetime and position jointly determine whether it survives the frame.",
+    "prerequisites": [
+      "ship-as-a-state-machine"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "expire-a-projectile-073"
     ],
     "tags": [
       "state-machines",
@@ -1878,17 +1526,57 @@
     "masteryThreshold": 3
   },
   {
-    "id": "asteroid-kinds",
-    "name": "Typed asteroid kinds",
-    "description": "Represent asteroid sizes as a typed enum with per-kind radius, score, and splitting.",
+    "id": "launch-a-projectile-from-a-ship-pose",
+    "name": "Launch a projectile from a ship pose",
+    "description": "Copying a firing pose lets the shot use the exact position at launch even if the ship moves later.",
     "prerequisites": [
-      "weapon-bullet"
+      "expire-a-projectile"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "asteroid-kinds-005"
+      "launch-a-projectile-from-a-ship-pose-150"
+    ],
+    "tags": [
+      "state-machines",
+      "duration",
+      "lifecycle"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "weapon-cooldown-and-bullet-lifetime",
+    "name": "Enforce the firing cooldown",
+    "description": "The weapon owns its cooldown. A rejected shot leaves the previous deadline intact, independent of the lifetime of bullets already in flight.",
+    "prerequisites": [
+      "launch-a-projectile-from-a-ship-pose"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "weapon-cooldown-and-bullet-lifetime-074"
+    ],
+    "tags": [
+      "state-machines",
+      "duration",
+      "lifecycle"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "associate-a-radius-and-score-with-each-size",
+    "name": "Associate a radius and score with each size",
+    "description": "Size determines the reward independently of position and velocity.",
+    "prerequisites": [
+      "weapon-cooldown-and-bullet-lifetime"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "associate-a-radius-and-score-with-each-size-151"
     ],
     "tags": [
       "enums",
@@ -1897,18 +1585,55 @@
     "masteryThreshold": 3
   },
   {
-    "id": "player-composition",
-    "name": "Player composition facade",
-    "description": "Compose lives, ship state, and weapon behind one player facade with outcome reporting.",
+    "id": "move-and-score-an-asteroid",
+    "name": "Move and score an asteroid",
+    "description": "The collision system uses size to determine the collision radius and score. Movement uses the same position and velocity rules for every size.",
     "prerequisites": [
-      "asteroid-kinds",
-      "ship-state"
+      "associate-a-radius-and-score-with-each-size"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "player-composition-006"
+      "move-and-score-an-asteroid-075"
+    ],
+    "tags": [
+      "enums",
+      "domain-modeling"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "asteroid-kinds-radii-scores-and-splitting",
+    "name": "Asteroid kinds, radii, scores, and splitting",
+    "description": "Consuming the asteroid gives its destruction one outcome. Scripted random draws make both fragment velocities reproducible.",
+    "prerequisites": [
+      "move-and-score-an-asteroid"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "asteroid-kinds-radii-scores-and-splitting-076"
+    ],
+    "tags": [
+      "enums",
+      "domain-modeling"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "handle-player-protection-and-life-loss",
+    "name": "Handle player protection and life loss",
+    "description": "Protection is a rule of the player state. Callers can report a collision without duplicating the timer checks.",
+    "prerequisites": [
+      "asteroid-kinds-radii-scores-and-splitting"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "handle-player-protection-and-life-loss-152"
     ],
     "tags": [
       "composition",
@@ -1917,18 +1642,36 @@
     "masteryThreshold": 3
   },
   {
-    "id": "game-session",
-    "name": "Session update loop",
-    "description": "Compose a session update that turns input commands and injected randomness into game events.",
+    "id": "player-composition-facade",
+    "name": "Player composition facade",
+    "description": "The player delegates movement to the optional ship and firing to the weapon. The session can forward input without repeating state checks.",
     "prerequisites": [
-      "player-composition",
-      "asteroid-kinds"
+      "handle-player-protection-and-life-loss"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "game-session-007"
+      "player-composition-facade-077"
+    ],
+    "tags": [
+      "composition",
+      "facade"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "initialize-session-state-before-spawning",
+    "name": "Initialize session state before spawning",
+    "description": "The initial state has no random dependencies. A separate wave operation can populate the field.",
+    "prerequisites": [
+      "player-composition-facade"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "initialize-session-state-before-spawning-153"
     ],
     "tags": [
       "composition",
@@ -1938,17 +1681,95 @@
     "masteryThreshold": 3
   },
   {
-    "id": "validated-transfer-command",
-    "name": "Validated command boundary",
-    "description": "Convert a raw transfer request into an unforgeable command whose type records request-only invariants before application state is accessed.",
+    "id": "spawn-a-playable-wave",
+    "name": "Spawn a playable wave",
+    "description": "A repeatable initial session lets callers inspect every starting fact before advancing time.",
     "prerequisites": [
-      "dto-tryfrom-validation"
+      "initialize-session-state-before-spawning"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "validated-transfer-command-098"
+      "spawn-a-playable-wave-078"
+    ],
+    "tags": [
+      "composition",
+      "randomness",
+      "orchestration"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "advance-one-frame",
+    "name": "Advance one frame",
+    "description": "The order of input and motion determines where a projectile begins and when it expires.",
+    "prerequisites": [
+      "spawn-a-playable-wave"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "advance-one-frame-079"
+    ],
+    "tags": [
+      "composition",
+      "randomness",
+      "orchestration"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "resolve-projectile-impacts-and-award-points",
+    "name": "Resolve projectile impacts and award points",
+    "description": "Each consumed bullet awards points once. Processing the swapped-in element avoids skipping a second impact.",
+    "prerequisites": [
+      "advance-one-frame"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "resolve-projectile-impacts-and-award-points-154"
+    ],
+    "tags": [
+      "composition",
+      "randomness",
+      "orchestration"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "compose-the-session-update-loop",
+    "name": "Compose the session update loop",
+    "description": "Resolving projectiles before the player collision uses the surviving rocks for damage. A terminal hit returns the final score before a new wave can spawn.",
+    "prerequisites": [
+      "resolve-projectile-impacts-and-award-points"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "compose-the-session-update-loop-080"
+    ],
+    "tags": [
+      "composition",
+      "randomness",
+      "orchestration"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "give-ledger-amounts-and-accounts-distinct-types",
+    "name": "Give ledger amounts and accounts distinct types",
+    "description": "A transfer takes two identifiers and a monetary amount. Distinct types prevent a numeric amount being passed as an account ID.",
+    "prerequisites": [],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "give-ledger-amounts-and-accounts-distinct-types-081"
     ],
     "tags": [
       "validation",
@@ -1959,17 +1780,80 @@
     "masteryThreshold": 3
   },
   {
-    "id": "prepare-before-mutation",
-    "name": "Prepare before mutation",
-    "description": "Resolve state-dependent lookups and checked post-state before authoritative mutation so preparation failures leave state unchanged.",
+    "id": "reject-duplicate-ledger-entries",
+    "name": "Reject duplicate ledger entries",
+    "description": "The account service must have one balance per ID so later lookups cannot disagree about the transfer target.",
     "prerequisites": [
-      "validated-transfer-command"
+      "give-ledger-amounts-and-accounts-distinct-types"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "prepare-transfer-099"
+      "reject-duplicate-ledger-entries-082"
+    ],
+    "tags": [
+      "validation",
+      "newtypes",
+      "tryfrom",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "check-transfer-inputs-before-lookup",
+    "name": "Check transfer inputs before lookup",
+    "description": "Validation produces a positive amount without yet authorizing a change to either account.",
+    "prerequisites": [
+      "reject-duplicate-ledger-entries"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "check-transfer-inputs-before-lookup-155"
+    ],
+    "tags": [
+      "validation",
+      "newtypes",
+      "tryfrom",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "validate-a-request-into-a-command",
+    "name": "Validate a request into a command",
+    "description": "TransferCommand is evidence that the request-only rules already passed, so the later phases can accept a command instead of rechecking the zero-amount and same-account cases. The private fields matter as much as the conversion: a validated type is only trustworthy when external code cannot forge it, and TryFrom<TransferRequest> is now the only way to obtain one.",
+    "prerequisites": [
+      "check-transfer-inputs-before-lookup"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "validate-a-request-into-a-command-083"
+    ],
+    "tags": [
+      "validation",
+      "newtypes",
+      "tryfrom",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "check-both-limits-of-a-balance",
+    "name": "Check both limits of a balance",
+    "description": "Checked arithmetic makes failed movements visible before any account is changed.",
+    "prerequisites": [
+      "validate-a-request-into-a-command"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "check-both-limits-of-a-balance-156"
     ],
     "tags": [
       "transactions",
@@ -1980,17 +1864,38 @@
     "masteryThreshold": 3
   },
   {
-    "id": "borrow-bound-preparation",
-    "name": "Borrow-bound prepared capability",
-    "description": "Bind prepared work to exclusive mutable references so state cannot drift between preparation and commit.",
+    "id": "prepare-a-transfer-without-mutating",
+    "name": "Prepare a transfer without mutating",
+    "description": "Preparation now resolves the account lookups and both pieces of checked arithmetic before any mutation, so every expected failure leaves the ledger untouched. Be careful about what the prepared value actually is, though: it is only a snapshot. It remembers account IDs and the balances they should hold, which means a later mutation could make the stored post-state stale before anyone uses it. The next lesson fixes that by having preparation keep exclusive authority over the two accounts instead of copying their state.",
     "prerequisites": [
-      "prepare-before-mutation"
+      "check-both-limits-of-a-balance"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "prepare-a-transfer-without-mutating-084"
+    ],
+    "tags": [
+      "transactions",
+      "validation",
+      "state",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "borrow-two-ledger-entries-in-request-order",
+    "name": "Borrow two ledger entries in request order",
+    "description": "Disjoint slices let the compiler verify exclusive access to both accounts while preserving the meaning of source and destination.",
+    "prerequisites": [
+      "prepare-a-transfer-without-mutating"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "bind-prepared-transfer-100"
+      "borrow-two-ledger-entries-in-request-order-157"
     ],
     "tags": [
       "borrowing",
@@ -2001,17 +1906,38 @@
     "masteryThreshold": 3
   },
   {
-    "id": "consuming-infallible-commit",
-    "name": "Consuming infallible commit",
-    "description": "Consume a prepared capability to perform only prevalidated mutation and return an outcome without a recoverable failure channel.",
+    "id": "bind-prepared-work-to-exclusive-state",
+    "name": "Bind prepared work to exclusive state",
+    "description": "PreparedTransfer<'a> is a capability now, not a copy of state: while it exists, the ledger cannot be borrowed in any other way, so the post-state it carries cannot go stale and the borrow checker enforces that for free. The same exclusive borrows explain why the type cannot be Clone or Copy. Duplicating the preparation would duplicate authority over the same two accounts, which is exactly the guarantee this design is trying to keep.",
     "prerequisites": [
-      "borrow-bound-preparation"
+      "borrow-two-ledger-entries-in-request-order"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "commit-prepared-transfer-101"
+      "bind-prepared-work-to-exclusive-state-085"
+    ],
+    "tags": [
+      "borrowing",
+      "lifetimes",
+      "capabilities",
+      "ownership"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "commit-prepared-work-infallibly",
+    "name": "Commit prepared work infallibly",
+    "description": "commit(self) is the authoritative boundary: it is the only place balances change, and because it consumes the prepared capability, the same preparation cannot be replayed. The return type is a receipt rather than a Result because every expected failure was consumed by validation and preparation; leaving a recoverable failure channel here would mean some check still had to happen after mutation. Note that the same argument does not apply to every operation, only to ones where the expected failures really can be resolved ahead of the mutation.",
+    "prerequisites": [
+      "bind-prepared-work-to-exclusive-state"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "commit-prepared-work-infallibly-086"
     ],
     "tags": [
       "ownership",
@@ -2022,17 +1948,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "staged-mutation-pipeline",
-    "name": "Staged mutation pipeline",
-    "description": "Compose validation, preparation, and consuming commit so expected failures occur before the authoritative mutation boundary.",
+    "id": "compose-the-staged-mutation-pipeline",
+    "name": "Compose the staged mutation pipeline",
+    "description": "The whole arc is visible in one function now: TryFrom establishes the request-only invariants, prepare_transfer resolves the current-state failures while taking exclusive authority over the two accounts, PreparedTransfer<'_> keeps that authority until it is used, commit(self) crosses the authoritative boundary exactly once, and execute_transfer makes the ordering reviewable at a glance. This structure is worth its cost when the mutation is authoritative and the expected failures can genuinely be resolved before it; it is not a shape every operation needs.",
     "prerequisites": [
-      "consuming-infallible-commit"
+      "commit-prepared-work-infallibly"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "execute-transfer-pipeline-102"
+      "compose-the-staged-mutation-pipeline-087"
     ],
     "tags": [
       "architecture",
@@ -2043,19 +1969,15 @@
     "masteryThreshold": 3
   },
   {
-    "id": "intent-pure-policy",
-    "name": "Pure decisions from immutable facts",
-    "description": "Evaluate immutable input facts to produce an intent, rejection, or no decision without performing the operation.",
-    "prerequisites": [
-      "consuming-infallible-commit"
-    ],
+    "id": "check-reservation-identifiers-and-quantities",
+    "name": "Check reservation identifiers and quantities",
+    "description": "A stock service should reject unusable identifiers and quantities before touching storage.",
+    "prerequisites": [],
     "difficulty": [
-      "advanced",
-      "medium"
+      "advanced"
     ],
     "lessonIds": [
-      "decide-inventory-facts-103",
-      "separate-policy-from-mechanics-114"
+      "check-reservation-identifiers-and-quantities-088"
     ],
     "tags": [
       "domain-policy",
@@ -2066,17 +1988,59 @@
     "masteryThreshold": 3
   },
   {
-    "id": "intent-usecase-orchestration",
-    "name": "Orchestrate a reservation use case",
-    "description": "Coordinate observation, pure policy, and one commit call through an application-owned repository port with explicit semantic error mapping.",
+    "id": "turn-a-reservation-request-into-a-command",
+    "name": "Turn a reservation request into a command",
+    "description": "A checked command gives inventory policy input that already satisfies request-level rules.",
     "prerequisites": [
-      "intent-pure-policy"
+      "check-reservation-identifiers-and-quantities"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "orchestrate-reservation-104"
+      "turn-a-reservation-request-into-a-command-089"
+    ],
+    "tags": [
+      "domain-policy",
+      "immutability",
+      "validation",
+      "business-rules"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "decide-from-immutable-inventory-facts",
+    "name": "Decide from immutable inventory facts",
+    "description": "The order for 3 fits the observed 5, so policy returns an intent. Nothing is reserved yet. Next, wire that proposal through the application service without letting a missing item or rejected request reach commit.",
+    "prerequisites": [
+      "turn-a-reservation-request-into-a-command"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "decide-from-immutable-inventory-facts-090"
+    ],
+    "tags": [
+      "domain-policy",
+      "immutability",
+      "validation",
+      "business-rules"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "describe-a-committed-reservation",
+    "name": "Describe a committed reservation",
+    "description": "A reservation response needs durable identity and the exact units that storage accepted.",
+    "prerequisites": [
+      "decide-from-immutable-inventory-facts"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "describe-a-committed-reservation-091"
     ],
     "tags": [
       "application-service",
@@ -2087,17 +2051,59 @@
     "masteryThreshold": 3
   },
   {
-    "id": "intent-commit-time-authority",
-    "name": "Recheck availability at commit",
-    "description": "Treat observed stock as decision input, then let commit-time state determine whether an accepted intent can still succeed.",
+    "id": "distinguish-observation-from-commit",
+    "name": "Distinguish observation from commit",
+    "description": "A missing observation and a rejected write are different events. Separate result types prevent the caller from treating a stock check as a commit.",
     "prerequisites": [
-      "intent-usecase-orchestration"
+      "describe-a-committed-reservation"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "recheck-at-commit-105"
+      "distinguish-observation-from-commit-092"
+    ],
+    "tags": [
+      "application-service",
+      "async-traits",
+      "error-propagation",
+      "repository-port"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "orchestrate-a-reservation-use-case",
+    "name": "Orchestrate a reservation use case",
+    "description": "The order now follows one path: observe, decide, commit once. The earlier stock read still cannot reserve anything by itself—a competing checkout may change availability before commit. Next, make that race deterministic and enforce the commit-time rule.",
+    "prerequisites": [
+      "distinguish-observation-from-commit"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "orchestrate-a-reservation-use-case-093"
+    ],
+    "tags": [
+      "application-service",
+      "async-traits",
+      "error-propagation",
+      "repository-port"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "model-a-stock-change-between-calls",
+    "name": "Model a stock change between calls",
+    "description": "Keeping a past observation separate from current inventory lets a test reproduce a competing order without timing assumptions.",
+    "prerequisites": [
+      "orchestrate-a-reservation-use-case"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "model-a-stock-change-between-calls-094"
     ],
     "tags": [
       "consistency",
@@ -2108,17 +2114,38 @@
     "masteryThreshold": 3
   },
   {
-    "id": "intent-sqlite-row-decoding",
-    "name": "Decode persisted inventory safely",
-    "description": "Keep SQLx rows private to infrastructure and validate signed database values before constructing domain observations.",
+    "id": "recheck-availability-at-commit",
+    "name": "Recheck availability at commit",
+    "description": "The competing checkout wins: current stock is 2, so the earlier approval cannot consume it. When current stock is 4, the same order for 3 remains valid despite the changed observation. Next, move this rule from controlled memory into a SQLite repository without trusting raw database values.",
     "prerequisites": [
-      "intent-commit-time-authority"
+      "model-a-stock-change-between-calls"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "decode-inventory-row-106"
+      "recheck-availability-at-commit-095"
+    ],
+    "tags": [
+      "consistency",
+      "repository",
+      "state-changes",
+      "commit-boundary"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "constrain-inventory-at-the-database-boundary",
+    "name": "Constrain inventory at the database boundary",
+    "description": "Database constraints protect stored inventory even when a different writer bypasses command validation.",
+    "prerequisites": [
+      "recheck-availability-at-commit"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "constrain-inventory-at-the-database-boundary-096"
     ],
     "tags": [
       "sqlx",
@@ -2129,17 +2156,38 @@
     "masteryThreshold": 3
   },
   {
-    "id": "intent-atomic-sqlite-commit",
-    "name": "Commit reservation with SQLite",
-    "description": "Use a conditional stock update and reservation insert in one transaction; return a receipt only after commit.",
+    "id": "decode-persisted-inventory-safely",
+    "name": "Decode persisted inventory safely",
+    "description": "Malformed inventory data now stops at the row adapter; valid rows become domain observations for the same fulfillment flow. Next, decrement stock and insert the reservation together so neither write can commit alone.",
     "prerequisites": [
-      "intent-sqlite-row-decoding"
+      "constrain-inventory-at-the-database-boundary"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "commit-with-sqlite-107"
+      "decode-persisted-inventory-safely-097"
+    ],
+    "tags": [
+      "sqlx",
+      "row-mapping",
+      "validation",
+      "persistence"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "read-a-persisted-stock-observation",
+    "name": "Read a persisted stock observation",
+    "description": "Optional stock reads keep missing inventory distinct from invalid persisted values.",
+    "prerequisites": [
+      "decode-persisted-inventory-safely"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "read-a-persisted-stock-observation-098"
     ],
     "tags": [
       "sqlite",
@@ -2150,17 +2198,59 @@
     "masteryThreshold": 3
   },
   {
-    "id": "intent-transaction-error-semantics",
-    "name": "Classify transaction failures",
-    "description": "Map statement failures only after confirmed rollback, while representing commit failures as unknown when durable outcome cannot be established.",
+    "id": "guard-stock-inside-a-sqlite-transaction",
+    "name": "Guard stock inside a SQLite transaction",
+    "description": "An atomic predicate lets the database check the current balance when it writes. The transaction remains open for the receipt insert.",
     "prerequisites": [
-      "intent-atomic-sqlite-commit"
+      "read-a-persisted-stock-observation"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "classify-commit-failures-108"
+      "guard-stock-inside-a-sqlite-transaction-158"
+    ],
+    "tags": [
+      "sqlite",
+      "transactions",
+      "atomicity",
+      "persistence"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "commit-reservation-with-sqlite",
+    "name": "Commit reservation with SQLite",
+    "description": "The successful transaction commits both results together: stock 2 and one reservation receipt. A stale order changes neither. This in-memory test does not establish survival across process restarts. Next, distinguish a statement failure with confirmed rollback from a COMMIT failure whose transaction outcome may be unknown.",
+    "prerequisites": [
+      "guard-stock-inside-a-sqlite-transaction"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "commit-reservation-with-sqlite-099"
+    ],
+    "tags": [
+      "sqlite",
+      "transactions",
+      "atomicity",
+      "persistence"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "classify-transaction-failures",
+    "name": "Classify transaction failures",
+    "description": "The insert failure is a known failure only after rollback succeeds. A COMMIT error remains CommitOutcomeUnknown, so the service must not tell the customer the order definitely failed or silently submit it again. The final lesson follows the successful path to its HTTP response—and what happens if that response is lost.",
+    "prerequisites": [
+      "commit-reservation-with-sqlite"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "classify-transaction-failures-100"
     ],
     "tags": [
       "transactions",
@@ -2171,17 +2261,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "intent-response-publication-boundary",
+    "id": "map-the-response-after-commit",
     "name": "Map the response after commit",
-    "description": "Map semantic outcomes to protocol responses after persistence; distinguish durable commit from response delivery and avoid replay after output failure.",
+    "description": "The response is derived from the receipt after the database commits. Dropping the response leaves the stock change and reservation intact. An unknown commit outcome needs its own problem code so a caller can investigate before retrying.",
     "prerequisites": [
-      "intent-transaction-error-semantics"
+      "classify-transaction-failures"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "map-the-response-boundary-109"
+      "map-the-response-after-commit-101"
     ],
     "tags": [
       "http",
@@ -2192,9 +2282,9 @@
     "masteryThreshold": 3
   },
   {
-    "id": "world-state-ownership",
-    "name": "Authoritative state ownership",
-    "description": "Put a gameplay transition on the owner of the state it changes.",
+    "id": "one-authoritative-owner",
+    "name": "One authoritative owner",
+    "description": "Admission either stores a new actor or reports ActorAlreadyExists without replacing it. By contrast, health is a query: None means there is no actor to read. The world owns both the registry and the write boundary.",
     "prerequisites": [],
     "difficulty": [
       "easy"
@@ -2209,17 +2299,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "controller-assignment-authority",
-    "name": "Controller assignment authority",
-    "description": "Derive the source of a gameplay request from an authoritative assignment, not the submitted actor ID.",
+    "id": "commands-without-self-appointed-authority",
+    "name": "Commands without self-appointed authority",
+    "description": "Each actor needs one controller assignment. A rejected admission must leave both maps intact.",
     "prerequisites": [
-      "world-state-ownership"
+      "one-authoritative-owner"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "controller-authority-111"
+      "commands-without-self-appointed-authority-103"
     ],
     "tags": [
       "game-simulation",
@@ -2228,17 +2318,36 @@
     "masteryThreshold": 3
   },
   {
-    "id": "world-mutation-capabilities",
-    "name": "Narrow mutation capabilities",
-    "description": "Replace writable state access with operations that check the invariants of a specific transition.",
+    "id": "resolve-an-authorized-attack",
+    "name": "Resolve an authorized attack",
+    "description": "A single lookup finds who may act. Admission prepares both vacant entries before inserting, so a duplicate can never leave an actor without its controller or claim a controller for a rejected actor. Living health and death remain explicit; zero is only a numeric projection.",
     "prerequisites": [
-      "controller-assignment-authority"
+      "commands-without-self-appointed-authority"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "resolve-an-authorized-attack-104"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "locate-admitted-actors-on-the-grid",
+    "name": "Locate admitted actors on the grid",
+    "description": "A copied coordinate remains valid across future movement without exposing mutable actor storage.",
+    "prerequisites": [
+      "resolve-an-authorized-attack"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "expose-capabilities-112"
+      "locate-admitted-actors-on-the-grid-159"
     ],
     "tags": [
       "game-simulation",
@@ -2247,17 +2356,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "controller-observation",
-    "name": "Read-only controller snapshots",
-    "description": "Give a controller a focused snapshot without granting access to mutable simulation state.",
+    "id": "expose-capabilities-not-internals",
+    "name": "Expose capabilities, not internals",
+    "description": "The world keeps both validation and mutation at one boundary. A successful no-op produces no movement facts, and an actual move records both endpoints before a later action can change them.",
     "prerequisites": [
-      "world-mutation-capabilities"
+      "locate-admitted-actors-on-the-grid"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "read-only-observations-113"
+      "expose-capabilities-not-internals-105"
     ],
     "tags": [
       "game-simulation",
@@ -2266,56 +2375,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "shared-intent-execution",
-    "name": "Shared authoritative execution",
-    "description": "Route player and autonomous requests through the same mechanics rather than through controller-specific handlers.",
+    "id": "separate-actor-views",
+    "name": "Separate actor views",
+    "description": "A controller sees exact health for its own actor and just liveness for the target. Separate records make the visibility boundary explicit.",
     "prerequisites": [
-      "intent-pure-policy",
-      "controller-assignment-authority"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "unify-actor-execution-115"
-    ],
-    "tags": [
-      "game-simulation",
-      "architecture"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "rule-fact-boundaries",
-    "name": "Narrow rule fact inputs",
-    "description": "Give rules the facts they use rather than making them query the state owner.",
-    "prerequisites": [
-      "prepare-before-mutation"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "give-rules-their-facts-116"
-    ],
-    "tags": [
-      "game-simulation",
-      "architecture"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "pure-damage-calculation",
-    "name": "Pure damage and state application",
-    "description": "Calculate a combat amount from values before applying it to authoritative health.",
-    "prerequisites": [
-      "prepare-before-mutation"
+      "expose-capabilities-not-internals"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "calculate-then-apply-damage-117"
+      "separate-actor-views-106"
     ],
     "tags": [
       "game-simulation",
@@ -2324,93 +2394,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "semantic-no-change",
-    "name": "Successful no-op outcomes",
-    "description": "Represent unchanged success separately from both rejection and an applied state change.",
+    "id": "read-only-observations",
+    "name": "Read-only observations",
+    "description": "The two DTOs make the direction of information flow explicit. Position and lifecycle are captured together; the observation cannot grant authority or follow later movement.",
     "prerequisites": [
-      "error-enum-design"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "distinguish-rejection-from-no-change-118"
-    ],
-    "tags": [
-      "game-simulation",
-      "architecture"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "ordered-damage-modifiers",
-    "name": "Ordered damage modifiers",
-    "description": "Compose noncommuting modifiers in a domain-defined order and test order-sensitive cases.",
-    "prerequisites": [
-      "pure-damage-calculation"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "compose-damage-modifiers-119"
-    ],
-    "tags": [
-      "game-simulation",
-      "architecture"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "independent-gameplay-operations",
-    "name": "Independent gameplay commits",
-    "description": "Give independently requested actions separate admission, outcomes, and mutation boundaries.",
-    "prerequisites": [
-      "consuming-infallible-commit"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "independent-loot-operations-120"
-    ],
-    "tags": [
-      "game-simulation",
-      "architecture"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "world-semantic-consequences",
-    "name": "Semantic consequence values",
-    "description": "Return facts about a committed operation instead of calling a notification hook inside gameplay.",
-    "prerequisites": [
-      "semantic-no-change"
-    ],
-    "difficulty": [
-      "medium"
-    ],
-    "lessonIds": [
-      "express-consequences-as-values-121"
-    ],
-    "tags": [
-      "game-simulation",
-      "architecture"
-    ],
-    "masteryThreshold": 3
-  },
-  {
-    "id": "explicit-simulation-time",
-    "name": "Explicit simulation time",
-    "description": "Drive time-sensitive gameplay from supplied time rather than an implicit clock read.",
-    "prerequisites": [
-      "world-state-ownership"
+      "separate-actor-views"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "time-is-an-input-122"
+      "read-only-observations-107"
     ],
     "tags": [
       "game-simulation",
@@ -2419,17 +2413,249 @@
     "masteryThreshold": 3
   },
   {
-    "id": "cooldown-deadline",
-    "name": "Absolute cooldown deadlines",
-    "description": "Store the instant a cooldown expires instead of recomputing or decrementing a remaining duration.",
+    "id": "measure-grid-reach",
+    "name": "Measure grid reach",
+    "description": "A grid query must handle the distance between opposite map extremes without overflow. The intent carries a target while the caller supplies controller identity.",
     "prerequisites": [
-      "explicit-simulation-time"
+      "read-only-observations"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "measure-grid-reach-108"
+    ],
+    "tags": [
+      "domain-policy",
+      "immutability",
+      "validation",
+      "business-rules"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "separate-policy-from-mechanics",
+    "name": "Separate policy from mechanics",
+    "description": "Policy uses only a detached observation. Its result is a proposal, not a hit. The next lesson gives the host one public way to submit that proposal or a manually chosen intent.",
+    "prerequisites": [
+      "measure-grid-reach"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "separate-policy-from-mechanics-109"
+    ],
+    "tags": [
+      "domain-policy",
+      "immutability",
+      "validation",
+      "business-rules"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "unify-actor-execution",
+    "name": "Unify actor execution",
+    "description": "A policy can propose the same intent as a human without special access to the world. Both submit under their assigned ControllerId, which identifies a controller but does not authenticate it. The trusted host must bind callers to their identities; the simulation resolves the actor and owns every gameplay decision.",
+    "prerequisites": [
+      "separate-policy-from-mechanics"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "unify-actor-execution-110"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "carry-the-health-of-a-living-target",
+    "name": "Carry the health of a living target",
+    "description": "The type carries the evidence that the target was living, so damage calculation needs no second match.",
+    "prerequisites": [
+      "unify-actor-execution"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "carry-the-health-of-a-living-target-160"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "give-rules-only-the-facts-they-need",
+    "name": "Give rules only the facts they need",
+    "description": "The attack looks up each participant once. The rule has no access to actor storage and returns LivingTarget only when eligibility succeeds. Applying the hit uses that proof of living health, without checking the defender a second time.",
+    "prerequisites": [
+      "carry-the-health-of-a-living-target"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "give-rules-only-the-facts-they-need-111"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "separate-damage-preview-from-life-state",
+    "name": "Separate damage preview from life state",
+    "description": "A pure damage estimate and a summary of installed life answer different questions. A committed report can now use both.",
+    "prerequisites": [
+      "give-rules-only-the-facts-they-need"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "separate-damage-preview-from-life-state-161"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "model-committed-attack-outcomes",
+    "name": "Model committed attack outcomes",
+    "description": "The attack now returns semantic facts at the point of commitment. Err retains rejection, Blocked represents accepted execution with zero damage, and AppliedAttack is constructible only by the world and carries positive actual loss plus the exact installed life state. Nominal damage remains a pure preview calculation.",
+    "prerequisites": [
+      "separate-damage-preview-from-life-state"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "model-committed-attack-outcomes-112"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "unify-action-submission",
+    "name": "Unify action submission",
+    "description": "Every controller-authored command now crosses the same public authority boundary. World resolves the assigned actor before dispatch, while private attack and movement mechanics retain their validation and outcomes. ActionOutcome carries that heterogeneous success without flattening typed ActionError failures, and policy remains an external intent producer rather than world policy.",
+    "prerequisites": [
+      "model-committed-attack-outcomes"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "unify-action-submission-113"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "compose-independent-modifiers",
+    "name": "Compose independent modifiers",
+    "description": "The explicit sequence encodes precedence without a configurable modifier framework. Integer flooring and saturation are domain decisions here; tests cover an odd remainder, a full block, and a large amount.",
+    "prerequisites": [
+      "unify-action-submission"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "compose-independent-modifiers-114"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "preserve-the-drop-across-combat-transitions",
+    "name": "Preserve the drop across combat transitions",
+    "description": "The reward follows the same transition as health. Observers can still see liveness without learning the item.",
+    "prerequisites": [
+      "compose-independent-modifiers"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "preserve-the-drop-across-combat-transitions-162"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "carry-a-potential-drop-through-defeat",
+    "name": "Define the loot collection contract",
+    "description": "An empty inventory is distinct from a missing actor. The outcome and errors describe what a collection request can report.",
+    "prerequisites": [
+      "preserve-the-drop-across-combat-transitions"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "carry-a-potential-drop-through-defeat-115"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "keep-independent-operations-independent",
+    "name": "Keep independent operations independent",
+    "description": "ActorLife moves the potential drop into the dead state as part of the hit. Collection consumes that item only after its own authorization and validation. A rejected claim cannot undo a hit or consume the item.",
+    "prerequisites": [
+      "carry-a-potential-drop-through-defeat"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "keep-independent-operations-independent-116"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "use-explicit-time-and-checked-deadlines",
+    "name": "Use explicit time and checked deadlines",
+    "description": "Simulation deadlines use explicit time. Even a fully absorbed attack spends its cooldown.",
+    "prerequisites": [
+      "keep-independent-operations-independent"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "model-cooldown-deadlines-123"
+      "use-explicit-time-and-checked-deadlines-117"
     ],
     "tags": [
       "game-simulation",
@@ -2438,17 +2664,36 @@
     "masteryThreshold": 3
   },
   {
-    "id": "monotonic-simulation-clock",
-    "name": "Monotonic simulation clock",
-    "description": "Accept elapsed time rather than letting a caller replace the gameplay clock with an earlier timestamp.",
+    "id": "express-consequences-as-values",
+    "name": "Express consequences as values",
+    "description": "A damage consequence is a value derived from an actual operation, not a callback or a new transition. A consumer can inspect it without gaining the ability to create a committed consequence from arbitrary data.",
     "prerequisites": [
-      "cooldown-deadline"
+      "use-explicit-time-and-checked-deadlines"
+    ],
+    "difficulty": [
+      "easy"
+    ],
+    "lessonIds": [
+      "express-consequences-as-values-118"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "monotonic-versus-wall-clock-time",
+    "name": "Monotonic versus wall-clock time",
+    "description": "Monotonicity follows from adding a nonnegative duration or refusing to change time. Overflow remains distinct from a rejected action. The host clock used for measuring real elapsed time can stay outside the world.",
+    "prerequisites": [
+      "express-consequences-as-values"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "advance-monotonic-time-124"
+      "monotonic-versus-wall-clock-time-119"
     ],
     "tags": [
       "game-simulation",
@@ -2457,17 +2702,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "injected-gameplay-randomness",
-    "name": "Explicit gameplay rolls",
-    "description": "Keep random sampling outside pure mechanics and test both ordinary and randomized outcomes with explicit samples.",
+    "id": "isolate-the-combat-rules-from-world-storage",
+    "name": "Isolate the combat rules from world storage",
+    "description": "The world controls writes while the combat module owns the deterministic rules for damage and defeat.",
     "prerequisites": [
-      "ordered-damage-modifiers"
+      "monotonic-versus-wall-clock-time"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "inject-combat-rolls-125"
+      "isolate-the-combat-rules-from-world-storage-163"
     ],
     "tags": [
       "game-simulation",
@@ -2476,18 +2721,36 @@
     "masteryThreshold": 3
   },
   {
-    "id": "staged-gameplay-randomness",
-    "name": "Preserve random state on rejection",
-    "description": "Finish independent fallible preparation before drawing; stage the stream only when later fallible work depends on a sample.",
+    "id": "randomness-is-a-dependency",
+    "name": "Randomness is a dependency",
+    "description": "Separating samples from math makes the exact same calculation useful for deterministic unit cases and seeded simulation. The world owns sampling and the domain decides what each sample means.",
     "prerequisites": [
-      "injected-gameplay-randomness",
-      "prepare-before-mutation"
+      "isolate-the-combat-rules-from-world-storage"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "randomness-is-a-dependency-120"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "validate-before-spending-randomness",
+    "name": "Validate before spending randomness",
+    "description": "A roll affects all later attacks, so spending one changes authoritative state. Here the last fallible check is independent of the sample; putting it first means there is nothing to copy or restore. Staging becomes useful when a later fallible calculation or preparation step actually depends on the sampled result.",
+    "prerequisites": [
+      "randomness-is-a-dependency"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "stage-random-state-126"
+      "validate-before-spending-randomness-121"
     ],
     "tags": [
       "game-simulation",
@@ -2496,17 +2759,36 @@
     "masteryThreshold": 3
   },
   {
-    "id": "deterministic-actor-order",
+    "id": "order-controllers-and-consolidate-roll-state",
+    "name": "Replay a seeded attack sequence",
+    "description": "Ordered actor keys let the simulation schedule a reproducible pass. Keeping the stream next to the roll type gives the rule one source of random input.",
+    "prerequisites": [
+      "validate-before-spending-randomness"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "order-controllers-and-consolidate-roll-state-122"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "deterministic-processing-order",
     "name": "Deterministic processing order",
-    "description": "Define a stable processing order for stateful decisions rather than inheriting collection iteration order.",
+    "description": "The ordered roster is application state, not actor admission or world state. Fresh observations see prior commits, and every proposed intent reaches the same authoritative submit boundary.",
     "prerequisites": [
-      "staged-gameplay-randomness"
+      "order-controllers-and-consolidate-roll-state"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "deterministic-processing-order-127"
+      "deterministic-processing-order-123"
     ],
     "tags": [
       "game-simulation",
@@ -2515,17 +2797,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "detached-worker-request",
-    "name": "Owned worker inputs",
-    "description": "Capture only the facts a worker needs in an owned request that can outlive its source.",
+    "id": "extract-the-relocation-operation",
+    "name": "Extract the relocation operation",
+    "description": "The same authorized write can serve two callers without duplicating the decision about unchanged positions.",
     "prerequisites": [
-      "controller-observation"
+      "deterministic-processing-order"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "own-navigation-requests-128"
+      "extract-the-relocation-operation-164"
     ],
     "tags": [
       "game-simulation",
@@ -2534,17 +2816,172 @@
     "masteryThreshold": 3
   },
   {
-    "id": "navigation-dispatch-choice",
-    "name": "Static and dynamic capability dispatch",
-    "description": "Keep the direct generic call while erasing concrete dispatch type at runtime composition.",
+    "id": "share-movement-between-actions-and-routes",
+    "name": "Group world operations by responsibility",
+    "description": "Putting each operation next to the data it consumes lets internal helpers stay private while callers continue using the same World methods.",
     "prerequisites": [
-      "register-repository-port"
+      "extract-the-relocation-operation"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "share-movement-between-actions-and-routes-124"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "capture-an-owned-route-request",
+    "name": "Capture an owned route request",
+    "description": "An owned request can outlive both an actor move and the entire world that produced it.",
+    "prerequisites": [
+      "share-movement-between-actions-and-routes"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "capture-an-owned-route-request-125"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "return-an-owned-path",
+    "name": "Return an owned path",
+    "description": "An owned response binds worker output to its original request. Only the simulation will decide whether that path still applies.",
+    "prerequisites": [
+      "capture-an-owned-route-request"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "return-an-owned-path-126"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "apply-a-current-axis-aligned-path",
+    "name": "Apply a current axis-aligned path",
+    "description": "The worker provides geometry. Only the world checks current actor state and changes position.",
+    "prerequisites": [
+      "return-an-owned-path"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "apply-a-current-axis-aligned-path-127"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "exercise-a-route-round-trip",
+    "name": "Exercise a route round trip",
+    "description": "A test using only the public route API documents the contract a future worker must satisfy.",
+    "prerequisites": [
+      "apply-a-current-axis-aligned-path"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "exercise-a-route-round-trip-128"
+    ],
+    "tags": [
+      "architecture",
+      "ports",
+      "traits"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "calculate-a-route-inline",
+    "name": "Calculate a route inline",
+    "description": "Inline calculation returns an owned result. Position stays unchanged until the world accepts the completed path.",
+    "prerequisites": [
+      "exercise-a-route-round-trip"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "calculate-a-route-inline-129"
+    ],
+    "tags": [
+      "architecture",
+      "ports",
+      "traits"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "narrow-capability-ports",
+    "name": "Narrow capability ports",
+    "description": "The port is justified by a second way to perform the same submission. A static parameter lets direct callers reuse the existing inline implementation or supply another without involving a box or exposing internals.",
+    "prerequisites": [
+      "calculate-a-route-inline"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "narrow-capability-ports-130"
+    ],
+    "tags": [
+      "architecture",
+      "ports",
+      "traits"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "return-rejected-work-intact",
+    "name": "Return rejected work intact",
+    "description": "The caller can retry the exact rejected request after the older one is removed. The mailbox cannot silently replace pending work.",
+    "prerequisites": [
+      "narrow-capability-ports"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "return-rejected-work-intact-131"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "static-versus-dynamic-dispatch",
+    "name": "Static versus dynamic dispatch",
+    "description": "The driver uses a borrowed trait object where the worker type is not statically known. The same generic dispatch operation still works with direct concrete calls. There is no allocation or change to the port’s responsibilities.",
+    "prerequisites": [
+      "return-rejected-work-intact"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "compose-navigation-dispatch-130"
+      "static-versus-dynamic-dispatch-132"
     ],
     "tags": [
       "game-simulation",
@@ -2553,17 +2990,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "actor-lifetime-generation",
-    "name": "Actor lifetime generations",
-    "description": "Fence deferred work with a lifetime stamp when a logical identifier can be readmitted.",
+    "id": "remove-an-actor-and-release-its-controller",
+    "name": "Remove an actor and release its controller",
+    "description": "Storing the reverse association allows removal of both entries without scanning every controller.",
     "prerequisites": [
-      "detached-worker-request"
+      "static-versus-dynamic-dispatch"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "distinguish-actor-lifetimes-131"
+      "remove-an-actor-and-release-its-controller-165"
     ],
     "tags": [
       "game-simulation",
@@ -2572,17 +3009,74 @@
     "masteryThreshold": 3
   },
   {
-    "id": "navigation-context-revision",
-    "name": "Relevant work revisions",
-    "description": "Reject outdated proposals when facts change within the same actor lifetime.",
+    "id": "assign-a-generation-on-admission",
+    "name": "Assign a generation on admission",
+    "description": "Removing an actor frees its controller. A later admission with the same ID still represents a different lifetime.",
     "prerequisites": [
-      "actor-lifetime-generation"
+      "remove-an-actor-and-release-its-controller"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "assign-a-generation-on-admission-133"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "identity-versus-lifetime",
+    "name": "Identity versus lifetime",
+    "description": "Readmission cannot inherit outstanding work even at identical coordinates. A single checked counter on one world provides distinct generations without retaining tombstones for removed actors.",
+    "prerequisites": [
+      "assign-a-generation-on-admission"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "identity-versus-lifetime-134"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "prepare-dispatch-for-mutable-requests",
+    "name": "Prepare dispatch for mutable requests",
+    "description": "Preserving ownership through rejection lets callers decide whether to retry. The test uses only the public dispatch and worker APIs.",
+    "prerequisites": [
+      "identity-versus-lifetime"
+    ],
+    "difficulty": [
+      "medium"
+    ],
+    "lessonIds": [
+      "prepare-dispatch-for-mutable-requests-135"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "supersede-an-earlier-route-request",
+    "name": "Supersede an earlier route request",
+    "description": "The counter distinguishes two requests from the same origin. An earlier reply cannot overwrite the latest destination.",
+    "prerequisites": [
+      "prepare-dispatch-for-mutable-requests"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "reject-stale-navigation-132"
+      "supersede-an-earlier-route-request-166"
     ],
     "tags": [
       "game-simulation",
@@ -2591,17 +3085,55 @@
     "masteryThreshold": 3
   },
   {
-    "id": "return-owned-worker-request",
-    "name": "Return refused owned work",
-    "description": "Keep a rejected handoff retryable by returning the same value through the error branch.",
+    "id": "invalidate-routes-when-an-actor-moves",
+    "name": "Invalidate routes when an actor moves",
+    "description": "An actor can revisit an old position. A monotonic revision identifies movement history even when coordinates repeat.",
     "prerequisites": [
-      "navigation-context-revision"
+      "supersede-an-earlier-route-request"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "invalidate-routes-when-an-actor-moves-167"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "reject-stale-decisions",
+    "name": "Prove revision exhaustion leaves the actor unchanged",
+    "description": "Checking all three write paths at the counter limit reveals any path that changes position or revision before its fallible work succeeds.",
+    "prerequisites": [
+      "invalidate-routes-when-an-actor-moves"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "reject-stale-decisions-136"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "capture-the-exact-post-hit-state",
+    "name": "Capture the exact post-hit state",
+    "description": "A stored combat report describes the committed hit even when an actor is later removed.",
+    "prerequisites": [
+      "reject-stale-decisions"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "return-rejected-work-133"
+      "capture-the-exact-post-hit-state-137"
     ],
     "tags": [
       "game-simulation",
@@ -2610,18 +3142,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "historical-combat-facts",
-    "name": "Capture committed state in outcomes",
-    "description": "Keep the exact facts from a commit so projections cannot accidentally reconstruct history from live state.",
+    "id": "project-health-from-historical-facts",
+    "name": "Project health from historical facts",
+    "description": "The attack now captures the public history from the exact lifecycle transition it commits, without carrying corpse loot into the outcome. A delayed consumer needs neither the world nor a still-admitted target to report what happened.",
     "prerequisites": [
-      "world-semantic-consequences",
-      "intent-response-publication-boundary"
+      "capture-the-exact-post-hit-state"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "capture-committed-facts-134"
+      "project-health-from-historical-facts-138"
     ],
     "tags": [
       "game-simulation",
@@ -2630,17 +3161,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "consumer-scoped-observation",
-    "name": "Consumer-scoped observations",
-    "description": "Separate facts a controller needs about itself from those it should see about another participant.",
+    "id": "scope-observations-to-their-consumers",
+    "name": "Scope observations to their consumers",
+    "description": "The owning view conveys exactly one additional fact without widening the opponent view. Building both views from one borrowed lookup each keeps the snapshot detached without repeatedly querying authoritative state.",
     "prerequisites": [
-      "controller-observation"
+      "project-health-from-historical-facts"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "scope-controller-observations-135"
+      "scope-observations-to-their-consumers-139"
     ],
     "tags": [
       "game-simulation",
@@ -2649,17 +3180,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "semantic-consequence-ownership",
-    "name": "Single producer for semantic consequences",
-    "description": "Stop duplicate notifications by mapping events from their authoritative producer, not inferring the same event twice.",
+    "id": "one-owner-per-consequence",
+    "name": "One owner per consequence",
+    "description": "The adapter no longer owns any defeat decision. A lethal damage fact alone still projects health, and only combat’s separate defeat fact projects a defeat notification. Removing the extra production path avoids both duplicate messages and a deduplication ledger.",
     "prerequisites": [
-      "historical-combat-facts"
+      "scope-observations-to-their-consumers"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "one-owner-per-consequence-136"
+      "one-owner-per-consequence-140"
     ],
     "tags": [
       "game-simulation",
@@ -2668,17 +3199,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "ordered-semantic-consequences",
-    "name": "Semantic consequence ordering",
-    "description": "Produce prerequisite facts before outcomes that depend on them, at their common commit boundary.",
+    "id": "preserve-semantic-output-order",
+    "name": "Preserve semantic output order",
+    "description": "The operation is committed before either fact is derived. One cardinality-limited mapping preserves damage-before-defeat without a mutable event buffer or an independent client inference.",
     "prerequisites": [
-      "semantic-consequence-ownership"
+      "one-owner-per-consequence"
     ],
     "difficulty": [
       "easy"
     ],
     "lessonIds": [
-      "preserve-output-order-137"
+      "preserve-semantic-output-order-141"
     ],
     "tags": [
       "game-simulation",
@@ -2687,17 +3218,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "production-api-regression",
-    "name": "Regression setup through production APIs",
-    "description": "Drive earlier state transitions through public operations so a test can detect when those operations stop establishing their guarantees.",
+    "id": "test-through-production-apis",
+    "name": "Test through production APIs",
+    "description": "The test now fails if the production execution path stops installing a cooldown. It retains exact-boundary coverage without creating gameplay state a normal caller could not produce.",
     "prerequisites": [
-      "focused-tests"
+      "preserve-semantic-output-order"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "test-through-production-apis-138"
+      "test-through-production-apis-142"
     ],
     "tags": [
       "game-simulation",
@@ -2706,17 +3237,17 @@
     "masteryThreshold": 3
   },
   {
-    "id": "concrete-over-speculative",
-    "name": "Concrete projection over unused extension points",
-    "description": "Remove an abstraction that has no independent behavior or substitution requirement.",
+    "id": "remove-speculative-abstractions",
+    "name": "Remove speculative abstractions",
+    "description": "This projection is just a transformation. Removing a trait removes API and indirection without changing what callers get. Contrast the worker port, where two useful implementations actually coexist.",
     "prerequisites": [
-      "semantic-consequence-ownership"
+      "test-through-production-apis"
     ],
     "difficulty": [
       "medium"
     ],
     "lessonIds": [
-      "remove-speculative-projection-139"
+      "remove-speculative-abstractions-143"
     ],
     "tags": [
       "game-simulation",
@@ -2725,19 +3256,36 @@
     "masteryThreshold": 3
   },
   {
-    "id": "simulation-turn-composition",
-    "name": "Deterministic turn composition",
-    "description": "Coordinate existing authority boundaries in one ordered turn without copying their decisions or rules.",
+    "id": "dispatch-explicit-turn-inputs",
+    "name": "Dispatch explicit turn inputs",
+    "description": "An explicit input describes one operation and its caller. Recording individual failures lets the simulation continue with the other inputs.",
     "prerequisites": [
-      "deterministic-actor-order",
-      "navigation-context-revision",
-      "ordered-semantic-consequences"
+      "remove-speculative-abstractions"
     ],
     "difficulty": [
       "advanced"
     ],
     "lessonIds": [
-      "compose-simulation-turn-140"
+      "dispatch-explicit-turn-inputs-144"
+    ],
+    "tags": [
+      "game-simulation",
+      "architecture"
+    ],
+    "masteryThreshold": 3
+  },
+  {
+    "id": "compose-the-simulation-turn",
+    "name": "Compose the simulation turn",
+    "description": "The function’s sequence is the turn contract. World still owns every authoritative check and state change, and publication remains a caller concern. Reusing existing operations keeps the integration short and prevents different mechanics for standalone and batched calls.",
+    "prerequisites": [
+      "dispatch-explicit-turn-inputs"
+    ],
+    "difficulty": [
+      "advanced"
+    ],
+    "lessonIds": [
+      "compose-the-simulation-turn-145"
     ],
     "tags": [
       "game-simulation",

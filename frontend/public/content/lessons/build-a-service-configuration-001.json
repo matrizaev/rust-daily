@@ -1,0 +1,68 @@
+{
+  "id": "build-a-service-configuration-001",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Define Config with owned fields: service_url: String, max_connections: usize, and use_tls: bool. Make all fields public. Implement Default for Config. Use http://localhost:8080, 32 max connections, and false for use_tls. Derive Debug, Clone, PartialEq, Eq for Config.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "// Build a service configuration\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::Config;\n\n#[test]\nfn config_groups_owned_service_settings() {\n    let config = Config {\n        service_url: \"http://localhost:8080\".to_owned(),\n        max_connections: 32usize,\n        use_tls: false,\n    };\n\n    assert_eq!(config.service_url, \"http://localhost:8080\");\n    assert_eq!(config.max_connections, 32);\n    assert!(!config.use_tls);\n}\n\n#[test]\nfn config_supports_comparison_cloning_and_debugging() {\n    fn check_traits<T: std::fmt::Debug + Clone + Eq>() {}\n    check_traits::<Config>();\n    let config = Config::default();\n    assert_eq!(config.clone(), config);\n}\n"
+      },
+      {
+        "path": "tests/part2_public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::Config;\n\n#[test]\nfn default_config_is_local_and_safe() {\n    let config = Config::default();\n\n    assert_eq!(config.service_url, \"http://localhost:8080\");\n    assert_eq!(config.max_connections, 32);\n    assert!(!config.use_tls);\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Define the owned fields first. Return a struct literal from default()."
+      },
+      {
+        "level": 2,
+        "body": "Use an owned String for the URL. Inside default(), use Self to construct the three fields."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Config {\n    pub service_url: String,\n    pub max_connections: usize,\n    pub use_tls: bool,\n}\n\nimpl Default for Config {\n    fn default() -> Self {\n        Self {\n            service_url: \"http://localhost:8080\".to_owned(),\n            max_connections: 32,\n            use_tls: false,\n        }\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "Default gives callers a clear starting point while keeping each field explicit. It is useful when most configuration values are optional overrides.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "impl_trait_for_type",
+              "traitName": "Default",
+              "typeName": "Config"
+            },
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "fn default",
+                "localhost"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

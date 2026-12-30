@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 2,
+  "id": "orchestrate-a-reservation-use-case-093",
+  "arcId": "intent-to-durable-outcome",
+  "arcTitle": "Intent to durable outcome",
+  "order": 105,
+  "day": 6,
+  "arcLength": 15,
+  "title": "Orchestrate a reservation use case",
+  "conceptId": "orchestrate-a-reservation-use-case",
+  "difficulty": "advanced",
+  "estimatedMinutes": 9,
+  "scenario": "The same fulfillment order asks for 3 of item 1. The service must load stock, apply policy, then ask the repository to commit; a missing item or rejected order must stop before any write.",
+  "instructions": "In src/application.rs, add a public inline reservations module. Implement reserve in the module. Observe the requested item first; map repository failures to Storage and a missing row to ItemNotFound. Run the pure policy and map rejection to PolicyRejected. Only accepted intent may reach commit. Map storage failure, return the committed receipt, and map UnavailableAtCommit without retrying. Do not call commit after missing or rejected observation.",
+  "files": [
+    {
+      "path": "src/application.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/application.rs"
+    },
+    {
+      "path": "src/adapter/reservation_response.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/adapter/reservation_response.rs"
+    },
+    {
+      "path": "src/infrastructure/controlled_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/controlled_repository.rs"
+    },
+    {
+      "path": "src/infrastructure/inventory_row.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/inventory_row.rs"
+    },
+    {
+      "path": "src/infrastructure/sqlite_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/sqlite_repository.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Order operations as observe, pure decide, then commit. Missing data and policy rejection are terminal before commit."
+    },
+    {
+      "level": 2,
+      "body": "Use `?` only after mapping repository failures to ReservationError::Storage. Convert Option with ItemNotFound, and convert policy errors with PolicyRejected."
+    },
+    {
+      "level": 3,
+      "body": "Match CommitOutcome after one commit call: return its receipt or map UnavailableAtCommit. Do not retry or perform a compensating write."
+    }
+  ],
+  "completionExplanation": "The order now follows one path: observe, decide, commit once. The earlier stock read still cannot reserve anything by itself—a competing checkout may change availability before commit. Next, make that race deterministic and enforce the commit-time rule.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

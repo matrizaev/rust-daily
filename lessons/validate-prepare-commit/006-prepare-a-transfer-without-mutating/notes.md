@@ -1,0 +1,1 @@
+Preparation calculates both new balances without changing the ledger. The plan can become stale if another operation changes an account. Next you will borrow two accounts at once, then use those borrows to keep the plan tied to the ledger until commit.

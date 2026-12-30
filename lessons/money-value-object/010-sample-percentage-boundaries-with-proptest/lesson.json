@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 2,
+  "id": "sample-percentage-boundaries-with-proptest-147",
+  "arcId": "money-value-object",
+  "arcTitle": "Money and pricing",
+  "order": 29,
+  "day": 10,
+  "arcLength": 11,
+  "title": "Sample percentage boundaries with proptest",
+  "conceptId": "sample-percentage-boundaries-with-proptest",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The validation tests cover named examples. A pricing service also needs coverage across the range of u16 input.",
+  "instructions": "Keep the example tables. Import proptest::prelude::* inside the test module. Add two properties using proptest! and prop_assert_eq!. Sample 0u16..=100 and compare the stored value with the input. Sample 101u16..=u16::MAX and check OutOfRange. Name the properties accepts_every_value_in_range and rejects_every_value_above_range.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Generate values separately for each expectation."
+    },
+    {
+      "level": 2,
+      "body": "Use input in a range in the property signature. Extract the valid rate before comparing value() to input as u8."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Sampling exercises many inputs while the named examples guarantee that exact boundaries run every time.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "proptest!",
+              "prop_assert_eq!"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "accepts_every_value_in_range",
+            "requiredSignatureIncludes": [
+              "..="
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "rejects_every_value_above_range",
+            "requiredSignatureIncludes": [
+              "..="
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "formats_percentages",
+            "requiredSignatureIncludes": [
+              "()"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "maximum_discount_preserves_currency",
+            "requiredSignatureIncludes": [
+              "()"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

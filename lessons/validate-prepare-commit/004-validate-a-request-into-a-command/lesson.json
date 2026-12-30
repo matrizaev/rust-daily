@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 2,
+  "id": "validate-a-request-into-a-command-083",
+  "arcId": "validate-prepare-commit",
+  "arcTitle": "Validate, prepare, then commit",
+  "order": 93,
+  "day": 4,
+  "arcLength": 10,
+  "title": "Validate a request into a command",
+  "conceptId": "validate-a-request-into-a-command",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "A transfer request arrives from an API boundary with a source account, a destination account, and an amount in cents. The request can still describe work the ledger must never execute: a transfer to the same account or a transfer of nothing. Those request-only rules should be settled before the ledger is borrowed at all.",
+  "instructions": "In src/request.rs add private TransferAmount(NonZeroU64) with as_money(). Define a public TransferCommand with private source, destination and amount fields. Derive Debug, Clone, Copy, PartialEq and Eq for both types. Implement TryFrom<TransferRequest> by calling request.validate() and wrapping its positive amount. Provide source() and destination() returning AccountId and amount() returning Money.",
+  "files": [
+    {
+      "path": "src/account.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/account.rs"
+    },
+    {
+      "path": "src/request.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/request.rs"
+    },
+    {
+      "path": "src/preparation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/preparation.rs"
+    },
+    {
+      "path": "src/commit.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/commit.rs"
+    },
+    {
+      "path": "src/pipeline.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/pipeline.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The request already knows how to validate its raw input. Reuse that method before constructing the command."
+    },
+    {
+      "level": 2,
+      "body": "Use request.validate()? for the NonZeroU64. Wrap it in TransferAmount and turn its inner value into Money only in the getter."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "TransferCommand is evidence that the request-only rules already passed, so the later phases can accept a command instead of rechecking the zero-amount and same-account cases. The private fields matter as much as the conversion: a validated type is only trustworthy when external code cannot forge it, and TryFrom<TransferRequest> is now the only way to obtain one.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "tuple_struct_fields",
+            "structName": "TransferAmount",
+            "requiredTypes": [
+              "NonZeroU64"
+            ]
+          },
+          {
+            "type": "struct_fields",
+            "structName": "TransferCommand",
+            "requiredFields": [
+              {
+                "name": "source",
+                "typeIncludes": [
+                  "AccountId"
+                ]
+              },
+              {
+                "name": "destination",
+                "typeIncludes": [
+                  "AccountId"
+                ]
+              },
+              {
+                "name": "amount",
+                "typeIncludes": [
+                  "TransferAmount"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "impl_trait_for_type",
+            "traitName": "TryFrom<TransferRequest>",
+            "typeName": "TransferCommand"
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "transfer-command-direct-construction",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/transfer_command_direct_construction.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

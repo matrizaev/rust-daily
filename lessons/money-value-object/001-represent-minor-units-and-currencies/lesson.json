@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 2,
+  "id": "represent-minor-units-and-currencies-020",
+  "arcId": "money-value-object",
+  "arcTitle": "Money and pricing",
+  "order": 20,
+  "day": 1,
+  "arcLength": 11,
+  "title": "Represent minor units and currencies",
+  "conceptId": "represent-minor-units-and-currencies",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "A pricing service stores whole minor units and a currency on every amount.",
+  "instructions": "Define Currency with Usd, Eur and Gbp. Return uppercase ISO codes from code(self) -> &'static str. Define a public Money struct with private amount (u64 minor units) and currency (Currency) fields. Expose Money::new(amount: u64, currency: Currency) -> Self and accessor methods amount(&self) -> u64 and currency(&self) -> Currency. Derive Debug, Clone, Copy, PartialEq, Eq for Currency, Money.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part39_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part39_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Put the constructor and accessors inside an impl Money block."
+    },
+    {
+      "level": 2,
+      "body": "new should return Self. The accessors should borrow self and return copyable values."
+    },
+    {
+      "level": 3,
+      "body": "A canonical solution keeps the fields private and exposes a narrow public API."
+    }
+  ],
+  "completionExplanation": "A constructor and read-only accessors give callers the operations they need while keeping the representation under the type's control. That makes later validation and checked operations possible without changing every call site.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_method",
+            "implFor": "Money",
+            "methodName": "new",
+            "requiredSignatureIncludes": [
+              "fn new",
+              "amount: u64",
+              "currency: Currency",
+              "Self"
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "Money",
+            "methodName": "amount",
+            "requiredSignatureIncludes": [
+              "fn amount",
+              "&self",
+              "u64"
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "Money",
+            "methodName": "currency",
+            "requiredSignatureIncludes": [
+              "fn currency",
+              "&self",
+              "Currency"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "money-direct-fields",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "forbiddenDiagnostics": [
+              "no field"
+            ],
+            "sourcePath": "compile_fail/money_direct_fields.rs"
+          },
+          {
+            "name": "money-private-currency",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "forbiddenDiagnostics": [
+              "no field"
+            ],
+            "sourcePath": "compile_fail/money_private_currency.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

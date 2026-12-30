@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "id": "map-registration-into-a-response-149",
+  "arcId": "register-user-use-case",
+  "arcTitle": "Register users across service boundaries",
+  "order": 62,
+  "day": 9,
+  "arcLength": 10,
+  "title": "Map registration into a response",
+  "conceptId": "map-registration-into-a-response",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "A service endpoint needs one response contract before a framework can expose it.",
+  "instructions": "Write a public inline adapters module with Response { status: u16, body: String }. In handle_register_user convert RegisterUserDto, call register_user_with_timeout with one second and translate failures through RegistrationFailure. Return 201 and the ID on success. Use public fields and derive Debug, Clone, PartialEq and Eq for Response. Accept &R where R: UserRepository and a RegisterUserDto. For failures use status_code and the public message.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Convert the DTO before invoking the asynchronous service."
+    },
+    {
+      "level": 2,
+      "body": "Map both failure paths to RegistrationFailure. Use id.value().to_string() for the successful body."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A framework-independent mapping can be exercised with a repository and a DTO, including invalid data and duplicates.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

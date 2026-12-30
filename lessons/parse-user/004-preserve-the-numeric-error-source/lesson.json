@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "id": "preserve-the-numeric-error-source-012",
+  "arcId": "parse-user",
+  "arcTitle": "Import users from text",
+  "order": 12,
+  "day": 4,
+  "arcLength": 6,
+  "title": "Preserve the numeric error source",
+  "conceptId": "preserve-the-numeric-error-source",
+  "difficulty": "medium",
+  "estimatedMinutes": 7,
+  "scenario": "A malformed user ID must retain the underlying integer parsing error so diagnostic tools can inspect the cause.",
+  "instructions": "Store ParseIntError in ParseUserError::InvalidId. Keep Display text unchanged, including \"invalid id\". Implement Error::source to return the underlying ParseIntError only for malformed numbers. Implement From<ParseIntError> for ParseUserError by returning ParseUserError::InvalidId(error). Then use ? for the ID parse in parse_user.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part11_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part11_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "From<T> defines fn from(value: T) -> Self."
+    },
+    {
+      "level": 2,
+      "body": "The body only needs to wrap the ParseIntError in the InvalidId variant."
+    },
+    {
+      "level": 3,
+      "body": "This conversion lets parse_user use ? instead of spelling out map_err at the call site."
+    }
+  ],
+  "completionExplanation": "From centralizes the low-level to high-level error conversion. Call sites can ask for ParseUserError without rewriting the wrapping logic each time.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_trait_for_type",
+            "traitName": "From<ParseIntError>",
+            "typeName": "ParseUserError"
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "fn from",
+              "InvalidId",
+              "?"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

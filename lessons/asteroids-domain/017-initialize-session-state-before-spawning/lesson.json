@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 2,
+  "id": "initialize-session-state-before-spawning-153",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 85,
+  "day": 17,
+  "arcLength": 21,
+  "title": "Initialize session state before spawning",
+  "conceptId": "initialize-session-state-before-spawning",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "An integration test needs a fresh simulation before any random draws.",
+  "instructions": "In src/domain/session.rs, define PlayOutcome::Continued and PlayerKilled(Score). Derive Debug, Clone, Copy, PartialEq and Eq. Create a Debug PlayingGame with screen, player, asteroids, bullets, score and wave. In new(screen: Screen) use three lives, empty vectors, Score::ZERO and Wave::FIRST. Expose asteroids() and bullets() as slices, score() and wave() by value. Add lives(&self) -> NonZeroLives to report the player’s remaining lives.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use Player::new for protection and NonZeroLives::new for the initial count."
+    },
+    {
+      "level": 2,
+      "body": "Keep the vectors private. Return slices borrowing the game and copy the counters."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The initial state has no random dependencies. A separate wave operation can populate the field.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "Player",
+              "NonZeroLives"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

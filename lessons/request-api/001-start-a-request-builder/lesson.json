@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 2,
+  "id": "start-a-request-builder-029",
+  "arcId": "request-api",
+  "arcTitle": "Build an inventory request API",
+  "order": 31,
+  "day": 1,
+  "arcLength": 4,
+  "title": "Start a request builder",
+  "conceptId": "start-a-request-builder",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "scenario": "An inventory client learns the method before the final path is known. Model that incomplete builder separately from a request ready to send.",
+  "instructions": "Define Request with public fields method: String, path: String, and body: Option<String>. Add RequestBuilder with method and path fields of type Option<String>. Implement RequestBuilder::new() -> Self and RequestBuilder::method(mut self, method: impl Into<String>) -> Self. Option fields already default to None, so the empty builder does not need a manual impl. Derive Debug, Clone, PartialEq, Eq for Request. Derive Debug, Clone, Default, PartialEq, Eq for RequestBuilder.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part27_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part27_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "An absent method or path is a valid builder state. Store each in an Option and start with Self::default()."
+    },
+    {
+      "level": 2,
+      "body": "Use Self::default() for new. Take mut self in the setter, store Some(method.into()), then return self."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Deriving Default is idiomatic when every field already has the desired default. Option fields make the empty builder state explicit by starting as None.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "derived_trait_for_type",
+            "traitName": "Default",
+            "typeName": "RequestBuilder"
+          },
+          {
+            "type": "struct_fields",
+            "structName": "RequestBuilder",
+            "requiredFields": [
+              {
+                "name": "method",
+                "typeIncludes": [
+                  "Option",
+                  "String"
+                ]
+              },
+              {
+                "name": "path",
+                "typeIncludes": [
+                  "Option",
+                  "String"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

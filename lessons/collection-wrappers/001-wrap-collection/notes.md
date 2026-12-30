@@ -1,1 +1,1 @@
-Teaches wrap-collection with cumulative, idiomatic Rust code.
+OrderLines now owns its representation while exposing a cheap borrowed view for callers.

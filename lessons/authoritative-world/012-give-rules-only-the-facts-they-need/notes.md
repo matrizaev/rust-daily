@@ -1,0 +1,1 @@
+The attack looks up each participant once. The rule has no access to actor storage and returns LivingTarget only when eligibility succeeds. Applying the hit uses that proof of living health, without checking the defender a second time.

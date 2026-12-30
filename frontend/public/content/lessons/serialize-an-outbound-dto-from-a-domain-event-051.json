@@ -1,0 +1,87 @@
+{
+  "id": "serialize-an-outbound-dto-from-a-domain-event-051",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Add UserRegistered and UserRegisteredDto. Derive serde::Serialize for the outbound DTO and implement From<UserRegistered> for UserRegisteredDto by stringifying user_id and moving email. Derive Debug, Clone, PartialEq, Eq for UserRegistered. Derive Debug, Clone, Serialize, PartialEq, Eq for UserRegisteredDto. Use public fields user_id: u64 and email: String on the event. The outbound JSON for user 42 must be {\"id\":\"42\",\"email\":\"ada@example.com\"}. Expose public id: String and email: String fields on UserRegisteredDto.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct EmailAddress {\n    value: String,\n}\n\nimpl EmailAddress {\n    pub fn as_str(&self) -> &str {\n        &self.value\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum EmailValidationError {\n    Empty,\n    MissingAt,\n    MissingDomain,\n}\n\nimpl TryFrom<&str> for EmailAddress {\n    type Error = EmailValidationError;\n\n    fn try_from(value: &str) -> Result<Self, Self::Error> {\n        if value.is_empty() {\n            return Err(EmailValidationError::Empty);\n        }\n\n        let (_local, domain) = value\n            .split_once('@')\n            .ok_or(EmailValidationError::MissingAt)?;\n\n        if domain.is_empty() {\n            return Err(EmailValidationError::MissingDomain);\n        }\n\n        Ok(Self {\n            value: value.to_owned(),\n        })\n    }\n}\n\nimpl std::fmt::Display for EmailAddress {\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        write!(f, \"{}\", self.value)\n    }\n}\n\nimpl std::fmt::Display for EmailValidationError {\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        match self {\n            Self::Empty => write!(f, \"email address is empty\"),\n            Self::MissingAt => write!(f, \"email address is missing @\"),\n            Self::MissingDomain => write!(f, \"email address is missing a domain\"),\n        }\n    }\n}\n\nimpl std::error::Error for EmailValidationError {}\n\nimpl std::str::FromStr for EmailAddress {\n    type Err = EmailValidationError;\n\n    fn from_str(value: &str) -> Result<Self, Self::Err> {\n        Self::try_from(value)\n    }\n}\n\nuse serde::Deserialize;\n\n#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]\npub struct RegisterUserDto {\n    pub email: Option<String>,\n    pub display_name: Option<String>,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct RegisterUserCommand {\n    email: EmailAddress,\n    display_name: String,\n}\n\nimpl RegisterUserCommand {\n    pub fn new(email: EmailAddress, display_name: impl Into<String>) -> Self {\n        Self {\n            email,\n            display_name: display_name.into(),\n        }\n    }\n\n    pub fn email(&self) -> &EmailAddress {\n        &self.email\n    }\n\n    pub fn display_name(&self) -> &str {\n        &self.display_name\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum RegisterUserValidationError {\n    MissingEmail,\n    MissingDisplayName,\n    EmptyEmail,\n    InvalidEmail(EmailValidationError),\n    EmptyDisplayName,\n}\n\nimpl TryFrom<RegisterUserDto> for RegisterUserCommand {\n    type Error = RegisterUserValidationError;\n\n    fn try_from(value: RegisterUserDto) -> Result<Self, Self::Error> {\n        let email = value\n            .email\n            .ok_or(RegisterUserValidationError::MissingEmail)?;\n        let display_name = value\n            .display_name\n            .ok_or(RegisterUserValidationError::MissingDisplayName)?;\n        let email = email.trim();\n        let display_name = display_name.trim();\n\n        if email.is_empty() {\n            return Err(RegisterUserValidationError::EmptyEmail);\n        }\n\n        if display_name.is_empty() {\n            return Err(RegisterUserValidationError::EmptyDisplayName);\n        }\n\n        Ok(Self {\n            email: EmailAddress::try_from(email).map_err(RegisterUserValidationError::InvalidEmail)?,\n            display_name: display_name.to_owned(),\n        })\n    }\n}\n\n#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]\npub struct BulkRegisterDto {\n    pub users: Vec<RegisterUserDto>,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct BulkRegisterCommand {\n    commands: Vec<RegisterUserCommand>,\n}\n\nimpl BulkRegisterCommand {\n    pub fn commands(&self) -> &[RegisterUserCommand] {\n        &self.commands\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum BulkRegisterError {\n    EmptyBatch,\n    InvalidUser {\n        index: usize,\n        error: RegisterUserValidationError,\n    },\n}\n\nimpl TryFrom<BulkRegisterDto> for BulkRegisterCommand {\n    type Error = BulkRegisterError;\n\n    fn try_from(value: BulkRegisterDto) -> Result<Self, Self::Error> {\n        if value.users.is_empty() {\n            return Err(BulkRegisterError::EmptyBatch);\n        }\n\n        let mut commands = Vec::with_capacity(value.users.len());\n        for (index, dto) in value.users.into_iter().enumerate() {\n            let command = RegisterUserCommand::try_from(dto)\n                .map_err(|error| BulkRegisterError::InvalidUser { index, error })?;\n            commands.push(command);\n        }\n\n        Ok(Self { commands })\n    }\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{UserRegistered, UserRegisteredDto};\n\n#[test]\nfn serializes_outbound_dto_shape() {\n    let dto = UserRegisteredDto::from(UserRegistered {\n        user_id: 42,\n        email: \"ada@example.com\".to_owned(),\n    });\n\n    let json = serde_json::to_value(&dto).expect(\"DTO should serialize\");\n\n    assert_eq!(\n        json,\n        serde_json::json!({\n            \"id\": \"42\",\n            \"email\": \"ada@example.com\"\n        })\n    );\n}\n\n#[test]\nfn moves_the_event_email_and_keeps_all_id_digits() {\n    let email = String::from(\"sam@example.com\");\n    let pointer = email.as_ptr();\n    let dto = UserRegisteredDto::from(UserRegistered {\n        user_id: u64::MAX,\n        email,\n    });\n    assert_eq!(dto.id, u64::MAX.to_string());\n    assert_eq!(dto.email, \"sam@example.com\");\n    assert_eq!(dto.email.as_ptr(), pointer);\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Outbound DTOs are also boundary types, so deriving Serialize belongs there."
+      },
+      {
+        "level": 2,
+        "body": "Keep the domain event free of serde derives."
+      },
+      {
+        "level": 3,
+        "body": "Use From because this conversion cannot fail.",
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct EmailAddress {\n    value: String,\n}\n\nimpl EmailAddress {\n    pub fn as_str(&self) -> &str {\n        &self.value\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum EmailValidationError {\n    Empty,\n    MissingAt,\n    MissingDomain,\n}\n\nimpl TryFrom<&str> for EmailAddress {\n    type Error = EmailValidationError;\n\n    fn try_from(value: &str) -> Result<Self, Self::Error> {\n        if value.is_empty() {\n            return Err(EmailValidationError::Empty);\n        }\n\n        let (_local, domain) = value\n            .split_once('@')\n            .ok_or(EmailValidationError::MissingAt)?;\n\n        if domain.is_empty() {\n            return Err(EmailValidationError::MissingDomain);\n        }\n\n        Ok(Self {\n            value: value.to_owned(),\n        })\n    }\n}\n\nimpl std::fmt::Display for EmailAddress {\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        write!(f, \"{}\", self.value)\n    }\n}\n\nimpl std::fmt::Display for EmailValidationError {\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        match self {\n            Self::Empty => write!(f, \"email address is empty\"),\n            Self::MissingAt => write!(f, \"email address is missing @\"),\n            Self::MissingDomain => write!(f, \"email address is missing a domain\"),\n        }\n    }\n}\n\nimpl std::error::Error for EmailValidationError {}\n\nimpl std::str::FromStr for EmailAddress {\n    type Err = EmailValidationError;\n\n    fn from_str(value: &str) -> Result<Self, Self::Err> {\n        Self::try_from(value)\n    }\n}\n\nuse serde::{Deserialize, Serialize};\n\n#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]\npub struct RegisterUserDto {\n    pub email: Option<String>,\n    pub display_name: Option<String>,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct RegisterUserCommand {\n    email: EmailAddress,\n    display_name: String,\n}\n\nimpl RegisterUserCommand {\n    pub fn new(email: EmailAddress, display_name: impl Into<String>) -> Self {\n        Self {\n            email,\n            display_name: display_name.into(),\n        }\n    }\n\n    pub fn email(&self) -> &EmailAddress {\n        &self.email\n    }\n\n    pub fn display_name(&self) -> &str {\n        &self.display_name\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum RegisterUserValidationError {\n    MissingEmail,\n    MissingDisplayName,\n    EmptyEmail,\n    InvalidEmail(EmailValidationError),\n    EmptyDisplayName,\n}\n\nimpl TryFrom<RegisterUserDto> for RegisterUserCommand {\n    type Error = RegisterUserValidationError;\n\n    fn try_from(value: RegisterUserDto) -> Result<Self, Self::Error> {\n        let email = value\n            .email\n            .ok_or(RegisterUserValidationError::MissingEmail)?;\n        let display_name = value\n            .display_name\n            .ok_or(RegisterUserValidationError::MissingDisplayName)?;\n        let email = email.trim();\n        let display_name = display_name.trim();\n\n        if email.is_empty() {\n            return Err(RegisterUserValidationError::EmptyEmail);\n        }\n\n        if display_name.is_empty() {\n            return Err(RegisterUserValidationError::EmptyDisplayName);\n        }\n\n        Ok(Self {\n            email: EmailAddress::try_from(email).map_err(RegisterUserValidationError::InvalidEmail)?,\n            display_name: display_name.to_owned(),\n        })\n    }\n}\n\n#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]\npub struct BulkRegisterDto {\n    pub users: Vec<RegisterUserDto>,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct BulkRegisterCommand {\n    commands: Vec<RegisterUserCommand>,\n}\n\nimpl BulkRegisterCommand {\n    pub fn commands(&self) -> &[RegisterUserCommand] {\n        &self.commands\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum BulkRegisterError {\n    EmptyBatch,\n    InvalidUser {\n        index: usize,\n        error: RegisterUserValidationError,\n    },\n}\n\nimpl TryFrom<BulkRegisterDto> for BulkRegisterCommand {\n    type Error = BulkRegisterError;\n\n    fn try_from(value: BulkRegisterDto) -> Result<Self, Self::Error> {\n        if value.users.is_empty() {\n            return Err(BulkRegisterError::EmptyBatch);\n        }\n\n        let mut commands = Vec::with_capacity(value.users.len());\n        for (index, dto) in value.users.into_iter().enumerate() {\n            let command = RegisterUserCommand::try_from(dto)\n                .map_err(|error| BulkRegisterError::InvalidUser { index, error })?;\n            commands.push(command);\n        }\n\n        Ok(Self { commands })\n    }\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct UserRegistered {\n    pub user_id: u64,\n    pub email: String,\n}\n\n#[derive(Debug, Clone, Serialize, PartialEq, Eq)]\npub struct UserRegisteredDto {\n    pub id: String,\n    pub email: String,\n}\n\nimpl From<UserRegistered> for UserRegisteredDto {\n    fn from(value: UserRegistered) -> Self {\n        Self {\n            id: value.user_id.to_string(),\n            email: value.email,\n        }\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "Inbound and outbound serde now live at the transport boundary, while command and event domain types remain independent from JSON details.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "derived_trait_for_type",
+              "traitName": "serde::Serialize",
+              "typeName": "UserRegisteredDto"
+            },
+            {
+              "type": "impl_trait_for_type",
+              "traitName": "From<UserRegistered>",
+              "typeName": "UserRegisteredDto"
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "advanced"
+        },
+        {
+          "mode": "backend-compile-fail",
+          "timeoutMs": 10000,
+          "dependencySet": "advanced",
+          "cases": [
+            {
+              "name": "command-direct-fields",
+              "expectedDiagnostics": [
+                "private"
+              ],
+              "forbiddenDiagnostics": [
+                "has no field named"
+              ],
+              "path": "compile_fail/command_direct_fields.rs",
+              "content": "use rust_daily_lesson::RegisterUserCommand;\n\nfn main() {\n    let _ = RegisterUserCommand {\n        email: \"ada@example.com\".parse().unwrap(),\n        display_name: String::from(\"Ada\"),\n    };\n}\n"
+            },
+            {
+              "name": "command-serde-free",
+              "expectedDiagnostics": [
+                "Serialize"
+              ],
+              "path": "compile_fail/command_serde_free.rs",
+              "content": "use rust_daily_lesson::RegisterUserCommand;\n\nfn main() {\n    let command = RegisterUserCommand::new(\"ada@example.com\".parse().unwrap(), \"Ada\");\n    let _ = serde_json::to_string(&command).unwrap();\n}\n"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

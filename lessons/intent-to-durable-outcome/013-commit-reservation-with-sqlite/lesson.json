@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 2,
+  "id": "commit-reservation-with-sqlite-099",
+  "arcId": "intent-to-durable-outcome",
+  "arcTitle": "Intent to durable outcome",
+  "order": 112,
+  "day": 13,
+  "arcLength": 15,
+  "title": "Commit reservation with SQLite",
+  "conceptId": "commit-reservation-with-sqlite",
+  "difficulty": "advanced",
+  "estimatedMinutes": 10,
+  "scenario": "The original order requests 3 from item 1's 5 units. Replace the controlled repository with SQLite: stock must fall to 2 and the reservation record must appear together. The transaction must prevent either write from succeeding alone. These isolated in-memory tests verify atomicity and commit behavior; they do not test process-crash recovery or persistence across restarts.",
+  "instructions": "In src/infrastructure/sqlite_repository.rs make decrement_stock private and move observe into the ReservationRepository implementation. Implement commit by opening a transaction, calling decrement_stock, and explicitly rolling back on false. Only a confirmed rollback yields UnavailableAtCommit. On success INSERT INTO reservations (item_id, quantity) with RETURNING reservation_id. Validate the ID, build a receipt and release it only after commit. Map begin failure to Database and all later errors to CommitOutcomeUnknown for now.",
+  "files": [
+    {
+      "path": "src/application.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/application.rs"
+    },
+    {
+      "path": "src/adapter/reservation_response.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/adapter/reservation_response.rs"
+    },
+    {
+      "path": "src/infrastructure/controlled_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/controlled_repository.rs"
+    },
+    {
+      "path": "src/infrastructure/inventory_row.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/inventory_row.rs"
+    },
+    {
+      "path": "src/infrastructure/sqlite_repository.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/infrastructure/sqlite_repository.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Call decrement_stock with a mutable borrow of the transaction. On false, roll back explicitly and return without inserting."
+    },
+    {
+      "level": 2,
+      "body": "Fetch the returned row from the same transaction and decode reservation_id as i64. Build the receipt but wait for commit().await before returning it."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The successful transaction commits both results together: stock 2 and one reservation receipt. A stale order changes neither. This in-memory test does not establish survival across process restarts. Next, distinguish a statement failure with confirmed rollback from a COMMIT failure whose transaction outcome may be unknown.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced-db"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

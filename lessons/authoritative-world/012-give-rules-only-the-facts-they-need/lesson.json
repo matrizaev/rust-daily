@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 2,
+  "id": "give-rules-only-the-facts-they-need-111",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 126,
+  "day": 12,
+  "arcLength": 53,
+  "title": "Give rules only the facts they need",
+  "conceptId": "give-rules-only-the-facts-they-need",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "In the simulation service, a target may move away between observation and submission. Validate current positions and life states together before applying a hit.",
+  "instructions": "Add public armor: u16 to ActorSetup and store it on Actor. Subtract armor from attack power with saturation before clamping damage. Add OutOfRange to ActionError. Write check_attack and AttackFacts inside attack. Resolve the actor pair once, assemble the source’s liveness, target’s optional living facts and both positions, then validate before damage. Preserve rejection order: self-target, missing actor (with its ID), defeated source, defeated target, out of range. Do not change life on rejection. Reject Manhattan distance greater than one.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Match the living target once and keep that value for the subsequent damage step."
+    },
+    {
+      "level": 2,
+      "body": "In check_attack reject the source first, then unwrap the optional target with ok_or. Only then measure distance."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The attack looks up each participant once. The rule has no access to actor storage and returns LivingTarget only when eligibility succeeds. Applying the hit uses that proof of living health, without checking the defender a second time.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "function_signature",
+            "functionName": "check_attack",
+            "requiredSignatureIncludes": [
+              "AttackFacts"
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "AttackFacts"
+            ],
+            "forbiddenSnippets": [
+              "&World",
+              "&mut World"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

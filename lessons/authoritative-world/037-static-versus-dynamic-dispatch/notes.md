@@ -1,0 +1,1 @@
+The driver uses a borrowed trait object where the worker type is not statically known. The same generic dispatch operation still works with direct concrete calls. There is no allocation or change to the port’s responsibilities.

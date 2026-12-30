@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 2,
+  "id": "keep-independent-operations-independent-116",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 133,
+  "day": 19,
+  "arcLength": 53,
+  "title": "Keep independent operations independent",
+  "conceptId": "keep-independent-operations-independent",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Claiming loot is a separate command. A successful attack must stand even when a later claim fails because the collector moved away.",
+  "instructions": "Work in world::control and world::loot. Write World::collect_loot(controller, defeated) in control. Resolve the assignment before calling a new claim_loot method in loot. Check the collector exists and is alive, the target exists and is dead, and distance is at most one. Handle identical IDs before borrowing. Take the drop once, push it into inventory and return LootCollected. Keep combat independent. Return Result<LootCollected, LootError>. For equal IDs report UnknownCollector if absent, CollectorDefeated if dead and TargetAlive otherwise.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Resolve the collector from the controller, then check both actors and range before taking the drop."
+    },
+    {
+      "level": 2,
+      "body": "Use get_disjoint_mut after the identical-ID case. Call take() on the loot only after the final distance check."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "ActorLife moves the potential drop into the dead state as part of the hit. Collection consumes that item only after its own authorization and validation. A rejected claim cannot undo a hit or consume the item.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

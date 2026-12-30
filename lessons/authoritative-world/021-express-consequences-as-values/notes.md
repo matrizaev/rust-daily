@@ -1,0 +1,1 @@
+A damage consequence is a value derived from an actual operation, not a callback or a new transition. A consumer can inspect it without gaining the ability to create a committed consequence from arbitrary data.

@@ -1,0 +1,74 @@
+{
+  "id": "borrow-entries-in-a-log-view-015",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Define LogEntry<'a> with borrowed level: &'a str and message: &'a str fields. Define LogView<'a> with entries: &'a [LogEntry<'a>]. Derive Debug, Clone, Copy, PartialEq, Eq for LogEntry, LogView. Expose both structs and their fields. Add LogView::first_message(&self, level: &str) -> Option<&'a str> returning the first exact level match from the borrowed entries.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "// Borrow entries in a log view\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::LogEntry;\n\n#[test]\nfn log_entry_borrows_text() {\n    let entry = LogEntry {\n        level: \"INFO\",\n        message: \"started\",\n    };\n\n    assert_eq!(entry.level, \"INFO\");\n    assert_eq!(entry.message, \"started\");\n}\n"
+      },
+      {
+        "path": "tests/part21_public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{LogEntry, LogView};\n\n#[test]\nfn view_borrows_slice_of_entries() {\n    let entries = [LogEntry {\n        level: \"WARN\",\n        message: \"slow\",\n    }];\n    let view = LogView { entries: &entries };\n\n    assert_eq!(view.entries.len(), 1);\n    assert_eq!(view.entries[0].message, \"slow\");\n}\n"
+      },
+      {
+        "role": "test",
+        "path": "tests/contract.rs",
+        "content": "use rust_daily_lesson::*;\n#[test]\nfn contract() {\n    let rows = [\n        LogEntry {\n            level: \"INFO\",\n            message: \"ready\",\n        },\n        LogEntry {\n            level: \"INFO\",\n            message: \"again\",\n        },\n    ];\n    let view = LogView { entries: &rows };\n    assert_eq!(view.first_message(\"INFO\"), Some(\"ready\"));\n    assert_eq!(view.first_message(\"ERROR\"), None);\n}\n\n#[test]\nfn borrowed_entries_and_views_are_copyable_debug_values() {\n    fn check_traits<T: std::fmt::Debug + Copy + Eq>() {}\n    check_traits::<rust_daily_lesson::LogEntry<'_>>();\n    check_traits::<rust_daily_lesson::LogView<'_>>();\n}\n\n#[test]\nfn finds_a_later_exact_match_that_outlives_the_view() {\n    let message = String::from(\"disk full\");\n    let entries = [\n        LogEntry {\n            level: \"INFO\",\n            message: \"ready\",\n        },\n        LogEntry {\n            level: \"WARN\",\n            message: &message,\n        },\n    ];\n    let selected = {\n        let view = LogView { entries: &entries };\n        assert_eq!(view.first_message(\"warn\"), None);\n        view.first_message(\"WARN\")\n    };\n    assert_eq!(selected, Some(message.as_str()));\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "The view borrows the slice, so the field starts with &'a."
+      },
+      {
+        "level": 2,
+        "body": "The entries inside the slice also carry the same lifetime."
+      },
+      {
+        "level": 3,
+        "body": "This is a view type, not an owning collection.",
+        "solutionCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogView<'a> {\n    pub entries: &'a [LogEntry<'a>],\n}\n\nimpl<'a> LogView<'a> {\n    pub fn first_message(&self, level: &str) -> Option<&'a str> {\n        self.entries.iter().find(|entry| entry.level == level).map(|entry| entry.message)\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "The view type captures the relationship between the borrowed slice and the borrowed text inside each entry. The lifetime keeps those references tied together.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "struct_fields",
+              "structName": "LogView",
+              "requiredFields": [
+                {
+                  "name": "entries",
+                  "typeIncludes": [
+                    "&",
+                    "[LogEntry"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

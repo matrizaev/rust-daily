@@ -1,0 +1,1 @@
+The insert failure is a known failure only after rollback succeeds. A COMMIT error remains CommitOutcomeUnknown, so the service must not tell the customer the order definitely failed or silently submit it again. The final lesson follows the successful path to its HTTP response—and what happens if that response is lost.

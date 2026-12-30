@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 2,
+  "id": "project-health-from-historical-facts-138",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 160,
+  "day": 46,
+  "arcLength": 53,
+  "title": "Project health from historical facts",
+  "conceptId": "project-health-from-historical-facts",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "A client display needs health after each hit, including a lethal one. Consume the committed event without consulting the world.",
+  "instructions": "Create an inline publication module at the crate root beside combat. Re-export ClientUpdate (Health with actor and remaining, Defeated with actor), the CombatProjection trait, the unit struct ClientProjection and project_combat. Implement project_with to walk consequences in order. Map each DamageApplied to one Health update using the captured target state. Leave defeat emission for a separate event. Derive Debug, Clone, Copy, PartialEq, Eq for ClientUpdate. For this exercise ClientProjection implements CombatProjection::render(&self, event: &CombatConsequence, output: &mut Vec<ClientUpdate>). Keep event traversal separate so you can later evaluate whether this abstraction earns its place.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "tests/gameplay.rs",
+      "role": "test",
+      "sourcePath": "tests/gameplay.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use the stored PostHitState. A defeated target has zero remaining health."
+    },
+    {
+      "level": 2,
+      "body": "Match event.fact() in render. Use the recorded surviving health or zero for defeat. Append exactly one Health update."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The projection reads each recorded post-hit state in order. Two hits on the same target can produce different health updates even when the client receives both events after the target has left the world.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "fn project_with"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

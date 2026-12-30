@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 2,
+  "id": "check-log-filtering-behavior-019",
+  "arcId": "log-lines",
+  "arcTitle": "Inspect log lines",
+  "order": 19,
+  "day": 5,
+  "arcLength": 5,
+  "title": "Check log filtering behavior",
+  "conceptId": "check-log-filtering-behavior",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "A maintenance change dropped warning messages from a log panel. Protect the filter you wrote with examples that check order and exclusions.",
+  "instructions": "Write a cfg(test) module with an entry helper and two tests for alert_messages. Check warning and error order and exclusion of info entries. Put a warning before an error so a sort by descending priority fails. Name the tests keeps_warning_and_error_messages and skips_info_messages. Use assert_eq! to compare the messages.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Construct the messages with text.into() and use mixed log levels."
+    },
+    {
+      "level": 2,
+      "body": "Build a slice containing Warn, Info and Error in that order. Compare the returned strings to the warning and error messages only."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Focused behavior checks document the alert filtering contract. They make the important inclusion and exclusion rules visible for the next reader.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "function_signature",
+            "functionName": "alert_messages",
+            "requiredSignatureIncludes": [
+              "Vec<&str>"
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "#[cfg(test)]",
+              "#[test]",
+              "assert_eq!"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "entry",
+            "requiredSignatureIncludes": [
+              "AlertEntry"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "keeps_warning_and_error_messages",
+            "requiredSignatureIncludes": [
+              "()"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "skips_info_messages",
+            "requiredSignatureIncludes": [
+              "()"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 2,
+  "id": "preserve-the-registration-rejection-052",
+  "arcId": "register-user-use-case",
+  "arcTitle": "Register users across service boundaries",
+  "order": 54,
+  "day": 1,
+  "arcLength": 10,
+  "title": "Preserve the registration rejection",
+  "conceptId": "preserve-the-registration-rejection",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "scenario": "Registration errors go to both an HTTP client and a diagnostic logger. Only the logger needs the original cause.",
+  "instructions": "Implement Display and Error for RegisterUserValidationError. Define a non-exhaustive RegistrationFailure using thiserror. Automatically convert validation errors into Invalid and keep the cause behind the public message invalid registration. Use Invalid(RegisterUserValidationError) and derive Debug, Clone, PartialEq, Eq and thiserror::Error for RegistrationFailure.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use #[from] on the wrapped variant and implement Display for the underlying validation errors."
+    },
+    {
+      "level": 2,
+      "body": "Give RegistrationFailure::Invalid a #[from] field. The variant message stays constant even when its source message differs."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The adapter can send one safe message while diagnostics can still inspect the typed cause.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced",
+        "cases": [
+          {
+            "name": "registration-failure-needs-wildcard",
+            "expectedDiagnostics": [
+              "non-exhaustive patterns"
+            ],
+            "sourcePath": "compile_fail/registration_failure_needs_wildcard.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "id": "turn-a-reservation-request-into-a-command-089",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "In domain define ReservationRequest with public item_id: i64 and quantity: u32. Implement TryFrom into private-field ReservationCommand. Check InvalidItemId before ZeroQuantity using ReservationRequestError. Add item_id and quantity getters. Derive Debug, Clone, Copy, PartialEq, Eq for ReservationRequest, ReservationRequestError, ReservationCommand.",
+    "files": [
+      {
+        "path": "src/application.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/adapter/reservation_response.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/infrastructure/controlled_repository.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/infrastructure/inventory_row.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/infrastructure/sqlite_repository.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "pub mod domain {\n    use std::num::{NonZeroI64, NonZeroU32};\n\n\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct ItemId(NonZeroI64);\n\n    impl ItemId {\n        pub fn new(value: i64) -> Option<Self> {\n            NonZeroI64::new(value).filter(|value| value.get() > 0).map(Self)\n        }\n\n        pub fn value(self) -> i64 {\n            self.0.get()\n        }\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct Quantity(NonZeroU32);\n\n    impl Quantity {\n        pub fn new(value: u32) -> Option<Self> {\n            NonZeroU32::new(value).map(Self)\n        }\n\n        pub fn value(self) -> u32 {\n            self.0.get()\n        }\n    }\n}\n\npub mod application;\npub mod infrastructure {\n    pub mod controlled_repository;\n    pub mod inventory_row;\n    pub mod sqlite_repository;\n}\npub mod adapter {\n    pub mod reservation_response;\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    use domain::*;\n    let make = |item_id, quantity| ReservationCommand::try_from(ReservationRequest{item_id,quantity});\n    assert_eq!(make(0,0),Err(ReservationRequestError::InvalidItemId));\n    assert_eq!(make(1,0),Err(ReservationRequestError::ZeroQuantity));\n    let command=make(1,2).unwrap();\n    assert_eq!((command.item_id().value(),command.quantity().value()),(1,2));\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Use ok_or to convert the two optional construction results."
+      },
+      {
+        "level": 2,
+        "body": "Create the item ID before converting the quantity. The first failed constructor determines the returned request error."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "pub mod domain {\n    use std::num::{NonZeroI64, NonZeroU32};\n\n\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct ItemId(NonZeroI64);\n\n    impl ItemId {\n        pub fn new(value: i64) -> Option<Self> {\n            NonZeroI64::new(value).filter(|value| value.get() > 0).map(Self)\n        }\n\n        pub fn value(self) -> i64 {\n            self.0.get()\n        }\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct Quantity(NonZeroU32);\n\n    impl Quantity {\n        pub fn new(value: u32) -> Option<Self> {\n            NonZeroU32::new(value).map(Self)\n        }\n\n        pub fn value(self) -> u32 {\n            self.0.get()\n        }\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct ReservationRequest {\n        pub item_id: i64,\n        pub quantity: u32,\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub enum ReservationRequestError {\n        InvalidItemId,\n        ZeroQuantity,\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct ReservationCommand {\n        item_id: ItemId,\n        quantity: Quantity,\n    }\n\n    impl ReservationCommand {\n        pub fn item_id(&self) -> ItemId {\n            self.item_id\n        }\n\n        pub fn quantity(&self) -> Quantity {\n            self.quantity\n        }\n    }\n\n    impl TryFrom<ReservationRequest> for ReservationCommand {\n        type Error = ReservationRequestError;\n\n        fn try_from(request: ReservationRequest) -> Result<Self, Self::Error> {\n            let item_id = ItemId::new(request.item_id).ok_or(ReservationRequestError::InvalidItemId)?;\n            let quantity = Quantity::new(request.quantity).ok_or(ReservationRequestError::ZeroQuantity)?;\n            Ok(Self { item_id, quantity })\n        }\n    }\n}\n\npub mod application;\npub mod infrastructure {\n    pub mod controlled_repository;\n    pub mod inventory_row;\n    pub mod sqlite_repository;\n}\npub mod adapter {\n    pub mod reservation_response;\n}\n"
+      }
+    ],
+    "completionExplanation": "A checked command gives inventory policy input that already satisfies request-level rules.",
+    "validation": {
+      "mode": "backend-cargo-test",
+      "timeoutMs": 10000,
+      "dependencySet": "advanced"
+    }
+  }
+}

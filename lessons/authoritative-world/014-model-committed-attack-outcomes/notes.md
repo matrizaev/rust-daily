@@ -1,0 +1,1 @@
+The attack now returns semantic facts at the point of commitment. Err retains rejection, Blocked represents accepted execution with zero damage, and AppliedAttack is constructible only by the world and carries positive actual loss plus the exact installed life state. Nominal damage remains a pure preview calculation.

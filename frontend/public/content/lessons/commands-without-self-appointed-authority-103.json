@@ -1,0 +1,45 @@
+{
+  "id": "commands-without-self-appointed-authority-103",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Define ControllerId(pub u32) and ActorSetup with controller, positive health and u16 attack_power. Add an inline life module under world with ActorLife::Alive(NonZeroU16) and Dead, is_alive and projected_health. Re-export ActorLife. Add a private HashMap<ControllerId, ActorId> to World and extend AdmissionError with ControllerAlreadyAssigned. Get a vacant entry in each map before inserting into either: an occupied actor entry returns ActorAlreadyExists; an occupied controller entry returns ControllerAlreadyAssigned. Commit both only after both entries are vacant. Store ActorLife::Alive(setup.health) and setup.attack_power on the actor; record the controller’s assigned ActorId. Add life_of(id) -> Option<ActorLife> and keep health(id) as the numeric projection. Change World::admit to accept ActorSetup. Derive Debug, Clone, Copy, PartialEq, Eq for ActorLife. Derive Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord for ControllerId. Derive Debug, Clone, Copy for ActorSetup. Expose ActorLife::is_alive(self) -> bool and projected_health(self) -> u16. Dead actors have zero health.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "mod world {\n    use std::collections::{HashMap, hash_map::Entry};\n    use std::num::NonZeroU16;\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\n    pub struct ActorId(pub u32);\n\n    struct Actor {\n        health: NonZeroU16,\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub enum AdmissionError {\n        ActorAlreadyExists,\n    }\n\n    #[derive(Default)]\n    pub struct World {\n        actors: HashMap<ActorId, Actor>,\n    }\n\n    impl World {\n        pub fn admit(&mut self, id: ActorId, initial_health: NonZeroU16) -> Result<(), AdmissionError> {\n            let Entry::Vacant(slot) = self.actors.entry(id) else {\n                return Err(AdmissionError::ActorAlreadyExists);\n            };\n            slot.insert(Actor {\n                health: initial_health,\n            });\n            Ok(())\n        }\n\n        pub fn health(&self, id: ActorId) -> Option<u16> {\n            self.actors.get(&id).map(|actor| actor.health.get())\n        }\n    }\n}\npub use world::*;\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    let mut w=World::default();\n    let setup=ActorSetup{controller:ControllerId(1),health:10.try_into().unwrap(),attack_power:3,};\n    w.admit(ActorId(1),setup).unwrap();\n    assert_eq!(w.admit(ActorId(2),setup),Err(AdmissionError::ControllerAlreadyAssigned));\n    assert_eq!(w.life_of(ActorId(2)),None);\n    assert_eq!(w.health(ActorId(1)),Some(10));\n}\n"
+      },
+      {
+        "role": "test",
+        "path": "tests/contract.rs",
+        "content": "use rust_daily_lesson::*;\n#[test]\nfn contract() {\n    let mut w = World::default();\n    let id = ActorId(2);\n    let setup = ActorSetup {\n        controller: ControllerId(1),\n        health: 10.try_into().unwrap(),\n        attack_power: 3,\n    };\n    w.admit(id, setup).unwrap();\n    assert!(w.life_of(id).unwrap().is_alive());\n    assert!(!ActorLife::Dead.is_alive());\n    assert_eq!(ActorLife::Dead.projected_health(), 0);\n    assert_eq!(\n        w.admit(\n            id,\n            ActorSetup {\n                controller: ControllerId(2),\n                ..setup\n            }\n        ),\n        Err(AdmissionError::ActorAlreadyExists)\n    );\n    w.admit(\n        ActorId(3),\n        ActorSetup {\n            controller: ControllerId(2),\n            ..setup\n        },\n    )\n    .unwrap();\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Check the two vacant entries before inserting either."
+      },
+      {
+        "level": 2,
+        "body": "Use Entry::Vacant for the actor first and the controller second. Keep both handles until neither operation can fail."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "use std::num::NonZeroU16;\n\nmod world {\n    use std::collections::{HashMap, hash_map::Entry};\n\n    use crate::{ActorSetup, ControllerId};\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\n    pub struct ActorId(pub u32);\n\n    struct Actor {\n        life: ActorLife,\n        attack_power: u16,\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub enum AdmissionError {\n        ActorAlreadyExists,\n        ControllerAlreadyAssigned,\n    }\n\n    #[derive(Default)]\n    pub struct World {\n        actors: HashMap<ActorId, Actor>,\n        controllers: HashMap<ControllerId, ActorId>,\n    }\n\n    impl World {\n        pub fn admit(&mut self, id: ActorId, setup: ActorSetup) -> Result<(), AdmissionError> {\n            let Entry::Vacant(slot) = self.actors.entry(id) else {\n                return Err(AdmissionError::ActorAlreadyExists);\n            };\n            let Entry::Vacant(controller_slot) = self.controllers.entry(setup.controller) else {\n                return Err(AdmissionError::ControllerAlreadyAssigned);\n            };\n            slot.insert(Actor {\n                life: ActorLife::Alive(setup.health),\n                attack_power: setup.attack_power,\n            });\n            controller_slot.insert(id);\n            Ok(())\n        }\n\n        pub fn life_of(&self, id: ActorId) -> Option<ActorLife> {\n            self.actors.get(&id).map(|actor| actor.life)\n        }\n\n        pub fn health(&self, id: ActorId) -> Option<u16> {\n            self.life_of(id).map(ActorLife::projected_health)\n        }\n\n    }\n\n    pub use life::ActorLife;\n\n    mod life {\n        use std::num::NonZeroU16;\n\n        #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n        pub enum ActorLife {\n            Alive(NonZeroU16),\n            Dead,\n        }\n\n        impl ActorLife {\n            pub fn is_alive(self) -> bool {\n                matches!(self, Self::Alive(_))\n            }\n\n            /// Numeric health for readers of the compatibility query or client view.\n            pub fn projected_health(self) -> u16 {\n                match self {\n                    Self::Alive(health) => health.get(),\n                    Self::Dead => 0,\n                }\n            }\n        }\n    }\n}\npub use world::*;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]\npub struct ControllerId(pub u32);\n\n#[derive(Debug, Clone, Copy)]\npub struct ActorSetup {\n    pub controller: ControllerId,\n    pub health: NonZeroU16,\n    pub attack_power: u16,\n}\n"
+      }
+    ],
+    "completionExplanation": "Each actor needs one controller assignment. A rejected admission must leave both maps intact.",
+    "validation": {
+      "mode": "backend-cargo-test",
+      "timeoutMs": 10000,
+      "dependencySet": "std"
+    }
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 2,
+  "id": "advance-one-frame-079",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 87,
+  "day": 19,
+  "arcLength": 21,
+  "title": "Advance one frame",
+  "conceptId": "advance-one-frame",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "The first frame with player input needs to create a projectile and move every active object exactly once.",
+  "instructions": "In src/domain/session.rs, implement PlayingGame::update(input, dt, rng). Rotate, thrust and fire in that order. Update the player, remove expired bullets and move rocks. Return PlayOutcome::Continued. Leave collision handling for the next exercise. Import Input. Steering changes the heading immediately. Thrust affects the origin of later shots after the ship moves. Keep the rng argument for collision handling in the next step. It can be named _rng while unused. Use update(&mut self, input: &Input, dt: std::time::Duration, rng: &mut impl Random) -> PlayOutcome.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use retain_mut so each bullet moves exactly once."
+    },
+    {
+      "level": 2,
+      "body": "Use the rotated heading for thrust and firing. Update the player once, then retain bullets whose update returns true."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The order of input and motion determines where a projectile begins and when it expires.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

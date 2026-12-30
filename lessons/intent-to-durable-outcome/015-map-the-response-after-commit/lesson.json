@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 2,
+  "id": "map-the-response-after-commit-101",
+  "arcId": "intent-to-durable-outcome",
+  "arcTitle": "Intent to durable outcome",
+  "order": 114,
+  "day": 15,
+  "arcLength": 15,
+  "title": "Map the response after commit",
+  "conceptId": "map-the-response-after-commit",
+  "difficulty": "advanced",
+  "estimatedMinutes": 10,
+  "scenario": "SQLite has committed the 3-unit order: item 1 now has 2 units and one reservation record. Simulate the server mapping that result to HTTP, then the customer's connection dropping. The response may be lost, but the warehouse must not undo the reservation or submit it again. This in-memory test checks post-commit behavior, not survival across process restarts.",
+  "instructions": "Define ReservationHttpResponse {status: u16, body: ResponseBody}, ResponseBody::Created and Problem, and ProblemCode. Implement map_reservation_result in src/adapter/reservation_response.rs. Map committed receipts to 201 with reservation facts; not found to 404; policy rejection and commit-time unavailability to distinct 409 problem codes; known storage failures to 500; and CommitOutcomeUnknown to 503 with its own problem code. Do not expose SQL details, retry, or connect response delivery to the repository transaction. The delivery-failure test must leave the committed row and stock decrement intact. Derive Debug, Clone, Copy, PartialEq and Eq for ReservationHttpResponse, ResponseBody and ProblemCode. Use Created { reservation_id: i64, item_id: i64, quantity: u32 } and Problem(ProblemCode). Use ItemNotFound, ObservationMismatch, InsufficientObservedInventory, UnavailableAtCommit, StorageFailure and ReservationOutcomeUnknown as problem codes.",
+  "files": [
+    {
+      "path": "src/application.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/application.rs"
+    },
+    {
+      "path": "src/adapter/reservation_response.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/adapter/reservation_response.rs"
+    },
+    {
+      "path": "src/infrastructure/controlled_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/controlled_repository.rs"
+    },
+    {
+      "path": "src/infrastructure/inventory_row.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/inventory_row.rs"
+    },
+    {
+      "path": "src/infrastructure/sqlite_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/sqlite_repository.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Keep the response mapper pure. It receives a completed application result and should not know about SQLx, transactions, or transport delivery."
+    },
+    {
+      "level": 2,
+      "body": "Map each semantic error to a stable problem code. In particular, CommitOutcomeUnknown is not the same as a known storage failure and must not invite an automatic retry."
+    },
+    {
+      "level": 3,
+      "body": "Use the receipt for the success response. A failed delivery cannot change the completed transaction."
+    }
+  ],
+  "completionExplanation": "The response is derived from the receipt after the database commits. Dropping the response leaves the stock change and reservation intact. An unknown commit outcome needs its own problem code so a caller can investigate before retrying.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced-db"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

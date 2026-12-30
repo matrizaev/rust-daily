@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 2,
+  "id": "compose-independent-modifiers-114",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 130,
+  "day": 16,
+  "arcLength": 53,
+  "title": "Compose independent modifiers",
+  "conceptId": "compose-independent-modifiers",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "ActorSetup now supplies an exposed flag for defenders, and DamageFacts groups the inputs to the damage calculation. Exposure increases damage by half of the amount left after armor. Applying it before armor would produce different hits for the same loadout.",
+  "instructions": "Define and export DamageFacts with power, armor and exposed. Store exposed on Actor and ActorSetup. Change damage_amount to accept DamageFacts. Subtract armor (floor zero), then when exposed add half of that remainder using integer division and cap it at u16::MAX. Update World::attack to pass the defender’s armor and exposure. Keep clamping against the target’s living health and applying the existing lifecycle transition. Derive Debug, Clone, Copy for DamageFacts.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Choose facts for which the modifiers cannot commute: power 21 and armor 8 distinguish the two orders."
+    },
+    {
+      "level": 2,
+      "body": "Name the post-armor amount, then apply saturating_add of half that amount only when exposed."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot."
+    }
+  ],
+  "completionExplanation": "The explicit sequence encodes precedence without a configurable modifier framework. Integer flooring and saturation are domain decisions here; tests cover an odd remainder, a full block, and a large amount.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

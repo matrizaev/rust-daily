@@ -1,6 +1,6 @@
 # Curriculum Review Rubric
 
-Status: maintained authoring checklist for new curriculum beyond lesson 140.
+Status: maintained authoring checklist for new and revised lessons.
 
 ## Purpose
 
@@ -32,8 +32,11 @@ Before reviewing individual lessons, confirm the arc:
 - keeps one active codebase that evolves lesson by lesson;
 - preserves earlier public behavior unless the lesson explicitly teaches a
   migration;
-- uses authored previous solutions as readonly context when prior behavior
-  should remain active;
+- starts each new source file with only a prompt comment and carries forward
+  every existing file from the previous authored reference project, including
+  read-only files and projects that continue across arcs;
+- gives learners a complete behavior to implement or test. Combine isolated
+  line edits with the related work and teach missing prerequisites first;
 - avoids hidden archived modules such as `previous_solution` or dead-code
   wrappers;
 - states what remains intentionally out of scope;
@@ -80,6 +83,11 @@ Every lesson in the arc must pass these checks.
 ### Validation Alignment
 
 - Public tests validate the behavior described in the task.
+- Run the generated solution through the same structural checks as a learner
+  submission. Confirm that the untouched starter fails at least one check.
+- Try one incomplete implementation and one equivalent alternative. A missing
+  behavior should fail, while a different local name or example should pass
+  unless the task explicitly requires that spelling or value.
 - Structural checks target the editable file and avoid overfitting incidental
   formatting.
 - Compile-fail cases, when present, prove a real public API contract.
@@ -107,10 +115,12 @@ Every lesson in the arc must pass these checks.
 
 ### Continuity
 
-- Later starters include earlier authored solutions when behavior should carry
-  forward.
-- Readonly support files match the previous authored solution, not learner
-  submissions.
+- Compare every starter file with the preceding authored reference project,
+  including read-only files and projects that span multiple arcs. New files
+  begin with a prompt comment. Authors may supply tests.
+- Compare the solution diff with today's task. Introduce constants, imports,
+  helpers and module declarations only when the learner has a reason to
+  write them. Check each dependency before its file becomes read-only.
 - Arc step, arc length, global order, and concept references are consistent.
 - Later lessons do not silently remove behavior taught earlier.
 
@@ -174,6 +184,7 @@ Task and starter:
 Validation:
 - [ ] tests match task
 - [ ] structural checks are focused
+- [ ] the revealed answer passes and the untouched starter fails
 - [ ] compile-fail cases prove public contracts, if used
 
 Solution:
@@ -181,7 +192,8 @@ Solution:
 - [ ] no unnecessary cleverness or overclaiming
 
 Continuity:
-- [ ] previous authored solutions appear as readonly context when needed
+- [ ] every existing starter file matches the preceding reference project
+- [ ] the task accounts for all new application code in the solution
 - [ ] earlier behavior remains active
 
 Validation commands:

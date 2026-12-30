@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 2,
+  "id": "add-context-at-the-application-boundary-045",
+  "arcId": "host-port-config",
+  "arcTitle": "Load a service endpoint",
+  "order": 47,
+  "day": 8,
+  "arcLength": 8,
+  "title": "Add context at the application boundary",
+  "conceptId": "add-context-at-the-application-boundary",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Startup accepts an environment lookup or a file path. Keep the source error available and show which input failed.",
+  "instructions": "Implement load_port with typed ConfigLoadError values. Then add load_port_with_context returning anyhow::Result<u16> and attach \"failed to load APP_PORT\" context without replacing the typed inner error. Write load_endpoint(host: Host, path: &std::path::Path) -> anyhow::Result<Endpoint>. Read a trimmed port from the file. Add the path on read and parse failures and preserve the source. Both port loaders accept lookup: impl Fn(&str) -> Option<String>. Look up APP_PORT and return MissingEnvironment when absent. Only load_endpoint uses file paths. Use parse_port in both environments so zero remains a ZeroPort error. Build the endpoint with the supplied host.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Keep ConfigLoadError inside the reusable loader."
+    },
+    {
+      "level": 2,
+      "body": "Use anyhow::Context only where the application wants operation-level context."
+    },
+    {
+      "level": 3,
+      "body": "The context should wrap the typed error, not erase it."
+    }
+  ],
+  "completionExplanation": "Reusable code returns typed errors, while the application boundary adds operational context for diagnostics.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "failed to load APP_PORT"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

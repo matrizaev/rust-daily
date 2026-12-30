@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "id": "separate-actor-views-106",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 120,
+  "day": 6,
+  "arcLength": 53,
+  "title": "Separate actor views",
+  "conceptId": "separate-actor-views",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "scenario": "In the simulation service, the controller needs its own health but should learn only whether another actor is alive. Design the observation data before exposing a query.",
+  "instructions": "Declare a private inline observation module and re-export its types. Define ObservationError for UnknownController and UnknownActor(ActorId), ObservedLife with Alive(NonZeroU16) or Dead, and Liveness with Alive or Dead. Create OwnActor with id, position and life. Give VisibleActor only id, position and liveness. Pair them as Observation { own, target }. Derive Debug, Clone, Copy, PartialEq, Eq for ObservationError, ObservedLife, Liveness, OwnActor, VisibleActor, Observation. Expose the record fields. For the same health, the owner sees ObservedLife::Alive(health) and the target view shows only Liveness::Alive.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use owned fields so no view borrows a live actor."
+    },
+    {
+      "level": 2,
+      "body": "OwnActor holds ObservedLife with a positive health value. VisibleActor holds only Liveness and therefore cannot reveal exact health."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A controller sees exact health for its own actor and just liveness for the target. Separate records make the visibility boundary explicit.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

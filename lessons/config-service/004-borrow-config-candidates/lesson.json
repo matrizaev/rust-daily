@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 2,
+  "id": "borrow-config-candidates-004",
+  "arcId": "config-service",
+  "arcTitle": "Configure a small service",
+  "order": 4,
+  "day": 4,
+  "arcLength": 4,
+  "title": "Borrow config candidates",
+  "conceptId": "borrow-config-candidates",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "Startup tries an ordered list of service configurations. If the first candidate fails validation, try the next one without taking ownership of the list.",
+  "instructions": "Write first_valid_config(configs: &[Config]) -> Option<&Config> from scratch. Use validate to return the first valid entry, or None if there is none. Keep the candidates in place. Add a cfg(test) module. Write selection_borrows_the_first_valid_entry to show that two equal valid candidates after an invalid one yield the first by identity. Check an empty slice too. Use std::ptr::eq to check identity.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The function only needs to read candidate configs and call validate on each one."
+    },
+    {
+      "level": 2,
+      "body": "Returning &Config lets startup keep ownership of all candidates while the caller inspects the selected one."
+    },
+    {
+      "level": 3,
+      "body": "iter().find(...) can return the borrowed Config from the slice."
+    }
+  ],
+  "completionExplanation": "Borrowing keeps startup selection lightweight. The caller keeps ownership of every Config candidate, and the selected Config is a reference into the existing slice.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "#[cfg(test)]",
+              "#[test]",
+              "ptr::eq"
+            ],
+            "forbiddenSnippets": []
+          },
+          {
+            "type": "struct_fields",
+            "structName": "Config",
+            "requiredFields": [
+              {
+                "name": "service_url",
+                "typeIncludes": [
+                  "String"
+                ]
+              },
+              {
+                "name": "max_connections",
+                "typeIncludes": [
+                  "usize"
+                ]
+              },
+              {
+                "name": "use_tls",
+                "typeIncludes": [
+                  "bool"
+                ]
+              },
+              {
+                "name": "timeout_seconds",
+                "typeIncludes": [
+                  "Option",
+                  "u64"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "Config",
+            "methodName": "validate",
+            "requiredSignatureIncludes": [
+              "Result<(), ConfigError>"
+            ]
+          },
+          {
+            "type": "enum_unit_variants",
+            "enumName": "ConfigError",
+            "requiredVariants": [
+              "EmptyServiceUrl",
+              "ZeroConnections"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "first_valid_config",
+            "requiredSignatureIncludes": [
+              "&[Config]",
+              "Option<&Config>"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "selection_borrows_the_first_valid_entry",
+            "requiredSignatureIncludes": [
+              "()"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

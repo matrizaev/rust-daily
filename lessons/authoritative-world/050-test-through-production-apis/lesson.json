@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 2,
+  "id": "test-through-production-apis-142",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 164,
+  "day": 50,
+  "arcLength": 53,
+  "title": "Test through production APIs",
+  "conceptId": "test-through-production-apis",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The cooldown test must detect an attack that forgets to install its deadline. Exercise two attempts on opposite sides of the exact deadline.",
+  "instructions": "In src/regression.rs write a #[test] function named a_second_attack_waits_for_the_first_attacks_cooldown using only public World operations. Start with two adjacent actors at 100 health and power 20. Assert an immediate retry and a retry one nanosecond before the deadline fail. At the deadline the next hit succeeds. Check health throughout. Use the default stream. Expect 80 health after the first hit and both rejected retries, then 60 after the hit at the deadline.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "src/regression.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/regression.rs"
+    },
+    {
+      "path": "src/turn.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/turn.rs"
+    },
+    {
+      "path": "tests/gameplay.rs",
+      "role": "test",
+      "sourcePath": "tests/gameplay.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Start with World::default(). The first two draws from the default seed are normal attacks."
+    },
+    {
+      "level": 2,
+      "body": "Advance by ATTACK_COOLDOWN minus one nanosecond, try again, then advance the last nanosecond. Each rejected attack leaves the same deadline in place."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The test now fails if the production execution path stops installing a cooldown. It retains exact-boundary coverage without creating gameplay state a normal caller could not produce.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "submit",
+              "CoolingDown",
+              "ATTACK_COOLDOWN",
+              ".advance(",
+              ".health(",
+              "60",
+              "#[test]"
+            ],
+            "forbiddenSnippets": [
+              ".actors",
+              "Cooldown::after_attack"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "a_second_attack_waits_for_the_first_attacks_cooldown",
+            "requiredSignatureIncludes": [
+              "a_second_attack_waits_for_the_first_attacks_cooldown"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

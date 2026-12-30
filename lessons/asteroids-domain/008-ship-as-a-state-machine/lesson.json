@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 2,
+  "id": "ship-as-a-state-machine-072",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 76,
+  "day": 8,
+  "arcLength": 21,
+  "title": "Ship as a state machine",
+  "conceptId": "ship-as-a-state-machine",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "The ship is never simply alive or dead: after respawning it is invulnerable while a protection timeout runs, and while respawning no ship exists at all. The game service needs these as explicit states so the invalid combinations are unrepresentable, with countdowns that expire into the next state.",
+  "instructions": "In src/domain/ship.rs define ShipState with Active(Ship), Invulnerable { ship, remaining }, and Respawning { remaining }, plus update(dt, screen), ship(), ship_mut(), and the RESPAWN_TIME and INVULNERABILITY_TIME constants. Respawn after 1.5 seconds. Give the new ship two seconds of protection and tick motion while present. Derive Debug, Clone, Copy for ShipState. Advance at most one phase per update. At zero remaining time, Respawning becomes Invulnerable with a full new timer and Invulnerable becomes Active. Discard excess time.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Three variants: Active(Ship), Invulnerable { ship, remaining }, Respawning { remaining } — the ship only exists in the first two."
+    },
+    {
+      "level": 2,
+      "body": "In update, decrement remaining with saturating_sub(dt); when Respawning hits zero, transition to Invulnerable with Ship::spawn(screen) and INVULNERABILITY_TIME; when Invulnerable hits zero, transition to Active."
+    },
+    {
+      "level": 3,
+      "body": "The reference approach for this lesson."
+    }
+  ],
+  "completionExplanation": "Each state owns exactly the data it needs. Only the two states that contain a ship can expose a borrow of one.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "enum_unit_variants",
+            "enumName": "ShipState",
+            "requiredVariants": [
+              "Active",
+              "Invulnerable",
+              "Respawning"
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "ShipState",
+            "methodName": "update",
+            "requiredSignatureIncludes": [
+              "Duration"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

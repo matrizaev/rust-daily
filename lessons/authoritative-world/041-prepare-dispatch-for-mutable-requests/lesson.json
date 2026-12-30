@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 2,
+  "id": "prepare-dispatch-for-mutable-requests-135",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 155,
+  "day": 41,
+  "arcLength": 53,
+  "title": "Prepare dispatch for mutable requests",
+  "conceptId": "prepare-dispatch-for-mutable-requests",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Future route requests will reserve a revision. Make the dispatch boundary accept mutable access and exercise its behavior when a worker is busy.",
+  "instructions": "In src/worker.rs, change dispatch_route to take &mut World so it can reserve route revisions in the next exercise. Add a cfg(test) module with preserves_pending_work. Start with an empty DeferredNavigator and dispatch the first destination. Reject the second, take the original request, verify both destinations and retry the rejected request. Call take_request and destination to inspect the queued and rejected work. Retry via submit.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Call take_request before resubmitting the returned work."
+    },
+    {
+      "level": 2,
+      "body": "Match WorkerRejected to recover the second request. Take the first out of the worker before trying submit again."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Preserving ownership through rejection lets callers decide whether to retry. The test uses only the public dispatch and worker APIs.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "#[test]",
+              "WorkerRejected",
+              ".take_request(",
+              ".submit(",
+              ".destination()"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "dispatch_route",
+            "requiredSignatureIncludes": [
+              "&mut World"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "preserves_pending_work",
+            "requiredSignatureIncludes": [
+              "preserves_pending_work"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

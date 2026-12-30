@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 2,
+  "id": "apply-a-current-axis-aligned-path-127",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 146,
+  "day": 32,
+  "arcLength": 53,
+  "title": "Apply a current axis-aligned path",
+  "conceptId": "apply-a-current-axis-aligned-path",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "In the simulation service, a worker can return a malformed path or one based on an obsolete position. Reject it before changing the actor.",
+  "instructions": "Work in world::navigation. Implement World::apply_route(result) -> Result<MovementOutcome, RouteApplyError>. Reject absent, defeated and moved actors in order. Write is_valid_route to check every segment moves along exactly one axis and ends at the requested destination. Delegate valid movement to relocate.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Carry the previous position through the waypoint loop. Do all rejection checks before mutation."
+    },
+    {
+      "level": 2,
+      "body": "Exactly one of x and y must change at each step. Reject an empty path and compare the final position with the requested destination."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The worker provides geometry. Only the world checks current actor state and changes position.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "worker-request-facts-private",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/worker_request_facts_private.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

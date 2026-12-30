@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 2,
+  "id": "identity-versus-lifetime-134",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 154,
+  "day": 40,
+  "arcLength": 53,
+  "title": "Identity versus lifetime",
+  "conceptId": "identity-versus-lifetime",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The host can now remove and readmit an actor. Admission reports GenerationExhausted if a new lifetime cannot be allocated. Removal deletes the actor and its assignment or reports UnknownActor; the host, not World, retires any scheduled targets. An old route can still name the same logical ID and position after readmission. Carry a lifetime stamp to reject it.",
+  "instructions": "Work in world::navigation. Extend the navigation module. Add a private generation: u64 to RouteRequest and RouteResult. Copy actor.generation at request time, pass it through finish, and check it in apply_route before path validation or mutation. Keep RouteApplyError::UnknownActor when the ID is absent; return StaleLifetime for a different generation.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Keep the logical ID for lookup. The additional value tells you whether the result was for this registration."
+    },
+    {
+      "level": 2,
+      "body": "Copy the generation when you copy the origin; the worker should carry it through without interpreting it."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot."
+    }
+  ],
+  "completionExplanation": "Readmission cannot inherit outstanding work even at identical coordinates. A single checked counter on one world provides distinct generations without retaining tombstones for removed actors.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

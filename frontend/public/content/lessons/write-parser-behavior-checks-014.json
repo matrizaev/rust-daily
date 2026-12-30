@@ -1,0 +1,91 @@
+{
+  "id": "write-parser-behavior-checks-014",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Write a cfg(test) module for parse_user with parses_valid_user and rejects_missing_email tests. Use assert_eq! for a complete row and matches! for MissingEmail. Avoid unwrap and expect. Add a third test named malformed_id_keeps_its_source showing that a nonnumeric ID returns InvalidId with a ParseIntError source. Check the source type with is::<ParseIntError>() or downcast_ref::<ParseIntError>().",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "use std::convert::TryFrom;\nuse std::error::Error;\nuse std::fmt;\nuse std::num::ParseIntError;\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct User {\n    pub id: u64,\n    pub name: String,\n    pub email: String,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub enum ParseUserError {\n    MissingId,\n    MissingName,\n    MissingEmail,\n    InvalidId(ParseIntError),\n}\n\nimpl From<ParseIntError> for ParseUserError {\n    fn from(error: ParseIntError) -> Self {\n        ParseUserError::InvalidId(error)\n    }\n}\n\npub fn parse_user(input: &str) -> Result<User, ParseUserError> {\n    let mut parts = input.split(',');\n\n    let id_text = parts\n        .next()\n        .filter(|value| !value.is_empty())\n        .ok_or(ParseUserError::MissingId)?;\n    let id = id_text.parse::<u64>()?;\n    let name = parts\n        .next()\n        .filter(|value| !value.is_empty())\n        .ok_or(ParseUserError::MissingName)?;\n    let email = parts\n        .next()\n        .filter(|value| !value.is_empty())\n        .ok_or(ParseUserError::MissingEmail)?;\n\n    Ok(User {\n        id,\n        name: name.to_owned(),\n        email: email.to_owned(),\n    })\n}\n\nimpl TryFrom<&str> for User {\n    type Error = ParseUserError;\n\n    fn try_from(value: &str) -> Result<Self, Self::Error> {\n        parse_user(value)\n    }\n}\n\nimpl fmt::Display for ParseUserError {\n    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {\n        match self {\n            ParseUserError::MissingId => write!(f, \"missing id\"),\n            ParseUserError::MissingName => write!(f, \"missing name\"),\n            ParseUserError::MissingEmail => write!(f, \"missing email\"),\n            ParseUserError::InvalidId(_) => write!(f, \"invalid id\"),\n        }\n    }\n}\n\nimpl Error for ParseUserError {\n    fn source(&self) -> Option<&(dyn Error + 'static)> {\n        match self {\n            ParseUserError::InvalidId(error) => Some(error),\n            ParseUserError::MissingId\n            | ParseUserError::MissingName\n            | ParseUserError::MissingEmail => None,\n        }\n    }\n}\n\n#[cfg(test)]\n#[test]\nfn entry_points_agree() {\n    for row in [\"7,Ada,a@b\", \"7,Ada\"] {\n        assert_eq!(User::try_from(row), parse_user(row));\n    }\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{parse_user, ParseUserError, User};\n\n#[test]\nfn parser_still_behaves_as_documented() {\n    assert_eq!(\n        parse_user(\"7,Grace,grace@example.com\"),\n        Ok(User {\n            id: 7,\n            name: \"Grace\".to_owned(),\n            email: \"grace@example.com\".to_owned(),\n        })\n    );\n    assert_eq!(parse_user(\"7,Grace\"), Err(ParseUserError::MissingEmail));\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "A useful success example compares the full Ok(User { ... }) value."
+      },
+      {
+        "level": 2,
+        "body": "A useful failure example checks the exact error variant, not just that an error happened."
+      },
+      {
+        "level": 3,
+        "body": "matches!(result, Err(ParseUserError::MissingEmail)) is a compact shape for the failure case.",
+        "solutionCode": "use std::convert::TryFrom;\nuse std::error::Error;\nuse std::fmt;\nuse std::num::ParseIntError;\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct User {\n    pub id: u64,\n    pub name: String,\n    pub email: String,\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub enum ParseUserError {\n    MissingId,\n    MissingName,\n    MissingEmail,\n    InvalidId(ParseIntError),\n}\n\nimpl From<ParseIntError> for ParseUserError {\n    fn from(error: ParseIntError) -> Self {\n        ParseUserError::InvalidId(error)\n    }\n}\n\npub fn parse_user(input: &str) -> Result<User, ParseUserError> {\n    let mut parts = input.split(',');\n\n    let id_text = parts\n        .next()\n        .filter(|value| !value.is_empty())\n        .ok_or(ParseUserError::MissingId)?;\n    let id = id_text.parse::<u64>()?;\n    let name = parts\n        .next()\n        .filter(|value| !value.is_empty())\n        .ok_or(ParseUserError::MissingName)?;\n    let email = parts\n        .next()\n        .filter(|value| !value.is_empty())\n        .ok_or(ParseUserError::MissingEmail)?;\n\n    Ok(User {\n        id,\n        name: name.to_owned(),\n        email: email.to_owned(),\n    })\n}\n\nimpl TryFrom<&str> for User {\n    type Error = ParseUserError;\n\n    fn try_from(value: &str) -> Result<Self, Self::Error> {\n        parse_user(value)\n    }\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn parses_valid_user() {\n        assert_eq!(\n            parse_user(\"42,Ada,ada@example.com\"),\n            Ok(User {\n                id: 42,\n                name: \"Ada\".to_owned(),\n                email: \"ada@example.com\".to_owned(),\n            })\n        );\n    }\n\n    #[test]\n    fn malformed_id_keeps_its_source() {\n        let result = parse_user(\"bad,Ada,a@b\");\n        assert!(matches!(result, Err(ParseUserError::InvalidId(_))));\n        assert!(result.err().as_ref().and_then(Error::source)\n            .is_some_and(|cause| cause.is::<ParseIntError>()));\n    }\n\n    #[test]\n    fn rejects_missing_email() {\n        assert!(matches!(\n            parse_user(\"42,Ada\"),\n            Err(ParseUserError::MissingEmail)\n        ));\n    }\n}\n\nimpl fmt::Display for ParseUserError {\n    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {\n        match self {\n            ParseUserError::MissingId => write!(f, \"missing id\"),\n            ParseUserError::MissingName => write!(f, \"missing name\"),\n            ParseUserError::MissingEmail => write!(f, \"missing email\"),\n            ParseUserError::InvalidId(_) => write!(f, \"invalid id\"),\n        }\n    }\n}\n\nimpl Error for ParseUserError {\n    fn source(&self) -> Option<&(dyn Error + 'static)> {\n        match self {\n            ParseUserError::InvalidId(error) => Some(error),\n            ParseUserError::MissingId\n            | ParseUserError::MissingName\n            | ParseUserError::MissingEmail => None,\n        }\n    }\n}\n\n#[cfg(test)]\n#[test]\nfn entry_points_agree() {\n    for row in [\"7,Ada,a@b\", \"7,Ada\"] {\n        assert_eq!(User::try_from(row), parse_user(row));\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "Focused behavior checks turn the parser contract into executable examples for humans and future tooling. They show both the happy path and the important failure shape.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "#[cfg(test)]",
+                "#[test]",
+                "assert_eq!",
+                "matches!",
+                "InvalidId",
+                "ParseIntError",
+                "MissingEmail",
+                "::<ParseIntError>"
+              ],
+              "forbiddenSnippets": [
+                ".unwrap()",
+                ".expect(",
+                "panic!",
+                "unimplemented!"
+              ]
+            },
+            {
+              "type": "function_signature",
+              "functionName": "parses_valid_user",
+              "requiredSignatureIncludes": [
+                "()"
+              ]
+            },
+            {
+              "type": "function_signature",
+              "functionName": "rejects_missing_email",
+              "requiredSignatureIncludes": [
+                "()"
+              ]
+            },
+            {
+              "type": "function_signature",
+              "functionName": "malformed_id_keeps_its_source",
+              "requiredSignatureIncludes": [
+                "()"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

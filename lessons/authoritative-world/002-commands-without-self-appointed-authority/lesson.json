@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "id": "commands-without-self-appointed-authority-103",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 116,
+  "day": 2,
+  "arcLength": 53,
+  "title": "Commands without self-appointed authority",
+  "conceptId": "commands-without-self-appointed-authority",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "Two controllers may attempt to claim the same actor. An admission failure must leave both the actor registry and assignment table unchanged.",
+  "instructions": "Define ControllerId(pub u32) and ActorSetup with controller, positive health and u16 attack_power. Add an inline life module under world with ActorLife::Alive(NonZeroU16) and Dead, is_alive and projected_health. Re-export ActorLife. Add a private HashMap<ControllerId, ActorId> to World and extend AdmissionError with ControllerAlreadyAssigned. Get a vacant entry in each map before inserting into either: an occupied actor entry returns ActorAlreadyExists; an occupied controller entry returns ControllerAlreadyAssigned. Commit both only after both entries are vacant. Store ActorLife::Alive(setup.health) and setup.attack_power on the actor; record the controller’s assigned ActorId. Add life_of(id) -> Option<ActorLife> and keep health(id) as the numeric projection. Change World::admit to accept ActorSetup. Derive Debug, Clone, Copy, PartialEq, Eq for ActorLife. Derive Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord for ControllerId. Derive Debug, Clone, Copy for ActorSetup. Expose ActorLife::is_alive(self) -> bool and projected_health(self) -> u16. Dead actors have zero health.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Check the two vacant entries before inserting either."
+    },
+    {
+      "level": 2,
+      "body": "Use Entry::Vacant for the actor first and the controller second. Keep both handles until neither operation can fail."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Each actor needs one controller assignment. A rejected admission must leave both maps intact.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

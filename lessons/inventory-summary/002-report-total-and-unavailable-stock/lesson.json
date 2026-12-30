@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "id": "report-total-and-unavailable-stock-006",
+  "arcId": "inventory-summary",
+  "arcTitle": "Summarize inventory",
+  "order": 6,
+  "day": 2,
+  "arcLength": 4,
+  "title": "Report total and unavailable stock",
+  "conceptId": "report-total-and-unavailable-stock",
+  "difficulty": "easy",
+  "estimatedMinutes": 9,
+  "scenario": "Inventory reporting often needs a single total count across many items.",
+  "instructions": "Implement total_quantity with iter().fold. Widen each quantity to u64 before adding it. Assume at most u32::MAX stock lines, so the full total fits in u64. Add unavailable_count(items: &[Item]) -> usize counting items whose reserved units meet or exceed quantity. Use total_quantity(items: &[Item]) -> u64. Write a unit test covering an empty inventory and an item whose entire quantity is reserved. Reserved units still count toward the total.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "fold starts with an initial accumulator value."
+    },
+    {
+      "level": 2,
+      "body": "The accumulator stores a total across rows. Use u64::from(item.quantity) to widen each u32 quantity before addition."
+    },
+    {
+      "level": 3,
+      "body": "The initial total should be 0."
+    }
+  ],
+  "completionExplanation": "A single stock line can already contain u32::MAX units. Adding in u64 preserves the total across all lines in this report. The second query counts unavailable lines independently of their quantities.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "function_signature",
+            "functionName": "total_quantity",
+            "requiredSignatureIncludes": [
+              "u64"
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "fold",
+              "#[test]",
+              "unavailable_count"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

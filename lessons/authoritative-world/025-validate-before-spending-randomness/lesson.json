@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 2,
+  "id": "validate-before-spending-randomness-121",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 139,
+  "day": 25,
+  "arcLength": 53,
+  "title": "Validate before spending randomness",
+  "conceptId": "validate-before-spending-randomness",
+  "difficulty": "advanced",
+  "estimatedMinutes": 9,
+  "scenario": "For an attack command at the simulation clock limit, computing a new cooldown deadline can fail. The attack already drew from the seeded stream by then, shifting the next roll even though no hit committed. The deadline does not depend on the roll, so the attack can finish that check before drawing.",
+  "instructions": "Work in world::attack and world::combat_regression. Prepare a checked cooldown before spending randomness in World::attack. Install it only after obtaining the roll. Write a cfg(test) combat_regression module under world to demonstrate the guarantee: admit two adjacent actors in a seeded World, advance to Duration::MAX and verify ClockOverflow, unchanged target health and unchanged roll state. Name the regression test rejected_preparation_preserves_installed_random_state. Capture world.rolls.0 before submission and compare it afterward.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Capture the roll state before submitting the intent. A rejected operation must leave the next draw untouched."
+    },
+    {
+      "level": 2,
+      "body": "Save the roll value and target health before advancing to Duration::MAX. Compare both again after the rejected submission."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A roll affects all later attacks, so spending one changes authoritative state. Here the last fallible check is independent of the sample; putting it first means there is nothing to copy or restore. Staging becomes useful when a later fallible calculation or preparation step actually depends on the sampled result.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "world.rolls.0",
+              "ClockOverflow",
+              "#[test]"
+            ],
+            "forbiddenSnippets": []
+          },
+          {
+            "type": "function_signature",
+            "functionName": "rejected_preparation_preserves_installed_random_state",
+            "requiredSignatureIncludes": [
+              "rejected_preparation_preserves_installed_random_state"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

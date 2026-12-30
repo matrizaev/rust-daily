@@ -4,151 +4,119 @@
     "title": "Configure a small service",
     "pillar": "domain",
     "orderStart": 1,
-    "targetLessonCount": 6,
-    "description": "Model service configuration with owned fields, defaults, validation, and borrowed lookup APIs."
-  },
-  {
-    "id": "parse-user",
-    "title": "Parse a user from text",
-    "pillar": "errors",
-    "orderStart": 7,
-    "targetLessonCount": 7,
-    "description": "Build a parser around typed errors, Display, Error, sources, From, TryFrom, and behavior checks."
+    "targetLessonCount": 4,
+    "description": "Own service settings, override defaults and borrow the first usable configuration."
   },
   {
     "id": "inventory-summary",
     "title": "Summarize inventory",
     "pillar": "collections",
-    "orderStart": 14,
+    "orderStart": 5,
+    "targetLessonCount": 4,
+    "description": "Query stock records without consuming the input or allocating owned names."
+  },
+  {
+    "id": "parse-user",
+    "title": "Import users from text",
+    "pillar": "errors",
+    "orderStart": 9,
     "targetLessonCount": 6,
-    "description": "Use structs, borrowed collection outputs, folds, readable loops, IntoIterator, and borrowed sort comparisons."
+    "description": "Construct the row parser, preserve parse failures and test the public conversions."
   },
   {
     "id": "log-lines",
     "title": "Inspect log lines",
     "pillar": "ownership",
-    "orderStart": 20,
+    "orderStart": 15,
     "targetLessonCount": 5,
-    "description": "Represent log entries and views with borrowing, lifetimes, pattern matching, Cow, and focused tests."
-  },
-  {
-    "id": "request-api",
-    "title": "Build a request API",
-    "pillar": "traits",
-    "orderStart": 25,
-    "targetLessonCount": 6,
-    "description": "Build validated requests for a warehouse inventory client with consuming setters, Default, Result, TryFrom, and doc examples."
-  },
-  {
-    "id": "email-address-value-object",
-    "title": "Email address value object",
-    "pillar": "domain",
-    "orderStart": 31,
-    "targetLessonCount": 6,
-    "description": "Model, validate, format, and parse an email address with strong domain types and standard conversions."
+    "description": "Borrow entries, classify alerts and allocate only when normalizing text."
   },
   {
     "id": "money-value-object",
-    "title": "Money and currency domain representation",
+    "title": "Money and pricing",
     "pillar": "domain",
-    "orderStart": 37,
-    "targetLessonCount": 6,
-    "description": "Represent money and currency as a secure domain value object with invariants and checked operations."
+    "orderStart": 20,
+    "targetLessonCount": 11,
+    "description": "Use checked monetary arithmetic and protect a percentage policy with examples and properties."
   },
   {
-    "id": "host-port-config",
-    "title": "Host and port configuration modeling",
-    "pillar": "domain",
-    "orderStart": 43,
-    "targetLessonCount": 6,
-    "description": "Configure hostnames and ports with strong typing, validation, defaults, and composition."
-  },
-  {
-    "id": "dto-conversions",
-    "title": "Converting DTOs into domain commands",
-    "pillar": "conversion",
-    "orderStart": 49,
-    "targetLessonCount": 6,
-    "description": "Translate raw adapter data into validated domain commands and outbound DTOs with standard conversions."
+    "id": "request-api",
+    "title": "Build an inventory request API",
+    "pillar": "traits",
+    "orderStart": 31,
+    "targetLessonCount": 4,
+    "description": "Turn incomplete request data into typed requests through one validation path."
   },
   {
     "id": "collection-wrappers",
-    "title": "Exposing iteration on collection wrappers",
+    "title": "Iterate over order lines",
     "pillar": "conversion",
-    "orderStart": 55,
-    "targetLessonCount": 6,
-    "description": "Wrap collections while exposing idiomatic iteration and fallible construction APIs."
+    "orderStart": 35,
+    "targetLessonCount": 5,
+    "description": "Design a collection that supports shared, mutable and consuming iteration."
   },
   {
-    "id": "config-loader-errors",
-    "title": "Hierarchical configuration loader errors",
-    "pillar": "errors",
-    "orderStart": 61,
-    "targetLessonCount": 6,
-    "description": "Design configuration loading errors with Display, Error, source preservation, From, and typed propagation."
+    "id": "host-port-config",
+    "title": "Load a service endpoint",
+    "pillar": "domain",
+    "orderStart": 40,
+    "targetLessonCount": 8,
+    "description": "Validate hosts and ports, load external settings and preserve failure context."
   },
   {
-    "id": "boundary-error-mapping",
-    "title": "Translating errors across boundaries",
-    "pillar": "errors",
-    "orderStart": 67,
+    "id": "registration-input",
+    "title": "Validate registration input",
+    "pillar": "domain",
+    "orderStart": 48,
     "targetLessonCount": 6,
-    "description": "Map domain and repository failures into application and adapter-safe error responses."
+    "description": "Build an address, then convert individual and bulk JSON requests into checked commands."
   },
   {
     "id": "register-user-use-case",
-    "title": "Register user use case boundaries",
+    "title": "Register users across service boundaries",
     "pillar": "architecture",
-    "orderStart": 73,
-    "targetLessonCount": 6,
-    "description": "Keep domain, application ports, infrastructure implementations, DTO adapters, and handler boundaries separate."
+    "orderStart": 54,
+    "targetLessonCount": 10,
+    "description": "Implement the repository, coordinate duplicate checks and translate typed failures into responses."
   },
   {
     "id": "structured-request-logging",
-    "title": "Structured request logging",
+    "title": "Trace registration requests",
     "pillar": "logging",
-    "orderStart": 79,
-    "targetLessonCount": 6,
-    "description": "Represent logs as structured events with levels, request fields, spans, error kinds, and redaction."
-  },
-  {
-    "id": "table-driven-domain-tests",
-    "title": "Table-driven domain tests",
-    "pillar": "testing",
-    "orderStart": 85,
-    "targetLessonCount": 6,
-    "description": "Use table-driven tests, executable docs, and properties to protect discount percentages accepted by promotion and pricing policy."
+    "orderStart": 64,
+    "targetLessonCount": 5,
+    "description": "Capture structured outcomes and protect secrets in the registration service."
   },
   {
     "id": "asteroids-domain",
     "title": "Asteroids game domain",
     "pillar": "domain",
-    "orderStart": 91,
-    "targetLessonCount": 7,
-    "description": "Model an Asteroids game domain with newtypes, state machines, typed entities, and a composed session update."
+    "orderStart": 69,
+    "targetLessonCount": 21,
+    "description": "Implement motion, state transitions, projectile lifetimes and a repeatable simulation tick."
   },
   {
     "id": "validate-prepare-commit",
     "title": "Validate, prepare, then commit",
     "pillar": "architecture",
-    "orderStart": 98,
-    "targetLessonCount": 5,
-    "description": "Stage a state-changing operation so raw input is validated, all state-dependent failures are resolved before mutation, prepared work holds the authority it needs, and commit is consuming and infallible."
+    "orderStart": 90,
+    "targetLessonCount": 10,
+    "description": "Build a ledger, resolve failures before mutation and commit through exclusive access."
   },
   {
     "id": "intent-to-durable-outcome",
     "title": "Intent to durable outcome",
     "pillar": "architecture",
-    "orderStart": 103,
-    "targetLessonCount": 7,
-    "description": "Coordinate pure inventory policy, async application ports, commit-time authority, atomic SQLite persistence, semantic failure mapping, and post-commit response boundaries."
+    "orderStart": 100,
+    "targetLessonCount": 15,
+    "description": "Validate a reservation, recheck stock inside a transaction and publish committed receipts."
   },
   {
     "id": "authoritative-world",
     "title": "The Authoritative World",
     "pillar": "architecture",
-    "orderStart": 110,
-    "targetLessonCount": 31,
-    "description": "Build a deterministic game simulation runtime with explicit state ownership, controller authority, composable mechanics, worker boundaries, and immutable committed outcomes."
+    "orderStart": 115,
+    "targetLessonCount": 53,
+    "description": "Build a simulation from an empty world through combat, navigation and ordered turn reports."
   }
 ]

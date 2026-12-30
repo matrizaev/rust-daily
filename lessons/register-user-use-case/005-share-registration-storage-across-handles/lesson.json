@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 2,
+  "id": "share-registration-storage-across-handles-148",
+  "arcId": "register-user-use-case",
+  "arcTitle": "Register users across service boundaries",
+  "order": 58,
+  "day": 5,
+  "arcLength": 10,
+  "title": "Share registration storage across handles",
+  "conceptId": "share-registration-storage-across-handles",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The registration service creates a handle for each request. Clones must share a single user index.",
+  "instructions": "Create a public inline infrastructure module. Define a Clone and Debug InMemoryUserRepository using Arc<tokio::sync::RwLock<State>>. State holds a HashMap<String, UserId> keyed by email and next_id: u64 starting at 1. Implement new, Default and async len using a read lock. Name the shared field state and the map users_by_email.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Derive Clone on the handle so the Arc is cloned."
+    },
+    {
+      "level": 2,
+      "body": "Construct the map inside State, then wrap it with RwLock::new and Arc::new. Acquire read().await to inspect the map."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A shared handle lets each request read the same index. Writes will need to hold exclusive access across the entire check and insert.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "struct_fields",
+            "structName": "InMemoryUserRepository",
+            "requiredFields": [
+              {
+                "name": "state",
+                "typeIncludes": [
+                  "Arc",
+                  "RwLock",
+                  "State"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "struct_fields",
+            "structName": "State",
+            "requiredFields": [
+              {
+                "name": "users_by_email",
+                "typeIncludes": [
+                  "HashMap",
+                  "String",
+                  "UserId"
+                ]
+              },
+              {
+                "name": "next_id",
+                "typeIncludes": [
+                  "u64"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

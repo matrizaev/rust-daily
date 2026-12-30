@@ -1,0 +1,1 @@
+A policy can propose the same intent as a human without special access to the world. Both submit under their assigned ControllerId, which identifies a controller but does not authenticate it. The trusted host must bind callers to their identities; the simulation resolves the actor and owns every gameplay decision.

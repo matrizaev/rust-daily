@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 2,
+  "id": "constrain-inventory-at-the-database-boundary-096",
+  "arcId": "intent-to-durable-outcome",
+  "arcTitle": "Intent to durable outcome",
+  "order": 108,
+  "day": 9,
+  "arcLength": 15,
+  "title": "Constrain inventory at the database boundary",
+  "conceptId": "constrain-inventory-at-the-database-boundary",
+  "difficulty": "advanced",
+  "estimatedMinutes": 10,
+  "scenario": "The database may be updated by other writers. Protect row identity, stock levels and the relationship between inventory and reservations at the storage boundary.",
+  "instructions": "In src/infrastructure/inventory_row.rs, write SCHEMA as a Rust string of SQLite statements. Create inventory with positive integer item_id primary key and nonnegative available. Create reservations with autoincrement reservation_id, indexed deferred item_id foreign key and positive quantity. Require every column.",
+  "files": [
+    {
+      "path": "src/application.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/application.rs"
+    },
+    {
+      "path": "src/adapter/reservation_response.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/adapter/reservation_response.rs"
+    },
+    {
+      "path": "src/infrastructure/controlled_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/controlled_repository.rs"
+    },
+    {
+      "path": "src/infrastructure/inventory_row.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/infrastructure/inventory_row.rs"
+    },
+    {
+      "path": "src/infrastructure/sqlite_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/sqlite_repository.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Create inventory first. Use CHECK constraints and DEFERRABLE INITIALLY DEFERRED on the reference."
+    },
+    {
+      "level": 2,
+      "body": "Make the foreign key DEFERRABLE INITIALLY DEFERRED. Add a separate CREATE INDEX on reservations(item_id) after both tables."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Database constraints protect stored inventory even when a different writer bypasses command validation.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced-db"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

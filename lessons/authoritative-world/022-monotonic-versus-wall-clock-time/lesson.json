@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "id": "monotonic-versus-wall-clock-time-119",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 136,
+  "day": 22,
+  "arcLength": 53,
+  "title": "Monotonic versus wall-clock time",
+  "conceptId": "monotonic-versus-wall-clock-time",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The driver was sending absolute timestamps, which can go backwards when the host clock is corrected. That can prolong a cooldown which was about to expire. The driver can measure elapsed time instead; the world should own the accumulated gameplay clock.",
+  "instructions": "Work in world::time. Replace set_time with World::advance(elapsed: Duration) -> Result<(), ClockOverflow>. Add and export ClockOverflow, check the addition and preserve time on failure. Keep now and the two-second deadline. Derive Debug, Clone, Copy, PartialEq, Eq for ClockOverflow. Store Duration directly in World. Its default is zero, so remove the optional wrapper from now and advance.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Duration describes a nonnegative interval. The caller does not need to select the next absolute world timestamp."
+    },
+    {
+      "level": 2,
+      "body": "Compute and check the sum before storing it. Keep now as the existing query."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot."
+    }
+  ],
+  "completionExplanation": "Monotonicity follows from adding a nonnegative duration or refusing to change time. Overflow remains distinct from a rejected action. The host clock used for measuring real elapsed time can stay outside the world.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "no-absolute-clock-setter",
+            "expectedDiagnostics": [
+              "no method named `set_time`"
+            ],
+            "sourcePath": "compile_fail/no_absolute_clock_setter.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

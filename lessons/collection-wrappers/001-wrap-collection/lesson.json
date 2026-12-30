@@ -2,16 +2,16 @@
   "schemaVersion": 2,
   "id": "wrap-collection-001",
   "arcId": "collection-wrappers",
-  "arcTitle": "Exposing iteration on collection wrappers",
-  "order": 55,
+  "arcTitle": "Iterate over order lines",
+  "order": 35,
   "day": 1,
-  "arcLength": 6,
+  "arcLength": 5,
   "title": "Wrap order lines behind a slice API",
-  "conceptId": "wrap-collection",
+  "conceptId": "wrap-order-lines-behind-a-slice-api",
   "difficulty": "easy",
   "estimatedMinutes": 6,
   "scenario": "A collection wrapper can own a Vec while keeping later invariants and iteration APIs under one type.",
-  "instructions": "Define OrderLines with a private Vec<OrderLine>, a constructor, len, is_empty, and as_slice so callers can inspect lines without taking ownership of the Vec.",
+  "instructions": "Define a public OrderLine with public sku: String and quantity: u32. Define OrderLines with a private lines: Vec<OrderLine> field and public new(lines: Vec<OrderLine>) -> Self, len(&self) -> usize, is_empty(&self) -> bool, and as_slice(&self) -> &[OrderLine] methods so callers can inspect lines without taking ownership of the Vec. Derive Debug, Clone, PartialEq, Eq for OrderLine, OrderLines.",
   "files": [
     {
       "path": "src/lib.rs",
@@ -73,6 +73,23 @@
         "mode": "backend-cargo-test",
         "timeoutMs": 10000,
         "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "orderlines-direct-fields",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "forbiddenDiagnostics": [
+              "has no field named"
+            ],
+            "sourcePath": "compile_fail/orderlines_direct_fields.rs"
+          }
+        ]
       }
     ]
   },

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 2,
+  "id": "use-explicit-time-and-checked-deadlines-117",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 134,
+  "day": 20,
+  "arcLength": 53,
+  "title": "Use explicit time and checked deadlines",
+  "conceptId": "use-explicit-time-and-checked-deadlines",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "scenario": "A combat replay needs to enforce the same two-second cooldown independently of the host clock.",
+  "instructions": "Create an inline time module under world and update world::attack. Store optional Duration on World, expose set_time and now with a zero default. Define ATTACK_COOLDOWN of two seconds and a per-actor Cooldown with ready_at, is_ready and checked after_attack. Reject CoolingDown and ClockOverflow before mutation. A blocked legal attack also starts the timer.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "A successful hit that does no damage still spends its cooldown. Check the deadline before committing either outcome."
+    },
+    {
+      "level": 2,
+      "body": "Use now >= ready_at and checked_add. Test a blocked hit followed by an immediate retry and one exactly two seconds later."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Simulation deadlines use explicit time. Even a fully absorbed attack spends its cooldown.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

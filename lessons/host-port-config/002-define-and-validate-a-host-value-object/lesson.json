@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 2,
+  "id": "define-and-validate-a-host-value-object-039",
+  "arcId": "host-port-config",
+  "arcTitle": "Load a service endpoint",
+  "order": 41,
+  "day": 2,
+  "arcLength": 8,
+  "title": "Define and validate a Host value object",
+  "conceptId": "define-and-validate-a-host-value-object",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Hosts arrive as borrowed text from configuration and adapters. We want a domain type that rejects empty values and whitespace before storing an owned String.",
+  "instructions": "Define HostValidationError and a validate_host helper, then define a Host tuple struct with a private String field. Expose Host::as_str(&self) -> &str and implement TryFrom<&str> for Host by reusing validate_host. Reject empty hosts with Empty and any whitespace with InvalidCharacters. Derive Debug, Clone, Copy, PartialEq, Eq for HostValidationError. Derive Debug, Clone, PartialEq, Eq for Host.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Put the empty and whitespace checks in validate_host so later conversions can reuse the same rules."
+    },
+    {
+      "level": 2,
+      "body": "Return Empty for an empty string and InvalidCharacters if the input contains whitespace; allocate only after validation passes."
+    },
+    {
+      "level": 3,
+      "body": "A canonical solution validates borrowed text before storing an owned string."
+    }
+  ],
+  "completionExplanation": "A validated value object keeps raw strings at the boundary. Implementing TryFrom<&str> avoids forcing callers to allocate invalid input, while Host owns the accepted value after validation.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "tuple_struct_fields",
+            "structName": "Host",
+            "requiredTypes": [
+              "String"
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "Host",
+            "methodName": "as_str",
+            "requiredSignatureIncludes": [
+              "&self",
+              "&str"
+            ]
+          },
+          {
+            "type": "impl_trait_for_type",
+            "traitName": "TryFrom<&str>",
+            "typeName": "Host"
+          },
+          {
+            "type": "enum_unit_variants",
+            "enumName": "HostValidationError",
+            "requiredVariants": [
+              "Empty",
+              "InvalidCharacters"
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "validate_host"
+            ],
+            "forbiddenSnippets": [
+              "new_unchecked",
+              ".unwrap()",
+              ".expect(",
+              "panic!"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "port-direct-construction",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/port_direct_construction.rs"
+          },
+          {
+            "name": "host-direct-construction",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/host_direct_construction.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

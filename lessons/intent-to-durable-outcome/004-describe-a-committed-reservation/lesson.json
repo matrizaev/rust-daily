@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 2,
+  "id": "describe-a-committed-reservation-091",
+  "arcId": "intent-to-durable-outcome",
+  "arcTitle": "Intent to durable outcome",
+  "order": 103,
+  "day": 4,
+  "arcLength": 15,
+  "title": "Describe a committed reservation",
+  "conceptId": "describe-a-committed-reservation",
+  "difficulty": "advanced",
+  "estimatedMinutes": 9,
+  "scenario": "A client needs confirmation of exactly which inventory item and quantity storage committed, together with a durable reservation ID.",
+  "instructions": "In src/application.rs, define ReservationId wrapping a positive NonZeroI64 with new and value. Create ReservationReceipt from that ID, ItemId and Quantity. Keep all fields private and expose typed getters. Derive Debug, Clone, Copy, PartialEq, Eq for ReservationId, ReservationReceipt. Use ReservationReceipt::new(reservation_id, item_id, quantity) and getters reservation_id(), item_id() and quantity().",
+  "files": [
+    {
+      "path": "src/application.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/application.rs"
+    },
+    {
+      "path": "src/adapter/reservation_response.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/adapter/reservation_response.rs"
+    },
+    {
+      "path": "src/infrastructure/controlled_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/controlled_repository.rs"
+    },
+    {
+      "path": "src/infrastructure/inventory_row.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/inventory_row.rs"
+    },
+    {
+      "path": "src/infrastructure/sqlite_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/sqlite_repository.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use a distinct ID for the stored reservation so it cannot be swapped with the item identifier."
+    },
+    {
+      "level": 2,
+      "body": "Validate the signed ID before construction. The receipt can return its three typed fields by value because each implements Copy."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A reservation response needs durable identity and the exact units that storage accepted.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

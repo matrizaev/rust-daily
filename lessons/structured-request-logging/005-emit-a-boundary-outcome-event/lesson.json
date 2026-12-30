@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 2,
+  "id": "emit-a-boundary-outcome-event-064",
+  "arcId": "structured-request-logging",
+  "arcTitle": "Trace registration requests",
+  "order": 68,
+  "day": 5,
+  "arcLength": 5,
+  "title": "Emit a boundary outcome event",
+  "conceptId": "emit-a-boundary-outcome-event",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "Domain code should stay free of logging setup. Application boundaries can create events with meaningful fields.",
+  "instructions": "Implement register_attempt_event with request_id, optional user_id, and success. Emit a tracing event with event_name = \"register.attempt\" and keep every value in a structured field. Add async trace_registration(request_id: &str, repository: &R, input: RegisterUserDto) -> adapters::Response. Wrap adapters::handle_register_user with in_request_span for /register. Log 400 as Validation, 504 as Timeout and other failures as Repository. Emit one register.attempt outcome with event_name, request_id, user_id and success fields. Use the created ID only on 201 and anonymous otherwise. Keep credentials out of all recorded fields.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/capture.rs",
+      "sourcePath": "tests/capture.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Boundary events should describe outcomes, not restate implementation details."
+    },
+    {
+      "level": 2,
+      "body": "Keep the event name stable."
+    },
+    {
+      "level": 3,
+      "body": "Record success as a bool so backends can filter it directly."
+    }
+  ],
+  "completionExplanation": "The logging arc now uses spans and structured tracing events with stable fields, typed error kinds, and secret redaction.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "register.attempt",
+              "success"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

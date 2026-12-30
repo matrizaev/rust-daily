@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 2,
+  "id": "expose-readable-parser-errors-011",
+  "arcId": "parse-user",
+  "arcTitle": "Import users from text",
+  "order": 11,
+  "day": 3,
+  "arcLength": 6,
+  "title": "Expose readable parser errors",
+  "conceptId": "expose-readable-parser-errors",
+  "difficulty": "easy",
+  "estimatedMinutes": 5,
+  "scenario": "A command-line import tool must show a readable error while keeping the typed failure available to its caller.",
+  "instructions": "Implement std::fmt::Display for ParseUserError. Use a match on self and write a short message for each variant. Add an implementation of std::error::Error for ParseUserError. No custom methods are needed yet. Use the exact messages \"missing id\", \"missing name\", \"missing email\" and \"invalid id\".",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part9_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part9_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use the messages in the public tests. Error requires both Display and Debug."
+    },
+    {
+      "level": 2,
+      "body": "Use one match arm per variant and write the message through the formatter. An empty Error impl uses the default source."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Implementing Error makes ParseUserError compatible with APIs that accept standard Rust errors. Empty implementations are common when there is no source error to expose.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_trait_for_type",
+            "traitName": "std::error::Error",
+            "typeName": "ParseUserError"
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

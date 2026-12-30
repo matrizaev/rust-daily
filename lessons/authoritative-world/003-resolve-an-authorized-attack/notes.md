@@ -1,0 +1,1 @@
+The controller assignment identifies the attacker. Rejecting a self-target before get_disjoint_mut keeps the two borrows distinct. Saturating subtraction handles lethal damage without unsigned underflow.

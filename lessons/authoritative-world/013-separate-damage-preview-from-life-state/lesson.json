@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "id": "separate-damage-preview-from-life-state-161",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 127,
+  "day": 13,
+  "arcLength": 53,
+  "title": "Separate damage preview from life state",
+  "conceptId": "separate-damage-preview-from-life-state",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "The simulation service needs a pure damage preview and a summary of the health left after a hit.",
+  "instructions": "Extract the armor rule into public damage_amount(power: u16, armor: u16) -> u16 in world::attack. Use it during attacks. In world::life define PostHitState::Survived(NonZeroU16) and Defeated with Debug, Clone, Copy, PartialEq and Eq. Add public ActorLife::post_hit_state(self) and re-export both APIs from world. Define the public AppliedAttack record inside attack with private source, target, damage and target_state. Derive Debug, Clone, Copy, PartialEq and Eq. Re-export it and provide read-only getters source() and target() returning ActorId, damage() returning NonZeroU16 and target_state() returning PostHitState. The next exercise constructs the record on a successful hit.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The preview does not know the remaining health. Keep clamping in the attack."
+    },
+    {
+      "level": 2,
+      "body": "Match Alive to Survived using its existing NonZeroU16. Dead becomes Defeated."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A pure damage estimate and a summary of installed life answer different questions. A committed report can now use both.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 2,
+  "id": "implement-display-for-money-024",
+  "arcId": "money-value-object",
+  "arcTitle": "Money and pricing",
+  "order": 24,
+  "day": 5,
+  "arcLength": 11,
+  "title": "Implement Display for Money",
+  "conceptId": "implement-display-for-money",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "scenario": "The UI needs to render formatted prices like $19.99, €5.00, or £7.25 without exposing Money's private fields.",
+  "instructions": "Implement std::fmt::Display for Money. Use '$' for USD, '€' for EUR, '£' for GBP, and output cents formatted to two decimal places.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Write an impl std::fmt::Display for Money block."
+    },
+    {
+      "level": 2,
+      "body": "Match on Currency for the symbol, then use amount / 100 and amount % 100 with {:02} for cents."
+    },
+    {
+      "level": 3,
+      "body": "A canonical solution formats all supported currencies through the Display trait."
+    }
+  ],
+  "completionExplanation": "Display provides the standard formatting API while the value object keeps its representation private. Matching every supported currency also prevents enum additions from being silently ignored.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_trait_for_type",
+            "traitName": "std::fmt::Display",
+            "typeName": "Money"
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "money-direct-fields",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "forbiddenDiagnostics": [
+              "has no field named"
+            ],
+            "sourcePath": "compile_fail/money_direct_fields.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

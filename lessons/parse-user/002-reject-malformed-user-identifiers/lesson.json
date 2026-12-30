@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 2,
+  "id": "reject-malformed-user-identifiers-010",
+  "arcId": "parse-user",
+  "arcTitle": "Import users from text",
+  "order": 10,
+  "day": 2,
+  "arcLength": 6,
+  "title": "Reject malformed user identifiers",
+  "conceptId": "reject-malformed-user-identifiers",
+  "difficulty": "easy",
+  "estimatedMinutes": 7,
+  "scenario": "The user database expects numeric IDs. An empty ID needs a different message from a non-number.",
+  "instructions": "Change User.id to u64. Parse the first column in parse_user and map malformed numbers to a new ParseUserError::InvalidId variant. Preserve all missing-field errors.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Extract the column before parsing so empty IDs remain distinct from malformed numbers."
+    },
+    {
+      "level": 2,
+      "body": "Parse the extracted ID as u64. Use map_err on the parse result to turn any integer failure into InvalidId."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Each parser failure now has a named enum variant. Empty fields and invalid IDs become typed results that callers can match on instead of parsing strings or comparing error messages.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "enum_unit_variants",
+            "enumName": "ParseUserError",
+            "requiredVariants": [
+              "MissingId",
+              "MissingName",
+              "MissingEmail",
+              "InvalidId"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}
