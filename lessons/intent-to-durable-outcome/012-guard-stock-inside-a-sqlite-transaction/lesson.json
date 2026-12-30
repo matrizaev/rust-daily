@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 2,
+  "id": "guard-stock-inside-a-sqlite-transaction-158",
+  "arcId": "intent-to-durable-outcome",
+  "arcTitle": "Intent to durable outcome",
+  "order": 111,
+  "day": 12,
+  "arcLength": 15,
+  "title": "Guard stock inside a SQLite transaction",
+  "conceptId": "guard-stock-inside-a-sqlite-transaction",
+  "difficulty": "advanced",
+  "estimatedMinutes": 8,
+  "scenario": "The inventory service needs a test proving that a failed stock check changes nothing and an accepted change can still be rolled back.",
+  "instructions": "In src/infrastructure/sqlite_repository.rs, write public async decrement_stock(tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>, item: ItemId, quantity: Quantity) -> Result<bool, sqlx::Error>. Perform one UPDATE with an item ID and sufficient-stock predicate. Return true for one changed row. Leave commit or rollback to the caller.",
+  "files": [
+    {
+      "path": "src/application.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/application.rs"
+    },
+    {
+      "path": "src/adapter/reservation_response.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/adapter/reservation_response.rs"
+    },
+    {
+      "path": "src/infrastructure/controlled_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/controlled_repository.rs"
+    },
+    {
+      "path": "src/infrastructure/inventory_row.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/inventory_row.rs"
+    },
+    {
+      "path": "src/infrastructure/sqlite_repository.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/infrastructure/sqlite_repository.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Bind the requested quantity twice, once for subtraction and once for the guard."
+    },
+    {
+      "level": 2,
+      "body": "The helper borrows the transaction. Pass &mut **tx to execute, then check rows_affected()."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "An atomic predicate lets the database check the current balance when it writes. The transaction remains open for the receipt insert.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced-db"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

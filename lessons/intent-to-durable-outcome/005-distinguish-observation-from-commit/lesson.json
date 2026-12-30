@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 2,
+  "id": "distinguish-observation-from-commit-092",
+  "arcId": "intent-to-durable-outcome",
+  "arcTitle": "Intent to durable outcome",
+  "order": 104,
+  "day": 5,
+  "arcLength": 15,
+  "title": "Distinguish observation from commit",
+  "conceptId": "distinguish-observation-from-commit",
+  "difficulty": "advanced",
+  "estimatedMinutes": 9,
+  "scenario": "Stock can change while the service waits for storage. Express observation and commit as two operations with different outcomes.",
+  "instructions": "In src/application.rs, define StorageFailure (Database, InvalidStoredData, CommitOutcomeUnknown), CommitOutcome (Committed with receipt or UnavailableAtCommit) and ReservationError (ItemNotFound, PolicyRejected, UnavailableAtCommit, Storage). Declare ReservationRepository: Send + Sync with observe(ItemId) and commit(ReservationIntent) methods borrowing self and returning Send futures for Result<Option<InventoryObservation>, StorageFailure> and Result<CommitOutcome, StorageFailure>. Derive Debug, Clone, Copy, PartialEq, Eq for StorageFailure, CommitOutcome, ReservationError. Carry ReservationReceipt in Committed, PolicyRejection in PolicyRejected and StorageFailure in Storage.",
+  "files": [
+    {
+      "path": "src/application.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/application.rs"
+    },
+    {
+      "path": "src/adapter/reservation_response.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/adapter/reservation_response.rs"
+    },
+    {
+      "path": "src/infrastructure/controlled_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/controlled_repository.rs"
+    },
+    {
+      "path": "src/infrastructure/inventory_row.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/inventory_row.rs"
+    },
+    {
+      "path": "src/infrastructure/sqlite_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/sqlite_repository.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use impl Future<Output = ...> + Send for both port methods."
+    },
+    {
+      "level": 2,
+      "body": "Both trait methods borrow self. Put Send on each returned future as well as the bounds on the repository."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A missing observation and a rejected write are different events. Separate result types prevent the caller from treating a stock check as a commit.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

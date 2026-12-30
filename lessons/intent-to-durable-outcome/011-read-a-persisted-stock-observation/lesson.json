@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 2,
+  "id": "read-a-persisted-stock-observation-098",
+  "arcId": "intent-to-durable-outcome",
+  "arcTitle": "Intent to durable outcome",
+  "order": 110,
+  "day": 11,
+  "arcLength": 15,
+  "title": "Read a persisted stock observation",
+  "conceptId": "read-a-persisted-stock-observation",
+  "difficulty": "advanced",
+  "estimatedMinutes": 10,
+  "scenario": "A stock reader must distinguish three cases when querying the database. The item may be absent, the row may be damaged, or the query itself may fail.",
+  "instructions": "In src/infrastructure/sqlite_repository.rs, write SqliteReservationRepository::new(SqlitePool) and an inherent observe method with the repository read signature. Query one row by ID and delegate decoding. Distinguish absence, database errors and malformed data.",
+  "files": [
+    {
+      "path": "src/application.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/application.rs"
+    },
+    {
+      "path": "src/adapter/reservation_response.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/adapter/reservation_response.rs"
+    },
+    {
+      "path": "src/infrastructure/controlled_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/controlled_repository.rs"
+    },
+    {
+      "path": "src/infrastructure/inventory_row.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/inventory_row.rs"
+    },
+    {
+      "path": "src/infrastructure/sqlite_repository.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/infrastructure/sqlite_repository.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use fetch_optional and transpose the result after mapping the decoder over the optional row."
+    },
+    {
+      "level": 2,
+      "body": "Map the optional row through decode_inventory_row. Use transpose() to turn Option<Result<...>> into Result<Option<...>>."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Optional stock reads keep missing inventory distinct from invalid persisted values.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced-db"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,1 @@
+The successful transaction commits both results together: stock 2 and one reservation receipt. A stale order changes neither. This in-memory test does not establish survival across process restarts. Next, distinguish a statement failure with confirmed rollback from a COMMIT failure whose transaction outcome may be unknown.

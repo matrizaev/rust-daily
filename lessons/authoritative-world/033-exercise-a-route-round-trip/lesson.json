@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 2,
+  "id": "exercise-a-route-round-trip-128",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 147,
+  "day": 33,
+  "arcLength": 53,
+  "title": "Exercise a route round trip",
+  "conceptId": "exercise-a-route-round-trip",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "A route crosses several APIs before it can move an actor. Protect that round trip through a public regression test before introducing workers.",
+  "instructions": "Work at the crate root. Declare a private worker module at the crate root and re-export its public API. Add a cfg(test) module route_tests and a test called route_round_trip. Admit an actor, capture a route, finish it with one valid waypoint, apply it and assert the new position. Before the success, submit a path with no waypoints. Use unwrap_err() to assert InvalidPath and unchanged position, then request the valid route again.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use a destination on the same row as the origin and inspect the resulting world position."
+    },
+    {
+      "level": 2,
+      "body": "Finish the first request with an empty vector and assert InvalidPath. Create a fresh request for the valid one-step route."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A test using only the public route API documents the contract a future worker must satisfy.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "mod worker;",
+              "pub use worker::*",
+              "RouteApplyError::InvalidPath",
+              "#[test]",
+              ".apply_route(",
+              ".unwrap_err()",
+              ".position("
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "route_round_trip",
+            "requiredSignatureIncludes": [
+              "route_round_trip"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

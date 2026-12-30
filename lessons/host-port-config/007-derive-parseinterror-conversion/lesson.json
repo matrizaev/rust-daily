@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "id": "derive-parseinterror-conversion-044",
+  "arcId": "host-port-config",
+  "arcTitle": "Load a service endpoint",
+  "order": 46,
+  "day": 7,
+  "arcLength": 8,
+  "title": "Derive ParseIntError conversion",
+  "conceptId": "derive-parseinterror-conversion",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Parsing configuration values should keep lower-level parse details while returning the loader error type.",
+  "instructions": "Change InvalidPort to InvalidPort(#[from] ParseIntError), update kind, and implement parse_port(&str) -> Result<u16, ConfigLoadError> using ?. Validate with Port::new. Add ZeroPort with kind zero_port and message port must be positive.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "ParseIntError is the concrete cause of InvalidPort."
+    },
+    {
+      "level": 2,
+      "body": "Derive From with #[from]."
+    },
+    {
+      "level": 3,
+      "body": "Port::new(value.parse()?).map(|port| port.value()).ok_or(ConfigLoadError::ZeroPort) keeps malformed numbers and zero separate."
+    }
+  ],
+  "completionExplanation": "Port parsing now preserves the parser error and propagates it through an idiomatic derived conversion.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "#[from]",
+              "InvalidPort"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "parse_port",
+            "requiredSignatureIncludes": [
+              "&str",
+              "Result<u16, ConfigLoadError>"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

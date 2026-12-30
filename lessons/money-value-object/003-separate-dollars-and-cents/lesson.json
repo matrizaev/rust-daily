@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "id": "separate-dollars-and-cents-022",
+  "arcId": "money-value-object",
+  "arcTitle": "Money and pricing",
+  "order": 22,
+  "day": 3,
+  "arcLength": 11,
+  "title": "Separate dollars and cents",
+  "conceptId": "separate-dollars-and-cents",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Forms pass prices as decimal strings such as \"19.99\". To avoid float rounding bugs, parse those strings into integer minor units with explicit errors and checked arithmetic.",
+  "instructions": "Write decimal_parts(value: &str) -> Result<(u64, u64), MoneyParseError>. Return whole dollars and cents. Accept only ASCII digits with an optional dot followed by one or two digits. Reject Empty, InvalidDigits, TooManyDecimalPlaces and AmountOverflow. Check precision before parsing the fraction. Derive Debug, Clone, Copy, PartialEq, Eq for MoneyParseError. For example, \"1.2\" yields (1, 20). For \"1.2xx\" report TooManyDecimalPlaces before checking digits.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Split once at the dot. Scale a single fractional digit by ten."
+    },
+    {
+      "level": 2,
+      "body": "Use split_once and check precision first. Without a decimal point use zero cents. Reject a present but empty fractional part."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Checking the decimal text before arithmetic avoids rounding and makes each malformed input diagnosable.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

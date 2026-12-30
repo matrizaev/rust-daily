@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 2,
+  "id": "spawn-a-playable-wave-078",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 86,
+  "day": 18,
+  "arcLength": 21,
+  "title": "Spawn a playable wave",
+  "conceptId": "spawn-a-playable-wave",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "The first wave should have the same positions every time a test supplies the same random draws.",
+  "instructions": "In src/domain/session.rs extend PlayingGame::new(screen, rng: &mut impl Random) to call a private spawn_wave. Spawn four Large asteroids plus one per wave after the first. First chance(0.5) chooses a vertical edge on true, horizontal on false. The next chooses the zero edge on true, far edge on false. Draw the free coordinate, angle in 0..TAU and speed in SPEED_MIN..SPEED_MAX. Use (cos, sin) times speed for velocity.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use Screen dimensions for edges and the same speed range as fragments."
+    },
+    {
+      "level": 2,
+      "body": "Use the two boolean draws before sampling the free coordinate. Scale the unit vector for the sampled angle by the final speed draw."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A repeatable initial session lets callers inspect every starting fact before advancing time.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

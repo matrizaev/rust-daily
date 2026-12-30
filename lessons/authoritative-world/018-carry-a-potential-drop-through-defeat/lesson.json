@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 2,
+  "id": "carry-a-potential-drop-through-defeat-115",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 132,
+  "day": 18,
+  "arcLength": 53,
+  "title": "Define the loot collection contract",
+  "conceptId": "carry-a-potential-drop-through-defeat",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "An actor can carry a potential item drop. The inventory system must preserve it through ordinary damage and make it available only on defeat.",
+  "instructions": "Work in world::loot. Give actors empty inventories. In an inline loot module add World::inventory, LootCollected {collector, defeated, item} and LootError covering unknown controller, collector or target, defeated collector, living target, distance and missing loot. Re-export the outcome types. Derive Debug, Clone, Copy, PartialEq, Eq for LootError and LootCollected. Use inventory(id) -> Option<&[Item]> and the errors UnknownController, UnknownCollector(ActorId), UnknownTarget(ActorId), CollectorDefeated, TargetAlive, OutOfRange and NoLoot.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Initialize the inventory in admit and return a slice from the lookup."
+    },
+    {
+      "level": 2,
+      "body": "Use self.actors.get(&actor).map(...) to distinguish missing actors. Re-export the public types from world."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "An empty inventory is distinct from a missing actor. The outcome and errors describe what a collection request can report.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

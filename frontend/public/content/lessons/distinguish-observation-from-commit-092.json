@@ -1,0 +1,70 @@
+{
+  "id": "distinguish-observation-from-commit-092",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "In src/application.rs, define StorageFailure (Database, InvalidStoredData, CommitOutcomeUnknown), CommitOutcome (Committed with receipt or UnavailableAtCommit) and ReservationError (ItemNotFound, PolicyRejected, UnavailableAtCommit, Storage). Declare ReservationRepository: Send + Sync with observe(ItemId) and commit(ReservationIntent) methods borrowing self and returning Send futures for Result<Option<InventoryObservation>, StorageFailure> and Result<CommitOutcome, StorageFailure>. Derive Debug, Clone, Copy, PartialEq, Eq for StorageFailure, CommitOutcome, ReservationError. Carry ReservationReceipt in Committed, PolicyRejection in PolicyRejected and StorageFailure in Storage.",
+    "files": [
+      {
+        "path": "src/application.rs",
+        "role": "editable",
+        "content": "use std::num::NonZeroI64;\nuse crate::domain::{ItemId, Quantity};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct ReservationId(NonZeroI64);\n\nimpl ReservationId {\n    pub fn new(value: i64) -> Option<Self> {\n        NonZeroI64::new(value).filter(|value| value.get() > 0).map(Self)\n    }\n\n    pub fn value(self) -> i64 {\n        self.0.get()\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct ReservationReceipt {\n    reservation_id: ReservationId,\n    item_id: ItemId,\n    quantity: Quantity,\n}\n\nimpl ReservationReceipt {\n    pub fn new(\n        reservation_id: ReservationId,\n        item_id: ItemId,\n        quantity: Quantity,\n    ) -> Self {\n        Self {\n            reservation_id,\n            item_id,\n            quantity,\n        }\n    }\n\n    pub fn reservation_id(&self) -> ReservationId {\n        self.reservation_id\n    }\n\n    pub fn item_id(&self) -> ItemId {\n        self.item_id\n    }\n\n    pub fn quantity(&self) -> Quantity {\n        self.quantity\n    }\n}\n"
+      },
+      {
+        "path": "src/adapter/reservation_response.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/infrastructure/controlled_repository.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/infrastructure/inventory_row.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/infrastructure/sqlite_repository.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/lib.rs",
+        "role": "readonly",
+        "content": "pub mod domain {\n    use std::num::{NonZeroI64, NonZeroU32};\n\n\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct ItemId(NonZeroI64);\n\n    impl ItemId {\n        pub fn new(value: i64) -> Option<Self> {\n            NonZeroI64::new(value).filter(|value| value.get() > 0).map(Self)\n        }\n\n        pub fn value(self) -> i64 {\n            self.0.get()\n        }\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct Quantity(NonZeroU32);\n\n    impl Quantity {\n        pub fn new(value: u32) -> Option<Self> {\n            NonZeroU32::new(value).map(Self)\n        }\n\n        pub fn value(self) -> u32 {\n            self.0.get()\n        }\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct ReservationRequest {\n        pub item_id: i64,\n        pub quantity: u32,\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub enum ReservationRequestError {\n        InvalidItemId,\n        ZeroQuantity,\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct ReservationCommand {\n        item_id: ItemId,\n        quantity: Quantity,\n    }\n\n    impl ReservationCommand {\n        pub fn item_id(&self) -> ItemId {\n            self.item_id\n        }\n\n        pub fn quantity(&self) -> Quantity {\n            self.quantity\n        }\n    }\n\n    impl TryFrom<ReservationRequest> for ReservationCommand {\n        type Error = ReservationRequestError;\n\n        fn try_from(request: ReservationRequest) -> Result<Self, Self::Error> {\n            let item_id = ItemId::new(request.item_id).ok_or(ReservationRequestError::InvalidItemId)?;\n            let quantity = Quantity::new(request.quantity).ok_or(ReservationRequestError::ZeroQuantity)?;\n            Ok(Self { item_id, quantity })\n        }\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct InventoryObservation {\n        item_id: ItemId,\n        available: u32,\n    }\n\n    impl InventoryObservation {\n        pub fn new(item_id: ItemId, available: u32) -> Self {\n            Self { item_id, available }\n        }\n\n        pub fn item_id(&self) -> ItemId {\n            self.item_id\n        }\n\n        pub fn available(&self) -> u32 {\n            self.available\n        }\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct ReservationIntent {\n        item_id: ItemId,\n        quantity: Quantity,\n    }\n\n    impl ReservationIntent {\n        pub fn item_id(&self) -> ItemId {\n            self.item_id\n        }\n\n        pub fn quantity(&self) -> Quantity {\n            self.quantity\n        }\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub enum PolicyRejection {\n        ObservationMismatch,\n        InsufficientObservedInventory,\n    }\n\n    pub mod policy {\n        use super::{InventoryObservation, PolicyRejection, ReservationCommand, ReservationIntent};\n\n        pub fn decide(\n            command: &ReservationCommand,\n            observation: &InventoryObservation,\n        ) -> Result<ReservationIntent, PolicyRejection> {\n            if command.item_id != observation.item_id {\n                return Err(PolicyRejection::ObservationMismatch);\n            }\n\n            if command.quantity.value() > observation.available {\n                return Err(PolicyRejection::InsufficientObservedInventory);\n            }\n\n            Ok(ReservationIntent {\n                item_id: command.item_id,\n                quantity: command.quantity,\n            })\n        }\n    }\n}\n\npub mod application;\npub mod infrastructure {\n    pub mod controlled_repository;\n    pub mod inventory_row;\n    pub mod sqlite_repository;\n}\npub mod adapter {\n    pub mod reservation_response;\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    use application::*;\n    use domain::*;\n    fn contract<R:ReservationRepository>(r:&R,id:ItemId,intent:ReservationIntent) {\n        fn future<T>(_:impl std::future::Future<Output=Result<T,StorageFailure>>+Send){}\n        future::<Option<InventoryObservation>>(r.observe(id));\n        future::<CommitOutcome>(r.commit(intent));\n    }\n    assert_ne!(ReservationError::ItemNotFound, ReservationError::UnavailableAtCommit);\n    assert_ne!(StorageFailure::Database,StorageFailure::CommitOutcomeUnknown);\n}\n"
+      },
+      {
+        "role": "test",
+        "path": "tests/contract.rs",
+        "content": "use rust_daily_lesson::*;\n#[test]\nfn contract() {\n    use application::*;\n    use domain::*;\n    let item = ItemId::new(3).unwrap();\n    let r = ReservationReceipt::new(\n        ReservationId::new(1).unwrap(),\n        item,\n        Quantity::new(2).unwrap(),\n    );\n    assert!(matches!(\n        CommitOutcome::Committed(r),\n        CommitOutcome::Committed(_)\n    ));\n    let _ = ReservationError::PolicyRejected(PolicyRejection::ObservationMismatch);\n    let _ = ReservationError::Storage(StorageFailure::Database);\n}\n\n#[test]\nfn repository_bounds_and_corrupt_data_are_part_of_the_contract() {\n    use application::*;\n    fn require_shared<T: Send + Sync>() {}\n    fn check_repository<R: ReservationRepository>() {\n        require_shared::<R>();\n    }\n    let failure = StorageFailure::InvalidStoredData;\n    assert_ne!(failure, StorageFailure::Database);\n    assert_ne!(failure, StorageFailure::CommitOutcomeUnknown);\n    let _ = CommitOutcome::UnavailableAtCommit;\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Use impl Future<Output = ...> + Send for both port methods."
+      },
+      {
+        "level": 2,
+        "body": "Both trait methods borrow self. Put Send on each returned future as well as the bounds on the repository."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "use std::{future::Future, num::NonZeroI64};\n\nuse crate::domain::{\n    InventoryObservation, ItemId, PolicyRejection, Quantity, ReservationIntent,\n};\n\n\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct ReservationId(NonZeroI64);\n\nimpl ReservationId {\n    pub fn new(value: i64) -> Option<Self> {\n        NonZeroI64::new(value).filter(|value| value.get() > 0).map(Self)\n    }\n\n    pub fn value(self) -> i64 {\n        self.0.get()\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct ReservationReceipt {\n    reservation_id: ReservationId,\n    item_id: ItemId,\n    quantity: Quantity,\n}\n\nimpl ReservationReceipt {\n    pub fn new(\n        reservation_id: ReservationId,\n        item_id: ItemId,\n        quantity: Quantity,\n    ) -> Self {\n        Self {\n            reservation_id,\n            item_id,\n            quantity,\n        }\n    }\n\n    pub fn reservation_id(&self) -> ReservationId {\n        self.reservation_id\n    }\n\n    pub fn item_id(&self) -> ItemId {\n        self.item_id\n    }\n\n    pub fn quantity(&self) -> Quantity {\n        self.quantity\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum StorageFailure {\n    Database,\n    InvalidStoredData,\n    CommitOutcomeUnknown,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum CommitOutcome {\n    Committed(ReservationReceipt),\n    UnavailableAtCommit,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ReservationError {\n    ItemNotFound,\n    PolicyRejected(PolicyRejection),\n    UnavailableAtCommit,\n    Storage(StorageFailure),\n}\n\npub trait ReservationRepository: Send + Sync {\n    fn observe(\n        &self,\n        item_id: ItemId,\n    ) -> impl Future<Output = Result<Option<InventoryObservation>, StorageFailure>> + Send;\n\n    fn commit(\n        &self,\n        intent: ReservationIntent,\n    ) -> impl Future<Output = Result<CommitOutcome, StorageFailure>> + Send;\n}\n"
+      }
+    ],
+    "completionExplanation": "A missing observation and a rejected write are different events. Separate result types prevent the caller from treating a stock check as a commit.",
+    "validation": {
+      "mode": "backend-cargo-test",
+      "timeoutMs": 10000,
+      "dependencySet": "advanced"
+    }
+  }
+}

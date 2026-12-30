@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 2,
+  "id": "check-both-limits-of-a-balance-156",
+  "arcId": "validate-prepare-commit",
+  "arcTitle": "Validate, prepare, then commit",
+  "order": 94,
+  "day": 5,
+  "arcLength": 10,
+  "title": "Check both limits of a balance",
+  "conceptId": "check-both-limits-of-a-balance",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "A transfer service must reject a debit below zero and a credit above the largest representable balance.",
+  "instructions": "In src/preparation.rs, add pub(super) Money::checked_add(self, rhs: Self) and checked_sub(self, rhs: Self) returning Option<Self>. Write a unit test named balance_limits for a one-cent debit from zero, credit to u64::MAX and both successful operations between zero and one cent.",
+  "files": [
+    {
+      "path": "src/account.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/account.rs"
+    },
+    {
+      "path": "src/request.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/request.rs"
+    },
+    {
+      "path": "src/preparation.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/preparation.rs"
+    },
+    {
+      "path": "src/commit.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/commit.rs"
+    },
+    {
+      "path": "src/pipeline.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/pipeline.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use the integer operations on cents."
+    },
+    {
+      "level": 2,
+      "body": "Map the resulting Option with Money::from_cents. Use pub(super) on both methods to keep them internal to the ledger crate."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Checked arithmetic makes failed movements visible before any account is changed.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_method",
+            "implFor": "Money",
+            "methodName": "checked_add",
+            "requiredSignatureIncludes": [
+              "Option<Self>"
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "Money",
+            "methodName": "checked_sub",
+            "requiredSignatureIncludes": [
+              "Option<Self>"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "balance_limits",
+            "requiredSignatureIncludes": [
+              "balance_limits"
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "checked_add",
+              "checked_sub",
+              "#[test]",
+              "u64::MAX"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

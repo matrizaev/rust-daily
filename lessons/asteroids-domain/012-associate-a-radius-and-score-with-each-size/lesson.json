@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 2,
+  "id": "associate-a-radius-and-score-with-each-size-151",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 80,
+  "day": 12,
+  "arcLength": 21,
+  "title": "Associate a radius and score with each size",
+  "conceptId": "associate-a-radius-and-score-with-each-size",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The scoring system and collision tests need a single size table.",
+  "instructions": "In src/domain/asteroid.rs, define public AsteroidKind with Large, Medium and Small. Derive Debug, Clone, Copy, PartialEq and Eq. Expose radius(self) -> f32 and score(self) -> Score. Use radii 40, 22 and 12, worth 20, 50 and 100 points respectively.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use exhaustive matches to catch a missing size."
+    },
+    {
+      "level": 2,
+      "body": "Wrap each point value with Score::new so other counters cannot be substituted."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Size determines the reward independently of position and velocity.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

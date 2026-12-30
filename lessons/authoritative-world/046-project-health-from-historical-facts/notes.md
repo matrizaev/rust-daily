@@ -1,0 +1,1 @@
+The projection reads each recorded post-hit state in order. Two hits on the same target can produce different health updates even when the client receives both events after the target has left the world.

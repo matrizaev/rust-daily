@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 2,
+  "id": "move-and-score-an-asteroid-075",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 81,
+  "day": 13,
+  "arcLength": 21,
+  "title": "Move and score an asteroid",
+  "conceptId": "move-and-score-an-asteroid",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "The scoring system and collision detector both need information about asteroid size. Keep those rules in one place.",
+  "instructions": "In src/domain/asteroid.rs add private AsteroidBody { position: Vec2, velocity: Vec2 } and public Asteroid with private kind and body. Derive Debug, Clone and Copy for both. Implement new(kind, position, velocity), kind(), position(), velocity(), radius() and score(). Delegate size rules to AsteroidKind. In update(dt: Duration, screen: Screen) move the body by velocity times seconds, then wrap it.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use the existing kind for the score and radius. Store position and velocity together in the private body."
+    },
+    {
+      "level": 2,
+      "body": "Add velocity * dt.as_secs_f32() to the position before calling screen.wrap once."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The collision system uses size to determine the collision radius and score. Movement uses the same position and velocity rules for every size.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "pub struct Asteroid {",
+              "kind: AsteroidKind",
+              "body: AsteroidBody"
+            ],
+            "forbiddenSnippets": [
+              "pub enum Asteroid {"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "asteroid-body-private",
+            "expectedDiagnostics": [
+              "unresolved import"
+            ],
+            "sourcePath": "compile_fail/asteroid_body_private.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

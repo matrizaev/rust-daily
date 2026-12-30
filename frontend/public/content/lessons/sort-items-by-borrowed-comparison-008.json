@@ -1,0 +1,74 @@
+{
+  "id": "sort-items-by-borrowed-comparison-008",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Add sort_by_name(items: &mut [Item]) using a stable sort without cloning item names. Sort the mutable slice by comparing each item's borrowed name. Then write stock_report(items: &[Item]) -> Vec<&Item> sorted by increasing quantity then name, leaving the input untouched. Keep equal names in their original order.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Item {\n    pub sku: String,\n    pub name: String,\n    pub quantity: u32,\n    pub reserved: u32,\n}\n\npub fn available_names(items: &[Item]) -> Vec<&str> {\n    items\n        .iter()\n        .filter_map(|item| {\n            if item.quantity > item.reserved {\n                Some(item.name.as_str())\n            } else {\n                None\n            }\n        })\n        .collect()\n}\n\npub fn total_quantity(items: &[Item]) -> u64 {\n    items.iter().fold(0, |total, item| total + u64::from(item.quantity))\n}\n\npub fn unavailable_count(items: &[Item]) -> usize {\n    items.iter().filter(|item| item.quantity <= item.reserved).count()\n}\n\npub fn priority_restock_notes(notes: &[String]) -> Vec<String> {\n    let mut priority_notes = Vec::new();\n\n    for note in notes {\n        let normalized = note.trim().to_lowercase();\n        if normalized.is_empty() {\n            continue;\n        }\n\n        let mentions_urgent = normalized.contains(\"urgent\");\n        let mentions_stock = normalized.contains(\"stock\");\n        let is_restock_alert = mentions_urgent || mentions_stock;\n\n        if is_restock_alert {\n            priority_notes.push(normalized);\n        }\n    }\n\n    priority_notes\n}\n\n#[cfg(test)]\n#[test]\nfn reserved_stock_is_still_on_hand() {\n    let stock = [Item {\n        sku: \"B1\".into(),\n        name: \"Batteries\".into(),\n        quantity: 5,\n        reserved: 5,\n    }];\n    assert_eq!((total_quantity(&[]), unavailable_count(&[])), (0, 0));\n    assert_eq!((total_quantity(&stock), unavailable_count(&stock)), (5, 1));\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{Item, sort_by_name};\n\n#[test]\nfn sorts_items_by_name() {\n    let mut items = vec![\n        Item {\n            sku: \"mouse\".to_owned(),\n            name: \"Mouse\".to_owned(),\n            quantity: 4,\n            reserved: 0,\n        },\n        Item {\n            sku: \"keyboard\".to_owned(),\n            name: \"Keyboard\".to_owned(),\n            quantity: 10,\n            reserved: 0,\n        },\n    ];\n\n    sort_by_name(&mut items);\n\n    assert_eq!(items[0].name, \"Keyboard\");\n    assert_eq!(items[1].name, \"Mouse\");\n}\n\n#[test]\nfn preserves_the_order_of_matching_names() {\n    let row = |sku: &str| Item {\n        sku: sku.into(),\n        name: \"Tape\".into(),\n        quantity: 2,\n        reserved: 0,\n    };\n    let mut items = [row(\"Z\"), row(\"A\")];\n    sort_by_name(&mut items);\n    assert_eq!(items.map(|item| item.sku), [\"Z\", \"A\"]);\n}\n\n#[test]\nfn interleaved_shipments_keep_their_order_within_each_name() {\n    let names = [\"Tape\", \"Cable\", \"Mouse\"];\n    let mut items: Vec<Item> = (0..96)\n        .map(|i| Item {\n            sku: format!(\"batch-{i}\"),\n            name: names[i % names.len()].into(),\n            quantity: 1,\n            reserved: 0,\n        })\n        .collect();\n\n    sort_by_name(&mut items);\n\n    for (group, (name, first)) in\n        items\n            .chunks_exact(32)\n            .zip([(\"Cable\", 1), (\"Mouse\", 2), (\"Tape\", 0)])\n    {\n        for (item, index) in group.iter().zip((first..96).step_by(3)) {\n            assert_eq!(item.name, name);\n            assert_eq!(item.sku, format!(\"batch-{index}\"));\n        }\n    }\n}\n"
+      },
+      {
+        "path": "tests/behavior.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    let item = |name: &str, quantity| Item { name:name.into(),sku:String::new(),quantity,reserved:0 };\n    let rows = [item(\"B\",1),item(\"A\",1),item(\"Z\",0)];\n    assert_eq!(stock_report(&rows), [&rows[2],&rows[1],&rows[0]]);\n    assert_eq!(rows[0].name, \"B\");\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Slices expose in-place sorting methods."
+      },
+      {
+        "level": 2,
+        "body": "For String fields, sort_by with name.cmp(&other.name) avoids allocating cloned keys."
+      },
+      {
+        "level": 3,
+        "body": "The comparison closure receives two item references: left and right.",
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Item {\n    pub sku: String,\n    pub name: String,\n    pub quantity: u32,\n    pub reserved: u32,\n}\n\npub fn available_names(items: &[Item]) -> Vec<&str> {\n    items\n        .iter()\n        .filter_map(|item| {\n            if item.quantity > item.reserved {\n                Some(item.name.as_str())\n            } else {\n                None\n            }\n        })\n        .collect()\n}\n\npub fn total_quantity(items: &[Item]) -> u64 {\n    items.iter().fold(0, |total, item| total + u64::from(item.quantity))\n}\n\npub fn unavailable_count(items: &[Item]) -> usize {\n    items.iter().filter(|item| item.quantity <= item.reserved).count()\n}\n\npub fn priority_restock_notes(notes: &[String]) -> Vec<String> {\n    let mut priority_notes = Vec::new();\n\n    for note in notes {\n        let normalized = note.trim().to_lowercase();\n        if normalized.is_empty() {\n            continue;\n        }\n\n        let mentions_urgent = normalized.contains(\"urgent\");\n        let mentions_stock = normalized.contains(\"stock\");\n        let is_restock_alert = mentions_urgent || mentions_stock;\n\n        if is_restock_alert {\n            priority_notes.push(normalized);\n        }\n    }\n\n    priority_notes\n}\n\npub fn sort_by_name(items: &mut [Item]) {\n    items.sort_by(|left, right| left.name.cmp(&right.name));\n}\n\npub fn stock_report(items: &[Item]) -> Vec<&Item> {\n    let mut rows: Vec<_> = items.iter().collect();\n    rows.sort_by(|a, b| a.quantity.cmp(&b.quantity).then_with(|| a.name.cmp(&b.name)));\n    rows\n}\n\n#[cfg(test)]\n#[test]\nfn reserved_stock_is_still_on_hand() {\n    let stock = [Item {\n        sku: \"B1\".into(),\n        name: \"Batteries\".into(),\n        quantity: 5,\n        reserved: 5,\n    }];\n    assert_eq!((total_quantity(&[]), unavailable_count(&[])), (0, 0));\n    assert_eq!((total_quantity(&stock), unavailable_count(&stock)), (5, 1));\n}\n"
+      }
+    ],
+    "completionExplanation": "Sorting by borrowed comparison keeps the ordering rule close to the sort call without cloning every String. That is usually the better API choice when the key is already stored in each item.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "function_signature",
+              "functionName": "sort_by_name",
+              "requiredSignatureIncludes": [
+                "&mut [Item]"
+              ]
+            },
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "sort_by"
+              ],
+              "forbiddenSnippets": [
+                ".clone()",
+                ".to_owned()",
+                ".to_string()"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

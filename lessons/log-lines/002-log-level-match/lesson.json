@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "id": "log-level-match-003",
+  "arcId": "log-lines",
+  "arcTitle": "Inspect log lines",
+  "order": 16,
+  "day": 2,
+  "arcLength": 5,
+  "title": "Map log levels with match",
+  "conceptId": "map-log-levels-with-match",
+  "difficulty": "easy",
+  "estimatedMinutes": 9,
+  "scenario": "An operations view sorts alert rows by log level, keeping routine info below warnings and errors.",
+  "instructions": "Keep the borrowed log entry and view code, then add LogLevel variants Info, Warn, and Error. Implement alert_priority with a match on level. Derive Debug, Clone, Copy, PartialEq, Eq for LogLevel. Return u8 priorities Info = 0, Warn = 1 and Error = 2. Add LogLevel::parse(&str) -> Option<Self> for exact INFO, WARN and ERROR strings. Return None otherwise.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Enums pair well with match because every known case can be handled directly."
+    },
+    {
+      "level": 2,
+      "body": "The alert_priority function should return 0 for Info, 1 for Warn, and 2 for Error."
+    },
+    {
+      "level": 3,
+      "body": "A match expression is clearer than string comparisons for typed log levels."
+    }
+  ],
+  "completionExplanation": "Pattern matching keeps the alert queue policy exhaustive and visible. Adding a new log level later will naturally point maintainers at this decision.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "enum_unit_variants",
+            "enumName": "LogLevel",
+            "requiredVariants": [
+              "Info",
+              "Warn",
+              "Error"
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "match "
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

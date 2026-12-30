@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 2,
+  "id": "share-movement-between-actions-and-routes-124",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 143,
+  "day": 29,
+  "arcLength": 53,
+  "title": "Group world operations by responsibility",
+  "conceptId": "share-movement-between-actions-and-routes",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The simulation service now has separate modules for control, loot and combat. Group the operations with their private helpers before adding navigation.",
+  "instructions": "Inside world move ActionError, ActionOutcome and move_actor to control beside submit. Move collect_loot from control into loot, and with_roll_seed into attack. Narrow claim_loot to private. Re-export the moved public types and keep existing behavior, including actor.relocate.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Move one impl at a time. Rust allows separate impl blocks for the same World."
+    },
+    {
+      "level": 2,
+      "body": "Import outcomes into control, ControllerId into loot and RollStream into attack. Leave the public API reachable from the crate root."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Putting each operation next to the data it consumes lets internal helpers stay private while callers continue using the same World methods.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              ".relocate(",
+              "fn claim_loot"
+            ],
+            "forbiddenSnippets": [
+              "pub(super) fn claim_loot",
+              "pub(crate) fn claim_loot",
+              "pub fn claim_loot",
+              "pub(in crate::world) fn claim_loot",
+              "pub(in super) fn claim_loot",
+              "pub(in crate) fn claim_loot"
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "Actor",
+            "methodName": "relocate",
+            "requiredSignatureIncludes": [
+              "&mut self",
+              "ActorId",
+              "Position",
+              "MovementOutcome"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

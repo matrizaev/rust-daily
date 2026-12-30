@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 2,
+  "id": "use-nonzerou16-for-port-representation-038",
+  "arcId": "host-port-config",
+  "arcTitle": "Load a service endpoint",
+  "order": 40,
+  "day": 1,
+  "arcLength": 8,
+  "title": "Use NonZeroU16 for Port representation",
+  "conceptId": "use-nonzerou16-for-port-representation",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "scenario": "A port of 0 is invalid for this application. The standard library NonZeroU16 lets the Port type store only non-zero values after construction.",
+  "instructions": "Import NonZeroU16 from std::num. Define a Port tuple struct wrapping std::num::NonZeroU16 privately. Expose Port::new(value: u16) -> Option<Self> and Port::value(&self) -> u16. Reject zero with None. Derive Debug, Clone, Copy, PartialEq, Eq for Port.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use a tuple struct: pub struct Port(NonZeroU16);"
+    },
+    {
+      "level": 2,
+      "body": "NonZeroU16::new(value) returns Option<NonZeroU16>. Map this into Port with .map(Self), then use get() in the accessor."
+    },
+    {
+      "level": 3,
+      "body": "A canonical solution wraps NonZeroU16 and exposes only intentional construction and read access."
+    }
+  ],
+  "completionExplanation": "Using NonZeroU16 moves the non-zero rule into the type representation after construction. Downstream code can trust Port values and does not need to repeat the zero check.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "tuple_struct_fields",
+            "structName": "Port",
+            "requiredTypes": [
+              "NonZeroU16"
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "Port",
+            "methodName": "new",
+            "requiredSignatureIncludes": [
+              "fn new",
+              "value: u16",
+              "Option<Self>"
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "Port",
+            "methodName": "value",
+            "requiredSignatureIncludes": [
+              "fn value",
+              "&self",
+              "u16"
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "NonZeroU16"
+            ],
+            "forbiddenSnippets": [
+              ".unwrap()",
+              ".expect(",
+              "panic!"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "port-direct-construction",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/port_direct_construction.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

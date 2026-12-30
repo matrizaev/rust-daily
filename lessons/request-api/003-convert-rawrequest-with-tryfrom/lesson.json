@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 2,
+  "id": "convert-rawrequest-with-tryfrom-031",
+  "arcId": "request-api",
+  "arcTitle": "Build an inventory request API",
+  "order": 33,
+  "day": 3,
+  "arcLength": 4,
+  "title": "Convert RawRequest with TryFrom",
+  "conceptId": "convert-rawrequest-with-tryfrom",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The inventory adapter receives partial request data from another layer. Convert it into Request only after validating method and path, while preserving an optional body, so incomplete input cannot reach transport.",
+  "instructions": "Define RawRequest with public method, path and body fields of type Option<String>. Implement TryFrom<RawRequest> for Request using RequestBuilder::build to check the required fields. Keep the optional body. Derive Debug, Clone, Copy, PartialEq, Eq for BuildError.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Build from the raw method and path first. Attach the body after validation succeeds."
+    },
+    {
+      "level": 2,
+      "body": "Set only the fields present on the input. Call build()? before assigning the optional body to the completed request."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "TryFrom turns partial inventory request data into a validated Request before transport. Its error type makes missing method or path explicit while preserving an optional body.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_trait_for_type",
+            "traitName": "TryFrom<RawRequest>",
+            "typeName": "Request"
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

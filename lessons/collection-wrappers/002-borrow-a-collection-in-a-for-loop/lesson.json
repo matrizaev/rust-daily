@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 2,
+  "id": "borrow-a-collection-in-a-for-loop-034",
+  "arcId": "collection-wrappers",
+  "arcTitle": "Iterate over order lines",
+  "order": 36,
+  "day": 2,
+  "arcLength": 5,
+  "title": "Borrow a collection in a for loop",
+  "conceptId": "borrow-a-collection-in-a-for-loop",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "For loops over &OrderLines should borrow each line instead of consuming the wrapper.",
+  "instructions": "Add OrderLines::iter(&self) -> std::slice::Iter<'_, OrderLine>. Keep as_slice so callers can choose either a slice or an iterator. Implement IntoIterator for &OrderLines, yielding &OrderLine values and delegating to OrderLines::iter.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part58_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part58_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "This implementation makes for line in &lines work."
+    },
+    {
+      "level": 2,
+      "body": "The item type should be a shared borrow."
+    },
+    {
+      "level": 3,
+      "body": "Delegate to self.iter() so the iterator logic stays in one place."
+    }
+  ],
+  "completionExplanation": "OrderLines now behaves like standard collections in borrowed for loops.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "IntoIterator",
+              "type Item"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

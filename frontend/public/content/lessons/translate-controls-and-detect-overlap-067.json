@@ -1,0 +1,40 @@
+{
+  "id": "translate-controls-and-detect-overlap-067",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Define Input with turn: Option<Turn>, thrust and fire flags. Give Turn Left and Right directions of -1 and 1 via direction(). Write circle_collide with two Vec2 centers and radii. Touching edges do not overlap. Derive Debug, Clone, Copy, Default for Input. Derive Debug, Clone, Copy, PartialEq, Eq for Turn. Use direction(self) -> f32 and circle_collide(a: Vec2, radius_a: f32, b: Vec2, radius_b: f32) -> bool.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "/// Minimal 2D vector (a stand-in for a math crate in this std-only arc).\n#[derive(Debug, Clone, Copy, PartialEq)]\npub struct Vec2 {\n    pub x: f32,\n    pub y: f32,\n}\n\nimpl Vec2 {\n    pub const ZERO: Self = Self::new(0.0, 0.0);\n\n    pub const fn new(x: f32, y: f32) -> Self {\n        Self { x, y }\n    }\n\n    pub fn length(self) -> f32 {\n        (self.x * self.x + self.y * self.y).sqrt()\n    }\n}\n\nimpl std::ops::Add for Vec2 {\n    type Output = Self;\n\n    fn add(self, other: Self) -> Self {\n        Self::new(self.x + other.x, self.y + other.y)\n    }\n}\n\nimpl std::ops::AddAssign for Vec2 {\n    fn add_assign(&mut self, other: Self) {\n        *self = *self + other;\n    }\n}\n\nimpl std::ops::Sub for Vec2 {\n    type Output = Self;\n\n    fn sub(self, other: Self) -> Self {\n        Self::new(self.x - other.x, self.y - other.y)\n    }\n}\n\nimpl std::ops::Mul<f32> for Vec2 {\n    type Output = Self;\n\n    fn mul(self, scalar: f32) -> Self {\n        Self::new(self.x * scalar, self.y * scalar)\n    }\n}\n\nimpl std::ops::MulAssign<f32> for Vec2 {\n    fn mul_assign(&mut self, scalar: f32) {\n        *self = *self * scalar;\n    }\n}\n\n/// The playfield in world units.\n#[derive(Debug, Clone, Copy, PartialEq)]\npub struct Screen {\n    width: f32,\n    height: f32,\n}\n\nimpl Screen {\n    pub const fn new(width: f32, height: f32) -> Self {\n        Self { width, height }\n    }\n\n    pub const fn width(self) -> f32 {\n        self.width\n    }\n\n    pub const fn height(self) -> f32 {\n        self.height\n    }\n\n    /// Center of the playfield.\n    pub const fn center(self) -> Vec2 {\n        Vec2::new(self.width / 2.0, self.height / 2.0)\n    }\n\n    /// Re-enter a position from the opposite edge.\n    pub fn wrap(self, mut pos: Vec2) -> Vec2 {\n        if !(0.0..=self.width).contains(&pos.x) {\n            pos.x = pos.x.rem_euclid(self.width);\n        }\n        if !(0.0..=self.height).contains(&pos.y) {\n            pos.y = pos.y.rem_euclid(self.height);\n        }\n        pos\n    }\n\n    /// Whether a point is on screen, edges included.\n    pub fn contains(self, pos: Vec2) -> bool {\n        pos.x >= 0.0 && pos.x <= self.width && pos.y >= 0.0 && pos.y <= self.height\n    }\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    assert!(Input::default().turn.is_none());\n    assert_eq!(Turn::Left.direction(), -1.0);\n    assert_eq!(Turn::Right.direction(), 1.0);\n    assert!(!circle_collide(Vec2::ZERO, 1.0, Vec2::new(3.0, 0.0), 2.0));\n    assert!(circle_collide(Vec2::ZERO, 1.0, Vec2::new(2.0, 0.0), 2.0));\n}\n\n#[test]\nfn controls_and_collision_use_both_axes() {\n    let Input { turn, thrust, fire } = Input::default();\n    assert!(turn.is_none() && !thrust && !fire);\n    assert!(!circle_collide(\n        Vec2::new(1., 1.),\n        2.,\n        Vec2::new(4., 5.),\n        3.\n    ));\n    assert!(circle_collide(\n        Vec2::new(1., 1.),\n        2.,\n        Vec2::new(4., 5.),\n        3.1\n    ));\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Compare the length of the position difference to the sum of radii."
+      },
+      {
+        "level": 2,
+        "body": "Subtract the two centers, take the length and compare with < so a tangent contact is excluded."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "/// Minimal 2D vector (a stand-in for a math crate in this std-only arc).\n#[derive(Debug, Clone, Copy, PartialEq)]\npub struct Vec2 {\n    pub x: f32,\n    pub y: f32,\n}\n\nimpl Vec2 {\n    pub const ZERO: Self = Self::new(0.0, 0.0);\n\n    pub const fn new(x: f32, y: f32) -> Self {\n        Self { x, y }\n    }\n\n    pub fn length(self) -> f32 {\n        (self.x * self.x + self.y * self.y).sqrt()\n    }\n}\n\nimpl std::ops::Add for Vec2 {\n    type Output = Self;\n\n    fn add(self, other: Self) -> Self {\n        Self::new(self.x + other.x, self.y + other.y)\n    }\n}\n\nimpl std::ops::AddAssign for Vec2 {\n    fn add_assign(&mut self, other: Self) {\n        *self = *self + other;\n    }\n}\n\nimpl std::ops::Sub for Vec2 {\n    type Output = Self;\n\n    fn sub(self, other: Self) -> Self {\n        Self::new(self.x - other.x, self.y - other.y)\n    }\n}\n\nimpl std::ops::Mul<f32> for Vec2 {\n    type Output = Self;\n\n    fn mul(self, scalar: f32) -> Self {\n        Self::new(self.x * scalar, self.y * scalar)\n    }\n}\n\nimpl std::ops::MulAssign<f32> for Vec2 {\n    fn mul_assign(&mut self, scalar: f32) {\n        *self = *self * scalar;\n    }\n}\n\n/// The playfield in world units.\n#[derive(Debug, Clone, Copy, PartialEq)]\npub struct Screen {\n    width: f32,\n    height: f32,\n}\n\nimpl Screen {\n    pub const fn new(width: f32, height: f32) -> Self {\n        Self { width, height }\n    }\n\n    pub const fn width(self) -> f32 {\n        self.width\n    }\n\n    pub const fn height(self) -> f32 {\n        self.height\n    }\n\n    /// Center of the playfield.\n    pub const fn center(self) -> Vec2 {\n        Vec2::new(self.width / 2.0, self.height / 2.0)\n    }\n\n    /// Re-enter a position from the opposite edge.\n    pub fn wrap(self, mut pos: Vec2) -> Vec2 {\n        if !(0.0..=self.width).contains(&pos.x) {\n            pos.x = pos.x.rem_euclid(self.width);\n        }\n        if !(0.0..=self.height).contains(&pos.y) {\n            pos.y = pos.y.rem_euclid(self.height);\n        }\n        pos\n    }\n\n    /// Whether a point is on screen, edges included.\n    pub fn contains(self, pos: Vec2) -> bool {\n        pos.x >= 0.0 && pos.x <= self.width && pos.y >= 0.0 && pos.y <= self.height\n    }\n}\n\n/// Per-frame player intent, translated from whatever input devices exist.\n#[derive(Debug, Clone, Copy, Default)]\npub struct Input {\n    pub turn: Option<Turn>,\n    pub thrust: bool,\n    pub fire: bool,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Turn {\n    Left,\n    Right,\n}\n\nimpl Turn {\n    /// Rotation direction on screen: +1 for right, -1 for left.\n    pub fn direction(self) -> f32 {\n        match self {\n            Turn::Left => -1.0,\n            Turn::Right => 1.0,\n        }\n    }\n}\n\n/// Circle-vs-circle overlap test.\npub fn circle_collide(a: Vec2, radius_a: f32, b: Vec2, radius_b: f32) -> bool {\n    (a - b).length() < radius_a + radius_b\n}\n"
+      }
+    ],
+    "completionExplanation": "One input record drives a frame. A strict distance comparison distinguishes a hit from a tangent.",
+    "validation": {
+      "mode": "backend-cargo-test",
+      "timeoutMs": 10000,
+      "dependencySet": "std"
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 2,
+  "id": "supersede-an-earlier-route-request-166",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 156,
+  "day": 42,
+  "arcLength": 53,
+  "title": "Supersede an earlier route request",
+  "conceptId": "supersede-an-earlier-route-request",
+  "difficulty": "advanced",
+  "estimatedMinutes": 10,
+  "scenario": "Two requests can leave the navigation service before the actor moves. Only the latest destination is current.",
+  "instructions": "Add route_revision: u64 starting at zero on Actor. Implement checked bump_route_revision returning Option<u64>. In world::navigation make create_route_request borrow &mut self. Increment after validation, mapping overflow to RouteRequestError::RevisionExhausted. Carry revision through RouteRequest, finish and RouteResult. In apply_route check generation before liveness, then reject a changed revision or origin as StaleRevision, replacing StaleOrigin. Preserve geometry checks.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Change the request and result fields together. The worker should pass the revision through without inspecting it."
+    },
+    {
+      "level": 2,
+      "body": "Get the actor mutably only when you need to reserve the revision. An invalid request must leave the counter untouched."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The counter distinguishes two requests from the same origin. An earlier reply cannot overwrite the latest destination.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

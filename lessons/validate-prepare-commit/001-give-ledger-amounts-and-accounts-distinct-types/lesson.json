@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 2,
+  "id": "give-ledger-amounts-and-accounts-distinct-types-081",
+  "arcId": "validate-prepare-commit",
+  "arcTitle": "Validate, prepare, then commit",
+  "order": 90,
+  "day": 1,
+  "arcLength": 10,
+  "title": "Give ledger amounts and accounts distinct types",
+  "conceptId": "give-ledger-amounts-and-accounts-distinct-types",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The transfer service receives account identifiers and amounts as integers. Mixing the two at a call site could send funds to the wrong account.",
+  "instructions": "Write AccountId(u32) with new and value, plus Money(u64) with from_cents and cents. Keep both fields private. Declare private account, request, preparation, commit and pipeline modules and re-export each public API with pub use name::*. Derive Debug, Clone, Copy, PartialEq, Eq, Hash for AccountId. Derive Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord for Money. These declarations connect the empty files for the five stages. Each will become editable while this root file stays read-only.",
+  "files": [
+    {
+      "path": "src/account.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/account.rs"
+    },
+    {
+      "path": "src/request.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/request.rs"
+    },
+    {
+      "path": "src/preparation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/preparation.rs"
+    },
+    {
+      "path": "src/commit.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/commit.rs"
+    },
+    {
+      "path": "src/pipeline.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/pipeline.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use separate tuple structs with const constructors. Each declared module starts empty."
+    },
+    {
+      "level": 2,
+      "body": "Keep each numeric field private. Declare every file with mod and re-export its public items at the crate root."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A transfer takes two identifiers and a monetary amount. Distinct types prevent a numeric amount being passed as an account ID.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "mod account;",
+              "mod request;",
+              "mod preparation;",
+              "mod commit;",
+              "mod pipeline;",
+              "pub use account::*",
+              "pub use request::*",
+              "pub use preparation::*",
+              "pub use commit::*",
+              "pub use pipeline::*"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

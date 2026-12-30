@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 2,
+  "id": "reject-duplicate-ledger-entries-082",
+  "arcId": "validate-prepare-commit",
+  "arcTitle": "Validate, prepare, then commit",
+  "order": 91,
+  "day": 2,
+  "arcLength": 10,
+  "title": "Reject duplicate ledger entries",
+  "conceptId": "reject-duplicate-ledger-entries",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "A duplicated account identifier in an import file during validation makes the starting balance ambiguous. Reject the entire ledger before accepting transfers.",
+  "instructions": "In src/account.rs, build an Account with id and balance accessible to sibling modules. Derive Debug, Clone, Copy, PartialEq and Eq for Account. Keep a Vec<Account> named accounts on Ledger visible to sibling modules. Implement Ledger::try_new over pairs of AccountId and Money, tracking seen IDs in a HashSet. Reject duplicate IDs with DuplicateAccount and its id getter. Add balance(id) -> Option<Money>. Derive Debug, Clone, Copy, PartialEq, Eq for DuplicateAccount. Derive Debug, Clone, PartialEq, Eq for Ledger.",
+  "files": [
+    {
+      "path": "src/account.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/account.rs"
+    },
+    {
+      "path": "src/request.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/request.rs"
+    },
+    {
+      "path": "src/preparation.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/preparation.rs"
+    },
+    {
+      "path": "src/commit.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/commit.rs"
+    },
+    {
+      "path": "src/pipeline.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/pipeline.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/storage.rs",
+      "role": "test",
+      "sourcePath": "tests/storage.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use a set during construction to detect repeats and retain the accounts in a vector."
+    },
+    {
+      "level": 2,
+      "body": "If insert into the ID set returns false, return the duplicate ID immediately. Preserve input order in the accounts vector."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The account service must have one balance per ID so later lookups cannot disagree about the transfer target.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

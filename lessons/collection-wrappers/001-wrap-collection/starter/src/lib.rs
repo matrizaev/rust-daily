@@ -1,1 +1,1 @@
-// TODO: wrap order lines in an API-owned collection type.
+// Wrap order lines behind a slice API

@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 2,
+  "id": "validate-a-private-email-address-046",
+  "arcId": "registration-input",
+  "arcTitle": "Validate registration input",
+  "order": 48,
+  "day": 1,
+  "arcLength": 6,
+  "title": "Validate a private email address",
+  "conceptId": "validate-a-private-email-address",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Registration requires an address. The service needs to report which part is missing.",
+  "instructions": "Define EmailAddress with a private String field value and as_str(&self) -> &str. Implement TryFrom<&str> with EmailValidationError. Reject empty text with Empty, no @ with MissingAt and an empty domain after the first @ with MissingDomain. Derive Debug, Clone, PartialEq, Eq for EmailAddress, EmailValidationError. This service only checks the stated rules. For example, @example.com has a domain and is accepted even with an empty local part.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part33_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part33_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Check emptiness first, then split_once and inspect the domain."
+    },
+    {
+      "level": 2,
+      "body": "Use split_once on the first @. A missing separator and an empty right side are two different failures."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A distinct MissingDomain variant keeps validation errors programmatic. Callers can match the exact case without parsing message text.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "enum_unit_variants",
+            "enumName": "EmailValidationError",
+            "requiredVariants": [
+              "Empty",
+              "MissingAt",
+              "MissingDomain"
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "MissingDomain"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "direct-field-construction",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "forbiddenDiagnostics": [
+              "has no field named"
+            ],
+            "sourcePath": "compile_fail/direct_field_construction.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

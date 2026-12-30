@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 2,
+  "id": "return-validation-errors-with-result-003",
+  "arcId": "config-service",
+  "arcTitle": "Configure a small service",
+  "order": 3,
+  "day": 3,
+  "arcLength": 4,
+  "title": "Return validation errors with Result",
+  "conceptId": "return-validation-errors-with-result",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "Configuration validation should explain what is wrong instead of returning a bare boolean.",
+  "instructions": "Keep the Config fields from earlier lessons, including use_tls and timeout_seconds. Add ConfigError variants EmptyServiceUrl and ZeroConnections. Add Config::validate(&self) -> Result<(), ConfigError>. Check the URL first. Return Ok(()) if both settings are valid. Derive Debug, Clone, Copy, PartialEq, Eq for ConfigError. Only the empty string counts as an empty URL. For an empty URL and zero connections, return EmptyServiceUrl.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Result<(), ConfigError> says success has no extra value, but failure is typed."
+    },
+    {
+      "level": 2,
+      "body": "Use one variant for an empty URL and one for zero connections."
+    },
+    {
+      "level": 3,
+      "body": "Return Ok(()) only after all validation checks pass."
+    }
+  ],
+  "completionExplanation": "Result gives callers a success or a specific reason for failure. That is more useful than a boolean once validation can fail in multiple ways.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "struct_fields",
+            "structName": "Config",
+            "requiredFields": [
+              {
+                "name": "service_url",
+                "typeIncludes": [
+                  "String"
+                ]
+              },
+              {
+                "name": "max_connections",
+                "typeIncludes": [
+                  "usize"
+                ]
+              },
+              {
+                "name": "use_tls",
+                "typeIncludes": [
+                  "bool"
+                ]
+              },
+              {
+                "name": "timeout_seconds",
+                "typeIncludes": [
+                  "Option",
+                  "u64"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "enum_unit_variants",
+            "enumName": "ConfigError",
+            "requiredVariants": [
+              "EmptyServiceUrl",
+              "ZeroConnections"
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "Config",
+            "methodName": "validate",
+            "requiredSignatureIncludes": [
+              "Result<(), ConfigError>"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

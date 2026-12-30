@@ -1,0 +1,100 @@
+{
+  "id": "convert-a-decimal-string-to-money-023",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Reuse decimal_parts. Implement TryFrom<&str> for Money. Assume the parsed amount is USD. Return specific MoneyParseError variants for empty input, invalid digits, too many decimal places, and overflow.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Currency {\n    Usd,\n    Eur,\n    Gbp,\n}\n\nimpl Currency {\n    pub fn code(self) -> &'static str {\n        match self {\n            Self::Usd => \"USD\",\n            Self::Eur => \"EUR\",\n            Self::Gbp => \"GBP\",\n        }\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Money {\n    amount: u64,\n    currency: Currency,\n}\n\nimpl Money {\n    pub fn new(amount: u64, currency: Currency) -> Self {\n        Self { amount, currency }\n    }\n\n    pub fn amount(&self) -> u64 {\n        self.amount\n    }\n\n    pub fn currency(&self) -> Currency {\n        self.currency\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum MoneyAddError {\n    CurrencyMismatch { left: Currency, right: Currency },\n    AmountOverflow,\n}\n\nimpl Money {\n    pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyAddError> {\n        if self.currency != rhs.currency {\n            return Err(MoneyAddError::CurrencyMismatch {\n                left: self.currency,\n                right: rhs.currency,\n            });\n        }\n\n        let amount = self\n            .amount\n            .checked_add(rhs.amount)\n            .ok_or(MoneyAddError::AmountOverflow)?;\n\n        Ok(Self {\n            amount,\n            currency: self.currency,\n        })\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum MoneyParseError {\n    Empty,\n    InvalidDigits,\n    TooManyDecimalPlaces,\n    AmountOverflow,\n}\n\npub fn decimal_parts(value: &str) -> Result<(u64, u64), MoneyParseError> {\n    if value.is_empty() {\n        return Err(MoneyParseError::Empty);\n    }\n    let (major, minor) = value.split_once('.').unwrap_or((value, \"00\"));\n    if minor.len() > 2 {\n        return Err(MoneyParseError::TooManyDecimalPlaces);\n    }\n    if major.is_empty() || minor.is_empty()\n        || !major.bytes().chain(minor.bytes()).all(|b| b.is_ascii_digit()) {\n        return Err(MoneyParseError::InvalidDigits);\n    }\n    let whole = major.parse().map_err(|_| MoneyParseError::AmountOverflow)?;\n    let cents: u64 = minor.parse().map_err(|_| MoneyParseError::InvalidDigits)?;\n    Ok((whole, if minor.len() == 1 { cents * 10 } else { cents }))\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{Currency, Money, MoneyParseError};\n\n#[test]\nfn parses_valid_decimals() {\n    assert_eq!(\n        Money::try_from(\"19.99\"),\n        Ok(Money::new(1999, Currency::Usd))\n    );\n    assert_eq!(Money::try_from(\"5\"), Ok(Money::new(500, Currency::Usd)));\n    assert_eq!(Money::try_from(\"5.2\"), Ok(Money::new(520, Currency::Usd)));\n}\n\n#[test]\nfn rejects_invalid_decimals() {\n    assert_eq!(Money::try_from(\"\"), Err(MoneyParseError::Empty));\n    assert_eq!(Money::try_from(\"abc\"), Err(MoneyParseError::InvalidDigits));\n    assert_eq!(Money::try_from(\"12.\"), Err(MoneyParseError::InvalidDigits));\n    assert_eq!(\n        Money::try_from(\"12.3.4\"),\n        Err(MoneyParseError::TooManyDecimalPlaces)\n    );\n    assert_eq!(\n        Money::try_from(\"12.345\"),\n        Err(MoneyParseError::TooManyDecimalPlaces)\n    );\n}\n\n#[test]\nfn rejects_amount_overflow() {\n    assert_eq!(\n        Money::try_from(\"18446744073709551615.00\"),\n        Err(MoneyParseError::AmountOverflow)\n    );\n}\n\n#[test]\nfn accepts_the_highest_representable_amount() {\n    assert_eq!(\n        Money::try_from(\"184467440737095516.15\"),\n        Ok(Money::new(u64::MAX, Currency::Usd))\n    );\n}\n"
+      },
+      {
+        "path": "tests/behavior.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    assert_eq!(Money::try_from(\"184467440737095516.16\"),Err(MoneyParseError::AmountOverflow));\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Use checked_mul followed by checked_add. Both failures represent AmountOverflow."
+      },
+      {
+        "level": 2,
+        "body": "Scale whole dollars by 100, add the fractional cents and turn either None into AmountOverflow before calling Money::new."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Currency {\n    Usd,\n    Eur,\n    Gbp,\n}\n\nimpl Currency {\n    pub fn code(self) -> &'static str {\n        match self {\n            Self::Usd => \"USD\",\n            Self::Eur => \"EUR\",\n            Self::Gbp => \"GBP\",\n        }\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Money {\n    amount: u64,\n    currency: Currency,\n}\n\nimpl Money {\n    pub fn new(amount: u64, currency: Currency) -> Self {\n        Self { amount, currency }\n    }\n\n    pub fn amount(&self) -> u64 {\n        self.amount\n    }\n\n    pub fn currency(&self) -> Currency {\n        self.currency\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum MoneyAddError {\n    CurrencyMismatch { left: Currency, right: Currency },\n    AmountOverflow,\n}\n\nimpl Money {\n    pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyAddError> {\n        if self.currency != rhs.currency {\n            return Err(MoneyAddError::CurrencyMismatch {\n                left: self.currency,\n                right: rhs.currency,\n            });\n        }\n\n        let amount = self\n            .amount\n            .checked_add(rhs.amount)\n            .ok_or(MoneyAddError::AmountOverflow)?;\n\n        Ok(Self {\n            amount,\n            currency: self.currency,\n        })\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum MoneyParseError {\n    Empty,\n    InvalidDigits,\n    TooManyDecimalPlaces,\n    AmountOverflow,\n}\n\npub fn decimal_parts(value: &str) -> Result<(u64, u64), MoneyParseError> {\n    if value.is_empty() {\n        return Err(MoneyParseError::Empty);\n    }\n    let (major, minor) = value.split_once('.').unwrap_or((value, \"00\"));\n    if minor.len() > 2 {\n        return Err(MoneyParseError::TooManyDecimalPlaces);\n    }\n    if major.is_empty() || minor.is_empty()\n        || !major.bytes().chain(minor.bytes()).all(|b| b.is_ascii_digit()) {\n        return Err(MoneyParseError::InvalidDigits);\n    }\n    let whole = major.parse().map_err(|_| MoneyParseError::AmountOverflow)?;\n    let cents: u64 = minor.parse().map_err(|_| MoneyParseError::InvalidDigits)?;\n    Ok((whole, if minor.len() == 1 { cents * 10 } else { cents }))\n}\n\nimpl TryFrom<&str> for Money {\n    type Error = MoneyParseError;\n\n    fn try_from(value: &str) -> Result<Self, Self::Error> {\n        let (major, minor) = decimal_parts(value)?;\n        let amount = major.checked_mul(100)\n            .and_then(|base| base.checked_add(minor))\n            .ok_or(MoneyParseError::AmountOverflow)?;\n        Ok(Self::new(amount, Currency::Usd))\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "Parsing money through TryFrom gives callers a standard fallible conversion API. Using integer minor units and checked arithmetic avoids floating-point rounding, overflow surprises, and panics.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "impl_trait_for_type",
+              "traitName": "TryFrom<&str>",
+              "typeName": "Money"
+            },
+            {
+              "type": "enum_unit_variants",
+              "enumName": "MoneyParseError",
+              "requiredVariants": [
+                "Empty",
+                "InvalidDigits",
+                "TooManyDecimalPlaces",
+                "AmountOverflow"
+              ]
+            },
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "fn try_from"
+              ],
+              "forbiddenSnippets": [
+                ".unwrap()",
+                ".expect(",
+                "panic!"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        },
+        {
+          "mode": "backend-compile-fail",
+          "timeoutMs": 10000,
+          "dependencySet": "std",
+          "cases": [
+            {
+              "name": "money-direct-fields",
+              "expectedDiagnostics": [
+                "private"
+              ],
+              "forbiddenDiagnostics": [
+                "has no field named"
+              ],
+              "path": "compile_fail/money_direct_fields.rs",
+              "content": "use rust_daily_lesson::{Currency, Money};\n\nfn main() {\n    let _ = Money { amount: 500, currency: Currency::Usd };\n}\n"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

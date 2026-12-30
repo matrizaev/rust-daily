@@ -1,0 +1,1 @@
+The port is justified by a second way to perform the same submission. A static parameter lets direct callers reuse the existing inline implementation or supply another without involving a box or exposing internals.

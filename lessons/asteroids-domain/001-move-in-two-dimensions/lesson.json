@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "id": "move-in-two-dimensions-065",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 69,
+  "day": 1,
+  "arcLength": 21,
+  "title": "Move in two dimensions",
+  "conceptId": "move-in-two-dimensions",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "scenario": "The movement system combines a position with a velocity scaled by elapsed seconds. Both use the same two coordinates.",
+  "instructions": "Build Vec2 with public x and y of type f32, ZERO, const fn new and length. Implement Add, AddAssign, Sub, Mul<f32> and MulAssign<f32> componentwise. Derive Debug, Clone, Copy, PartialEq for Vec2. For example Vec2::new(3.0, 4.0) * 2.0 gives (6, 8).",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use a square root for length. Delegate compound assignments to existing operators."
+    },
+    {
+      "level": 2,
+      "body": "Use x*x + y*y under the square root. For AddAssign or MulAssign, assign the result of the corresponding value operation back to *self."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The simulation updates position by adding velocity scaled by elapsed seconds. A vector keeps both coordinates together.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,1 @@
+Combat emits a separate defeat fact for a lethal hit. The client turns the damage fact into a health update and the defeat fact into one notification. This keeps the rule for deciding defeat in combat.

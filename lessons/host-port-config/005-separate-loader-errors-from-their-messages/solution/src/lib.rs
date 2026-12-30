@@ -1,0 +1,128 @@
+use std::num::NonZeroU16;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Port(NonZeroU16);
+
+impl Port {
+    pub fn new(value: u16) -> Option<Self> {
+        NonZeroU16::new(value).map(Self)
+    }
+
+    pub fn value(&self) -> u16 {
+        self.0.get()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostValidationError {
+    Empty,
+    InvalidCharacters,
+}
+
+fn validate_host(value: &str) -> Result<(), HostValidationError> {
+    if value.is_empty() {
+        return Err(HostValidationError::Empty);
+    }
+
+    if value.contains(char::is_whitespace) {
+        return Err(HostValidationError::InvalidCharacters);
+    }
+
+    Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Host(String);
+
+impl Host {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<&str> for Host {
+    type Error = HostValidationError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        validate_host(value)?;
+
+        Ok(Self(value.to_owned()))
+    }
+}
+
+impl TryFrom<String> for Host {
+    type Error = HostValidationError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        validate_host(value.as_str())?;
+
+        Ok(Self(value))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Endpoint {
+    host: Host,
+    port: Port,
+}
+
+impl Endpoint {
+    pub fn new(host: Host, port: Port) -> Self {
+        Self { host, port }
+    }
+
+    pub fn host(&self) -> &Host {
+        &self.host
+    }
+
+    pub fn port(&self) -> Port {
+        self.port
+    }
+}
+
+impl Port {
+    pub const LOCAL_DEVELOPMENT: Self = Self(match NonZeroU16::new(8080) {
+        Some(port) => port,
+        None => NonZeroU16::MIN,
+    });
+}
+
+impl Host {
+    pub fn localhost() -> Self {
+        Self("localhost".to_owned())
+    }
+}
+
+impl Default for Endpoint {
+    fn default() -> Self {
+        Self::new(Host::localhost(), Port::LOCAL_DEVELOPMENT)
+    }
+}
+
+impl std::fmt::Display for Endpoint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}:{}", self.host().as_str(), self.port().value())
+    }
+}
+
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum ConfigLoadError {
+    #[error("missing APP_PORT")]
+    MissingEnvironment,
+    #[error("invalid APP_PORT")]
+    InvalidPort,
+    #[error("failed to read config file")]
+    FileRead,
+}
+
+impl ConfigLoadError {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::MissingEnvironment => "missing_environment",
+            Self::InvalidPort => "invalid_port",
+            Self::FileRead => "file_read",
+        }
+    }
+}

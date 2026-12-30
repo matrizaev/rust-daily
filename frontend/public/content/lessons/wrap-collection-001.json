@@ -2,17 +2,17 @@
   "id": "wrap-collection-001",
   "schemaVersion": 2,
   "detail": {
-    "instructions": "Define OrderLines with a private Vec<OrderLine>, a constructor, len, is_empty, and as_slice so callers can inspect lines without taking ownership of the Vec.",
+    "instructions": "Define a public OrderLine with public sku: String and quantity: u32. Define OrderLines with a private lines: Vec<OrderLine> field and public new(lines: Vec<OrderLine>) -> Self, len(&self) -> usize, is_empty(&self) -> bool, and as_slice(&self) -> &[OrderLine] methods so callers can inspect lines without taking ownership of the Vec. Derive Debug, Clone, PartialEq, Eq for OrderLine, OrderLines.",
     "files": [
       {
         "path": "src/lib.rs",
         "role": "editable",
-        "content": "// TODO: wrap order lines in an API-owned collection type.\n"
+        "content": "// Wrap order lines behind a slice API\n"
       },
       {
         "path": "tests/public.rs",
         "role": "test",
-        "content": "use rust_daily_lesson::{OrderLine, OrderLines};\n\n#[test]\nfn exposes_lines_as_slice_without_moving_vec() {\n    let lines = OrderLines::new(vec![OrderLine { sku: \"A\".to_owned(), quantity: 2 }]);\n\n    assert_eq!(lines.len(), 1);\n    assert!(!lines.is_empty());\n    assert_eq!(lines.as_slice()[0].sku, \"A\");\n}\n"
+        "content": "use rust_daily_lesson::{OrderLine, OrderLines};\n\n#[test]\nfn exposes_lines_as_slice_without_moving_vec() {\n    let lines = OrderLines::new(vec![OrderLine {\n        sku: \"A\".to_owned(),\n        quantity: 2,\n    }]);\n\n    assert_eq!(lines.len(), 1);\n    assert!(!lines.is_empty());\n    assert_eq!(lines.as_slice()[0].sku, \"A\");\n}\n\n#[test]\nfn exposes_an_empty_slice_for_no_lines() {\n    let lines = OrderLines::new(Vec::new());\n    assert!(lines.is_empty());\n    assert_eq!(lines.len(), 0);\n    assert!(lines.as_slice().is_empty());\n}\n"
       }
     ],
     "hints": [
@@ -65,6 +65,24 @@
           "mode": "backend-cargo-test",
           "timeoutMs": 10000,
           "dependencySet": "std"
+        },
+        {
+          "mode": "backend-compile-fail",
+          "timeoutMs": 10000,
+          "dependencySet": "std",
+          "cases": [
+            {
+              "name": "orderlines-direct-fields",
+              "expectedDiagnostics": [
+                "private"
+              ],
+              "forbiddenDiagnostics": [
+                "has no field named"
+              ],
+              "path": "compile_fail/orderlines_direct_fields.rs",
+              "content": "use rust_daily_lesson::OrderLines;\n\nfn main() {\n    let _ = OrderLines { lines: Vec::new() };\n}\n"
+            }
+          ]
         }
       ]
     }

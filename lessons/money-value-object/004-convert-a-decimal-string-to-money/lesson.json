@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 2,
+  "id": "convert-a-decimal-string-to-money-023",
+  "arcId": "money-value-object",
+  "arcTitle": "Money and pricing",
+  "order": 23,
+  "day": 4,
+  "arcLength": 11,
+  "title": "Convert a decimal string to Money",
+  "conceptId": "convert-a-decimal-string-to-money",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Forms pass prices as decimal strings such as \"19.99\". To avoid float rounding bugs, parse those strings into integer minor units with explicit errors and checked arithmetic.",
+  "instructions": "Reuse decimal_parts. Implement TryFrom<&str> for Money. Assume the parsed amount is USD. Return specific MoneyParseError variants for empty input, invalid digits, too many decimal places, and overflow.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use checked_mul followed by checked_add. Both failures represent AmountOverflow."
+    },
+    {
+      "level": 2,
+      "body": "Scale whole dollars by 100, add the fractional cents and turn either None into AmountOverflow before calling Money::new."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Parsing money through TryFrom gives callers a standard fallible conversion API. Using integer minor units and checked arithmetic avoids floating-point rounding, overflow surprises, and panics.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_trait_for_type",
+            "traitName": "TryFrom<&str>",
+            "typeName": "Money"
+          },
+          {
+            "type": "enum_unit_variants",
+            "enumName": "MoneyParseError",
+            "requiredVariants": [
+              "Empty",
+              "InvalidDigits",
+              "TooManyDecimalPlaces",
+              "AmountOverflow"
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "fn try_from"
+            ],
+            "forbiddenSnippets": [
+              ".unwrap()",
+              ".expect(",
+              "panic!"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "money-direct-fields",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "forbiddenDiagnostics": [
+              "has no field named"
+            ],
+            "sourcePath": "compile_fail/money_direct_fields.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

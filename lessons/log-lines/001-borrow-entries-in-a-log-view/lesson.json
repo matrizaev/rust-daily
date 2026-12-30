@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 2,
+  "id": "borrow-entries-in-a-log-view-015",
+  "arcId": "log-lines",
+  "arcTitle": "Inspect log lines",
+  "order": 15,
+  "day": 1,
+  "arcLength": 5,
+  "title": "Borrow entries in a log view",
+  "conceptId": "borrow-entries-in-a-log-view",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "A log viewer groups borrowed entries into a view that must never outlive its input buffer.",
+  "instructions": "Define LogEntry<'a> with borrowed level: &'a str and message: &'a str fields. Define LogView<'a> with entries: &'a [LogEntry<'a>]. Derive Debug, Clone, Copy, PartialEq, Eq for LogEntry, LogView. Expose both structs and their fields. Add LogView::first_message(&self, level: &str) -> Option<&'a str> returning the first exact level match from the borrowed entries.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part21_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part21_public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The view borrows the slice, so the field starts with &'a."
+    },
+    {
+      "level": 2,
+      "body": "The entries inside the slice also carry the same lifetime."
+    },
+    {
+      "level": 3,
+      "body": "This is a view type, not an owning collection."
+    }
+  ],
+  "completionExplanation": "The view type captures the relationship between the borrowed slice and the borrowed text inside each entry. The lifetime keeps those references tied together.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "struct_fields",
+            "structName": "LogView",
+            "requiredFields": [
+              {
+                "name": "entries",
+                "typeIncludes": [
+                  "&",
+                  "[LogEntry"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

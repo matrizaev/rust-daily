@@ -59,6 +59,19 @@ generated lesson JSON directly as the source of truth. A lesson may compile a
 multi-file project snapshot, but it must expose exactly one editable artifact.
 All other project files should be read-only context or tests.
 
+Learners must write every new piece of application code. Authors may supply
+tests, but each lesson must explicitly ask learners to implement every change
+its reference solution introduces.
+
+- Start a new project or source file with only a prompt comment.
+- For a continuing project, copy the previous lesson's complete authored
+  reference solution into the starter. Never use the learner's submission.
+  Preserve every existing application file exactly, including read-only files,
+  even when the editable file changes or the project continues into a new arc.
+- Compare each starter with the preceding reference project during review.
+  If a lesson needs code learners haven't written yet, have them write it in
+  that lesson or add a prerequisite lesson first.
+
 Lessons should mimic plausible work a Rust engineer might encounter in a real
 project. Avoid contrived data shapes, throwaway helper APIs, tuple/string maps,
 or toy workflows that exist only to demonstrate syntax. Prefer scenarios around

@@ -1,0 +1,1 @@
+The owning view conveys exactly one additional fact without widening the opponent view. Building both views from one borrowed lookup each keeps the snapshot detached without repeatedly querying authoritative state.

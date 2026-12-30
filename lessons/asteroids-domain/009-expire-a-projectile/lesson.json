@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 2,
+  "id": "expire-a-projectile-073",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 77,
+  "day": 9,
+  "arcLength": 21,
+  "title": "Expire a projectile",
+  "conceptId": "expire-a-projectile",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "A projectile may reach the edge of the screen before its lifetime expires. The collision system needs a signal to remove it in either case.",
+  "instructions": "In src/domain/weapon.rs, implement Bullet::new(position, velocity, remaining), position and update(dt, screen) -> bool. Move by velocity times seconds and return false at expiry or outside the screen. Do not wrap. Derive Debug, Clone, Copy for Bullet.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Subtract elapsed time with saturating_sub before testing for expiry."
+    },
+    {
+      "level": 2,
+      "body": "Apply motion with dt.as_secs_f32(). After decreasing remaining time, require both a positive lifetime and screen.contains(position)."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Projectile lifetime and position jointly determine whether it survives the frame.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

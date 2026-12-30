@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 2,
+  "id": "bound-the-discount-on-a-price-025",
+  "arcId": "money-value-object",
+  "arcTitle": "Money and pricing",
+  "order": 26,
+  "day": 7,
+  "arcLength": 11,
+  "title": "Bound the discount on a price",
+  "conceptId": "bound-the-discount-on-a-price",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "scenario": "A pricing service must calculate the discount on any price in minor units, including the largest amount the system accepts.",
+  "instructions": "Add Money::discount(self, rate: Percentage) -> Self. Return the discount amount rounded down to whole cents in the same currency. A 50% discount on 51 cents is 25 cents. Handle u64::MAX safely and add a unit test for a 100% discount on that amount.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Multiplying the full amount by the rate may overflow even when the discount fits."
+    },
+    {
+      "level": 2,
+      "body": "Use (amount / 100) * rate for whole hundreds and (amount % 100) * rate / 100 for the remainder."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Dividing into hundreds and a remainder before scaling keeps each product in range. Only the remainder needs rounding.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "fn discount",
+              "#[test]",
+              "u64::MAX"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "percentage-direct-construction",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/percentage_direct_construction.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

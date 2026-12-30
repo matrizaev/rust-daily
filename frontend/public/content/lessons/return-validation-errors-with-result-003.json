@@ -1,0 +1,103 @@
+{
+  "id": "return-validation-errors-with-result-003",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Keep the Config fields from earlier lessons, including use_tls and timeout_seconds. Add ConfigError variants EmptyServiceUrl and ZeroConnections. Add Config::validate(&self) -> Result<(), ConfigError>. Check the URL first. Return Ok(()) if both settings are valid. Derive Debug, Clone, Copy, PartialEq, Eq for ConfigError. Only the empty string counts as an empty URL. For an empty URL and zero connections, return EmptyServiceUrl.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Config {\n    pub service_url: String,\n    pub max_connections: usize,\n    pub use_tls: bool,\n    pub timeout_seconds: Option<u64>,\n}\n\nimpl Default for Config {\n    fn default() -> Self {\n        Self {\n            service_url: \"http://localhost:8080\".to_owned(),\n            max_connections: 32,\n            use_tls: false,\n            timeout_seconds: None,\n        }\n    }\n}\n\nimpl Config {\n    pub fn with_timeout(mut self, seconds: u64) -> Self {\n        self.timeout_seconds = Some(seconds);\n        self\n    }\n\n    pub fn with_service_url(mut self, service_url: impl Into<String>) -> Self {\n        self.service_url = service_url.into();\n        self\n    }\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{Config, ConfigError};\n\n#[test]\nfn validate_reports_specific_failures() {\n    assert_eq!(\n        Config {\n            service_url: String::new(),\n            max_connections: 8,\n            use_tls: true,\n            timeout_seconds: Some(30),\n        }\n        .validate(),\n        Err(ConfigError::EmptyServiceUrl)\n    );\n    assert_eq!(\n        Config {\n            service_url: \"https://api.example.com\".to_owned(),\n            max_connections: 0,\n            use_tls: true,\n            timeout_seconds: Some(30),\n        }\n        .validate(),\n        Err(ConfigError::ZeroConnections)\n    );\n}\n\n#[test]\nfn validate_accepts_valid_config_with_timeout() {\n    assert_eq!(\n        Config {\n            service_url: \"https://api.example.com\".to_owned(),\n            max_connections: 8,\n            use_tls: true,\n            timeout_seconds: Some(30),\n        }\n        .validate(),\n        Ok(())\n    );\n}\n"
+      },
+      {
+        "path": "tests/behavior.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    let c = Config {\n        service_url: String::new(),\n        max_connections: 0,\n        ..Config::default()\n    };\n    assert_eq!(c.validate(), Err(ConfigError::EmptyServiceUrl));\n}\n\n#[test]\nfn nonempty_url_does_not_require_trimming() {\n    assert_eq!(Config::default().with_service_url(\" \").validate(), Ok(()));\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Result<(), ConfigError> says success has no extra value, but failure is typed."
+      },
+      {
+        "level": 2,
+        "body": "Use one variant for an empty URL and one for zero connections."
+      },
+      {
+        "level": 3,
+        "body": "Return Ok(()) only after all validation checks pass.",
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Config {\n    pub service_url: String,\n    pub max_connections: usize,\n    pub use_tls: bool,\n    pub timeout_seconds: Option<u64>,\n}\n\nimpl Default for Config {\n    fn default() -> Self {\n        Self {\n            service_url: \"http://localhost:8080\".to_owned(),\n            max_connections: 32,\n            use_tls: false,\n            timeout_seconds: None,\n        }\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ConfigError {\n    EmptyServiceUrl,\n    ZeroConnections,\n}\n\nimpl Config {\n    pub fn with_timeout(mut self, seconds: u64) -> Self {\n        self.timeout_seconds = Some(seconds);\n        self\n    }\n\n    pub fn with_service_url(mut self, service_url: impl Into<String>) -> Self {\n        self.service_url = service_url.into();\n        self\n    }\n\n    pub fn validate(&self) -> Result<(), ConfigError> {\n        if self.service_url.is_empty() {\n            return Err(ConfigError::EmptyServiceUrl);\n        }\n\n        if self.max_connections == 0 {\n            return Err(ConfigError::ZeroConnections);\n        }\n\n        Ok(())\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "Result gives callers a success or a specific reason for failure. That is more useful than a boolean once validation can fail in multiple ways.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "struct_fields",
+              "structName": "Config",
+              "requiredFields": [
+                {
+                  "name": "service_url",
+                  "typeIncludes": [
+                    "String"
+                  ]
+                },
+                {
+                  "name": "max_connections",
+                  "typeIncludes": [
+                    "usize"
+                  ]
+                },
+                {
+                  "name": "use_tls",
+                  "typeIncludes": [
+                    "bool"
+                  ]
+                },
+                {
+                  "name": "timeout_seconds",
+                  "typeIncludes": [
+                    "Option",
+                    "u64"
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "enum_unit_variants",
+              "enumName": "ConfigError",
+              "requiredVariants": [
+                "EmptyServiceUrl",
+                "ZeroConnections"
+              ]
+            },
+            {
+              "type": "impl_method",
+              "implFor": "Config",
+              "methodName": "validate",
+              "requiredSignatureIncludes": [
+                "Result<(), ConfigError>"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

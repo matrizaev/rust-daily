@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "id": "locate-admitted-actors-on-the-grid-159",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 118,
+  "day": 4,
+  "arcLength": 53,
+  "title": "Locate admitted actors on the grid",
+  "conceptId": "locate-admitted-actors-on-the-grid",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "scenario": "Simulation clients need a read-only position query before they can send movement input.",
+  "instructions": "Define Position with public i16 x and y. Derive Debug, Clone, Copy, PartialEq and Eq. Store position in ActorSetup and Actor at admission. Give the parent module read access to Actor, its life and position and World::actor(id) -> Option<&Actor>. Use it in life_of and a public position(id) -> Option<Position>.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Keep the actor map private. Only the parent needs an actor reference."
+    },
+    {
+      "level": 2,
+      "body": "Use pub(super) for internal access. Map the borrowed actor to its copyable position for the public query."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A copied coordinate remains valid across future movement without exposing mutable actor storage.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

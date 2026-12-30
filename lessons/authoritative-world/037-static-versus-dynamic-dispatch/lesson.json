@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 2,
+  "id": "static-versus-dynamic-dispatch-132",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 151,
+  "day": 37,
+  "arcLength": 53,
+  "title": "Static versus dynamic dispatch",
+  "conceptId": "static-versus-dynamic-dispatch",
+  "difficulty": "advanced",
+  "estimatedMinutes": 9,
+  "scenario": "The host now supplies two planners: InlineNavigator computes immediately, and DeferredNavigator keeps one request for an external planner. Configuration selects between them after the program starts. The existing dispatch_route call needs to accept that selected worker without losing direct calls for concrete implementations. If the deferred mailbox is full, it returns the original request; worker selection must preserve that contract.",
+  "instructions": "In src/worker.rs, define WorkerMode::Inline and Deferred. Implement select_worker with a shared lifetime for the two mutable inputs and a borrowed &mut dyn NavigationWorker result. Preserve the caller’s ownership. Derive Debug, Clone, Copy, PartialEq, Eq for WorkerMode.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Only the configuration boundary needs to forget which worker type was selected."
+    },
+    {
+      "level": 2,
+      "body": "Borrow both workers for the returned lifetime and let each match arm coerce to the trait object. ?Sized removes the implicit Sized requirement in dispatch_route."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot."
+    }
+  ],
+  "completionExplanation": "The driver uses a borrowed trait object where the worker type is not statically known. The same generic dispatch operation still works with direct concrete calls. There is no allocation or change to the port’s responsibilities.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

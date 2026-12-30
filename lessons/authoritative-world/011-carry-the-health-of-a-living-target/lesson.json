@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 2,
+  "id": "carry-the-health-of-a-living-target-160",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 125,
+  "day": 11,
+  "arcLength": 53,
+  "title": "Carry the health of a living target",
+  "conceptId": "carry-the-health-of-a-living-target",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Combat validation needs to return the target health that damage calculation will use.",
+  "instructions": "In world::life add a crate-visible Debug, Clone, Copy LivingTarget with private NonZeroU16 health and a health() getter. Move after_damage onto LivingTarget as an instance method. Implement ActorLife::living_target(self) -> Option<LivingTarget>. In attack use that result to reject a defeated target, cap damage and compute the new life. Preserve current attack range.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Extract the positive health once when matching ActorLife."
+    },
+    {
+      "level": 2,
+      "body": "Move the old saturating arithmetic into after_damage(self, damage). The caller no longer passes a separate health argument."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The type carries the evidence that the target was living, so damage calculation needs no second match.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_method",
+            "implFor": "ActorLife",
+            "methodName": "living_target",
+            "requiredSignatureIncludes": [
+              "self",
+              "Option",
+              "LivingTarget"
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "LivingTarget",
+            "methodName": "after_damage",
+            "requiredSignatureIncludes": [
+              "self",
+              "NonZeroU16"
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "LivingTarget",
+            "methodName": "health",
+            "requiredSignatureIncludes": [
+              "NonZeroU16"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 2,
+  "id": "isolate-the-combat-rules-from-world-storage-163",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 137,
+  "day": 23,
+  "arcLength": 53,
+  "title": "Isolate the combat rules from world storage",
+  "conceptId": "isolate-the-combat-rules-from-world-storage",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "A simulation test should be able to exercise damage calculation without constructing a world.",
+  "instructions": "Move the life module contents, DamageFacts and damage_amount into an inline combat module at the crate root. Re-export its public types and functions. Redirect the world imports to combat and preserve all public behavior including cooldown and loot.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Move the life types as a group so the transition still has access to private fields."
+    },
+    {
+      "level": 2,
+      "body": "Use crate::combat::LivingTarget inside attack. Keep the public names reachable through pub use combat::*."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The world controls writes while the combat module owns the deterministic rules for damage and defeat.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "mod combat",
+              "pub use combat::*"
+            ],
+            "forbiddenSnippets": [
+              "mod life {"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

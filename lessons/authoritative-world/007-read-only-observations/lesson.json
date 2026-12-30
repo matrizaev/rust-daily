@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 2,
+  "id": "read-only-observations-107",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 121,
+  "day": 7,
+  "arcLength": 53,
+  "title": "Read-only observations",
+  "conceptId": "read-only-observations",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "scenario": "In the simulation service, a controller needs a snapshot it can retain after the simulation advances. Build it from the views you defined previously.",
+  "instructions": "In the observation module, use the existing view types. Implement World::observe to return Result<Observation, ObservationError>. Use actor_for to find the source or return UnknownController. Use the internal World::actor lookup once per participant; if a lookup fails, return UnknownActor with that participant’s ID. Dead actors are still observable. Fill OwnActor with its ID, position and ObservedLife; match ActorLife to copy the positive health or Dead. Fill VisibleActor with the target’s ID, position and Liveness only. Return values that remain valid without World.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Look up each actor once and copy only the fields allowed in its view."
+    },
+    {
+      "level": 2,
+      "body": "Look up the assigned ID first. Match the owner’s life to copy its health, then use is_alive() for the target."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The two DTOs make the direction of information flow explicit. Position and lifecycle are captured together; the observation cannot grant authority or follow later movement.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "observation-cannot-relocate",
+            "expectedDiagnostics": [
+              "no method named `relocate`"
+            ],
+            "sourcePath": "compile_fail/observation_cannot_relocate.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

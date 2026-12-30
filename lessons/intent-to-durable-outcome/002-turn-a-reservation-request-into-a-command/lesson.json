@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 2,
+  "id": "turn-a-reservation-request-into-a-command-089",
+  "arcId": "intent-to-durable-outcome",
+  "arcTitle": "Intent to durable outcome",
+  "order": 101,
+  "day": 2,
+  "arcLength": 15,
+  "title": "Turn a reservation request into a command",
+  "conceptId": "turn-a-reservation-request-into-a-command",
+  "difficulty": "advanced",
+  "estimatedMinutes": 8,
+  "scenario": "The reservation API receives a raw item and quantity. Policy code should only see a command that passed both checks.",
+  "instructions": "In domain define ReservationRequest with public item_id: i64 and quantity: u32. Implement TryFrom into private-field ReservationCommand. Check InvalidItemId before ZeroQuantity using ReservationRequestError. Add item_id and quantity getters. Derive Debug, Clone, Copy, PartialEq, Eq for ReservationRequest, ReservationRequestError, ReservationCommand.",
+  "files": [
+    {
+      "path": "src/application.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/application.rs"
+    },
+    {
+      "path": "src/adapter/reservation_response.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/adapter/reservation_response.rs"
+    },
+    {
+      "path": "src/infrastructure/controlled_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/controlled_repository.rs"
+    },
+    {
+      "path": "src/infrastructure/inventory_row.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/inventory_row.rs"
+    },
+    {
+      "path": "src/infrastructure/sqlite_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/sqlite_repository.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use ok_or to convert the two optional construction results."
+    },
+    {
+      "level": 2,
+      "body": "Create the item ID before converting the quantity. The first failed constructor determines the returned request error."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A checked command gives inventory policy input that already satisfies request-level rules.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

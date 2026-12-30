@@ -1,0 +1,69 @@
+{
+  "id": "select-priority-restock-notes-007",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Write priority_restock_notes(notes: &[String]) -> Vec<String>. Use a for loop over the notes, trim and lowercase each, and keep those containing urgent or stock in input order. Preserve duplicates.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Item {\n    pub sku: String,\n    pub name: String,\n    pub quantity: u32,\n    pub reserved: u32,\n}\n\npub fn available_names(items: &[Item]) -> Vec<&str> {\n    items\n        .iter()\n        .filter_map(|item| {\n            if item.quantity > item.reserved {\n                Some(item.name.as_str())\n            } else {\n                None\n            }\n        })\n        .collect()\n}\n\npub fn total_quantity(items: &[Item]) -> u64 {\n    items.iter().fold(0, |total, item| total + u64::from(item.quantity))\n}\n\npub fn unavailable_count(items: &[Item]) -> usize {\n    items.iter().filter(|item| item.quantity <= item.reserved).count()\n}\n\n#[cfg(test)]\n#[test]\nfn reserved_stock_is_still_on_hand() {\n    let stock = [Item {\n        sku: \"B1\".into(),\n        name: \"Batteries\".into(),\n        quantity: 5,\n        reserved: 5,\n    }];\n    assert_eq!((total_quantity(&[]), unavailable_count(&[])), (0, 0));\n    assert_eq!((total_quantity(&stock), unavailable_count(&stock)), (5, 1));\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::priority_restock_notes;\n\n#[test]\nfn keeps_restock_alert_notes_in_normalized_order() {\n    let notes = vec![\n        \"  URGENT restock batteries \".to_owned(),\n        \"\".to_owned(),\n        \"general reminder\".to_owned(),\n        \"low STOCK on cables\".to_owned(),\n    ];\n\n    assert_eq!(\n        priority_restock_notes(&notes),\n        vec![\n            \"urgent restock batteries\".to_owned(),\n            \"low stock on cables\".to_owned(),\n        ]\n    );\n}\n\n#[test]\nfn urgency_alone_is_enough() {\n    let notes = [\"  URGENT delivery \".to_owned()];\n    assert_eq!(priority_restock_notes(&notes), [\"urgent delivery\"]);\n}\n"
+      },
+      {
+        "path": "tests/behavior.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    let notes = [\" STOCK \".into(), \"stock\".into()];\n    assert_eq!(priority_restock_notes(&notes), [\"stock\", \"stock\"]);\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Normalize each note once before testing either keyword."
+      },
+      {
+        "level": 2,
+        "body": "Loop over borrowed strings. Push the normalized string once if either contains check succeeds."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Item {\n    pub sku: String,\n    pub name: String,\n    pub quantity: u32,\n    pub reserved: u32,\n}\n\npub fn available_names(items: &[Item]) -> Vec<&str> {\n    items\n        .iter()\n        .filter_map(|item| {\n            if item.quantity > item.reserved {\n                Some(item.name.as_str())\n            } else {\n                None\n            }\n        })\n        .collect()\n}\n\npub fn total_quantity(items: &[Item]) -> u64 {\n    items.iter().fold(0, |total, item| total + u64::from(item.quantity))\n}\n\npub fn unavailable_count(items: &[Item]) -> usize {\n    items.iter().filter(|item| item.quantity <= item.reserved).count()\n}\n\npub fn priority_restock_notes(notes: &[String]) -> Vec<String> {\n    let mut priority_notes = Vec::new();\n\n    for note in notes {\n        let normalized = note.trim().to_lowercase();\n        if normalized.is_empty() {\n            continue;\n        }\n\n        let mentions_urgent = normalized.contains(\"urgent\");\n        let mentions_stock = normalized.contains(\"stock\");\n        let is_restock_alert = mentions_urgent || mentions_stock;\n\n        if is_restock_alert {\n            priority_notes.push(normalized);\n        }\n    }\n\n    priority_notes\n}\n\n#[cfg(test)]\n#[test]\nfn reserved_stock_is_still_on_hand() {\n    let stock = [Item {\n        sku: \"B1\".into(),\n        name: \"Batteries\".into(),\n        quantity: 5,\n        reserved: 5,\n    }];\n    assert_eq!((total_quantity(&[]), unavailable_count(&[])), (0, 0));\n    assert_eq!((total_quantity(&stock), unavailable_count(&stock)), (5, 1));\n}\n"
+      }
+    ],
+    "completionExplanation": "Idiomatic Rust values clarity over using an iterator chain everywhere. The best shape is the one that makes the inventory rule easiest to verify during a review.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "function_signature",
+              "functionName": "priority_restock_notes",
+              "requiredSignatureIncludes": [
+                "Vec<String>"
+              ]
+            },
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "for "
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

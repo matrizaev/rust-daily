@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 2,
+  "id": "redact-secrets-before-they-reach-tracing-061",
+  "arcId": "structured-request-logging",
+  "arcTitle": "Trace registration requests",
+  "order": 65,
+  "day": 2,
+  "arcLength": 5,
+  "title": "Redact secrets before they reach tracing",
+  "conceptId": "redact-secrets-before-they-reach-tracing",
+  "difficulty": "medium",
+  "estimatedMinutes": 7,
+  "scenario": "Authentication and registration share request tracing. A credential must never appear in a captured event.",
+  "instructions": "Define Secret as a borrowed wrapper and implement Display so it always writes [redacted]. Add log_authentication_attempt that records the Secret through its Display implementation. Derive Clone and Copy for Secret. Implement Debug to print exactly [redacted] too. Provide Secret::new(&str), is_empty(&self) and log_authentication_attempt(request_id: &str, secret: Secret). Use event_name = \"authentication.attempt\", request_id and secret fields.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Redaction should happen in the type, not at every call site."
+    },
+    {
+      "level": 2,
+      "body": "Store a borrow so logging does not clone sensitive data."
+    },
+    {
+      "level": 3,
+      "body": "Never expose the wrapped secret through Display or Debug output."
+    }
+  ],
+  "completionExplanation": "Sensitive values now have a logging-safe representation that prevents accidental plaintext formatting.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_trait_for_type",
+            "traitName": "std::fmt::Display",
+            "typeName": "Secret"
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "[redacted]",
+              "authentication.attempt"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

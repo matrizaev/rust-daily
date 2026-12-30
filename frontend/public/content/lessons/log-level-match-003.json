@@ -2,17 +2,22 @@
   "id": "log-level-match-003",
   "schemaVersion": 2,
   "detail": {
-    "instructions": "Keep the borrowed log entry and view code, then add LogLevel variants Info, Warn, and Error. Implement alert_priority with a match on level.",
+    "instructions": "Keep the borrowed log entry and view code, then add LogLevel variants Info, Warn, and Error. Implement alert_priority with a match on level. Derive Debug, Clone, Copy, PartialEq, Eq for LogLevel. Return u8 priorities Info = 0, Warn = 1 and Error = 2. Add LogLevel::parse(&str) -> Option<Self> for exact INFO, WARN and ERROR strings. Return None otherwise.",
     "files": [
       {
         "path": "src/lib.rs",
         "role": "editable",
-        "content": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogView<'a> {\n    pub entries: &'a [LogEntry<'a>],\n}\n\n// Continue from the previous lesson.\n// TODO: add the supported log levels.\n// TODO: map Info, Warn, and Error to alert queue priority values.\n"
+        "content": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogView<'a> {\n    pub entries: &'a [LogEntry<'a>],\n}\n\nimpl<'a> LogView<'a> {\n    pub fn first_message(&self, level: &str) -> Option<&'a str> {\n        self.entries.iter().find(|entry| entry.level == level).map(|entry| entry.message)\n    }\n}\n"
       },
       {
         "path": "tests/public.rs",
         "role": "test",
-        "content": "use rust_daily_lesson::{alert_priority, LogLevel};\n\n#[test]\nfn maps_log_levels_to_alert_priority() {\n    assert_eq!(alert_priority(LogLevel::Info), 0);\n    assert_eq!(alert_priority(LogLevel::Warn), 1);\n    assert_eq!(alert_priority(LogLevel::Error), 2);\n}\n"
+        "content": "use rust_daily_lesson::{alert_priority, LogLevel};\n\n#[test]\nfn maps_log_levels_to_alert_priority() {\n    assert_eq!(alert_priority(LogLevel::Info), 0u8);\n    assert_eq!(alert_priority(LogLevel::Warn), 1);\n    assert_eq!(alert_priority(LogLevel::Error), 2);\n}\n"
+      },
+      {
+        "role": "test",
+        "path": "tests/contract.rs",
+        "content": "use rust_daily_lesson::*;\n#[test]\nfn contract() {\n    for (s, p) in [(\"INFO\", 0), (\"WARN\", 1), (\"ERROR\", 2)] {\n        assert_eq!(LogLevel::parse(s).map(alert_priority), Some(p));\n    }\n    for input in [\"debug\", \"info\", \" Warn \", \"ERROR \"] {\n        assert_eq!(LogLevel::parse(input), None);\n    }\n}\n"
       }
     ],
     "hints": [
@@ -27,7 +32,7 @@
       {
         "level": 3,
         "body": "A match expression is clearer than string comparisons for typed log levels.",
-        "solutionCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogView<'a> {\n    pub entries: &'a [LogEntry<'a>],\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum LogLevel {\n    Info,\n    Warn,\n    Error,\n}\n\npub fn alert_priority(level: LogLevel) -> u8 {\n    match level {\n        LogLevel::Info => 0,\n        LogLevel::Warn => 1,\n        LogLevel::Error => 2,\n    }\n}\n"
+        "solutionCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogView<'a> {\n    pub entries: &'a [LogEntry<'a>],\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum LogLevel {\n    Info,\n    Warn,\n    Error,\n}\n\npub fn alert_priority(level: LogLevel) -> u8 {\n    match level {\n        LogLevel::Info => 0,\n        LogLevel::Warn => 1,\n        LogLevel::Error => 2,\n    }\n}\n\nimpl<'a> LogView<'a> {\n    pub fn first_message(&self, level: &str) -> Option<&'a str> {\n        self.entries.iter().find(|entry| entry.level == level).map(|entry| entry.message)\n    }\n}\n\nimpl LogLevel {\n    pub fn parse(level: &str) -> Option<Self> {\n        match level {\n            \"INFO\" => Some(Self::Info),\n            \"WARN\" => Some(Self::Warn),\n            \"ERROR\" => Some(Self::Error),\n            _ => None,\n        }\n    }\n}\n"
       }
     ],
     "completionExplanation": "Pattern matching keeps the alert queue policy exhaustive and visible. Adding a new log level later will naturally point maintainers at this decision.",
@@ -50,8 +55,7 @@
             {
               "type": "source_includes",
               "requiredSnippets": [
-                "pub fn alert_priority",
-                "match level"
+                "match "
               ]
             }
           ]

@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "id": "express-consequences-as-values-118",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 135,
+  "day": 21,
+  "arcLength": 53,
+  "title": "Express consequences as values",
+  "conceptId": "express-consequences-as-values",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "scenario": "In the simulation service, a damage display needs an immutable record of an accepted hit without a callback into the simulation.",
+  "instructions": "Create world::consequences. Define CombatConsequence and CombatFact there and re-export them from world. Implement AttackOutcome::damage_consequence. Return None for Blocked and wrap the committed AppliedAttack in CombatConsequence(CombatFact::DamageApplied { attack }) for Applied. CombatConsequence is an opaque value owned by this module; fact() exposes its data but not a constructor. Do not change attack, cooldown or loot behavior. Derive Debug, Clone, Copy, PartialEq, Eq for CombatConsequence, CombatFact.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Match the outcome once. Only an applied attack carries a positive damage value."
+    },
+    {
+      "level": 2,
+      "body": "Construct the opaque wrapper inside consequences. Map Applied to Some and Blocked to None without consulting current health."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A damage consequence is a value derived from an actual operation, not a callback or a new transition. A consumer can inspect it without gaining the ability to create a committed consequence from arbitrary data.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "fn damage_consequence",
+              "CombatFact",
+              "CombatConsequence"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

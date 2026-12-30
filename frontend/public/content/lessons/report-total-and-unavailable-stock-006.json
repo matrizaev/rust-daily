@@ -1,0 +1,71 @@
+{
+  "id": "report-total-and-unavailable-stock-006",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Implement total_quantity with iter().fold. Widen each quantity to u64 before adding it. Assume at most u32::MAX stock lines, so the full total fits in u64. Add unavailable_count(items: &[Item]) -> usize counting items whose reserved units meet or exceed quantity. Use total_quantity(items: &[Item]) -> u64. Write a unit test covering an empty inventory and an item whose entire quantity is reserved. Reserved units still count toward the total.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Item {\n    pub sku: String,\n    pub name: String,\n    pub quantity: u32,\n    pub reserved: u32,\n}\n\npub fn available_names(items: &[Item]) -> Vec<&str> {\n    items\n        .iter()\n        .filter_map(|item| {\n            if item.quantity > item.reserved {\n                Some(item.name.as_str())\n            } else {\n                None\n            }\n        })\n        .collect()\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{total_quantity, Item};\n\n#[test]\nfn folds_quantities_into_total() {\n    let items = vec![\n        Item {\n            sku: \"a\".to_owned(),\n            name: \"A\".to_owned(),\n            quantity: 2,\n            reserved: 0,\n        },\n        Item {\n            sku: \"b\".to_owned(),\n            name: \"B\".to_owned(),\n            quantity: 5,\n            reserved: 0,\n        },\n    ];\n\n    assert_eq!(total_quantity(&items), 7);\n    assert_eq!(total_quantity(&[]), 0);\n}\n"
+      },
+      {
+        "path": "tests/behavior.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{total_quantity, unavailable_count, Item};\n#[test]\nfn counts_unavailable_lines_without_subtracting_reservations() {\n    let stock = |quantity, reserved| Item {\n        sku: \"B1\".into(),\n        name: \"Batteries\".into(),\n        quantity,\n        reserved,\n    };\n    let inventory = [stock(3, 3), stock(2, 4), stock(5, 1)];\n    assert_eq!(unavailable_count(&[]), 0);\n    assert_eq!(unavailable_count(&inventory), 2usize);\n    assert_eq!(total_quantity(&inventory), 10);\n\n    let large = [stock(u32::MAX, 0), stock(1, 0)];\n    assert_eq!(total_quantity(&large), u64::from(u32::MAX) + 1);\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "fold starts with an initial accumulator value."
+      },
+      {
+        "level": 2,
+        "body": "The accumulator stores a total across rows. Use u64::from(item.quantity) to widen each u32 quantity before addition."
+      },
+      {
+        "level": 3,
+        "body": "The initial total should be 0.",
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Item {\n    pub sku: String,\n    pub name: String,\n    pub quantity: u32,\n    pub reserved: u32,\n}\n\npub fn available_names(items: &[Item]) -> Vec<&str> {\n    items\n        .iter()\n        .filter_map(|item| {\n            if item.quantity > item.reserved {\n                Some(item.name.as_str())\n            } else {\n                None\n            }\n        })\n        .collect()\n}\n\npub fn total_quantity(items: &[Item]) -> u64 {\n    items.iter().fold(0, |total, item| total + u64::from(item.quantity))\n}\n\npub fn unavailable_count(items: &[Item]) -> usize {\n    items.iter().filter(|item| item.quantity <= item.reserved).count()\n}\n\n#[cfg(test)]\n#[test]\nfn reserved_stock_is_still_on_hand() {\n    let stock = [Item {\n        sku: \"B1\".into(),\n        name: \"Batteries\".into(),\n        quantity: 5,\n        reserved: 5,\n    }];\n    assert_eq!((total_quantity(&[]), unavailable_count(&[])), (0, 0));\n    assert_eq!((total_quantity(&stock), unavailable_count(&stock)), (5, 1));\n}\n"
+      }
+    ],
+    "completionExplanation": "A single stock line can already contain u32::MAX units. Adding in u64 preserves the total across all lines in this report. The second query counts unavailable lines independently of their quantities.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "function_signature",
+              "functionName": "total_quantity",
+              "requiredSignatureIncludes": [
+                "u64"
+              ]
+            },
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "fold",
+                "#[test]",
+                "unavailable_count"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

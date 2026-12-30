@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 2,
+  "id": "parse-and-format-addresses-and-failures-047",
+  "arcId": "registration-input",
+  "arcTitle": "Validate registration input",
+  "order": 49,
+  "day": 2,
+  "arcLength": 6,
+  "title": "Parse and format addresses and failures",
+  "conceptId": "parse-and-format-addresses-and-failures",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Once a domain type can validate &str input, callers also expect the standard string parsing API.",
+  "instructions": "Implement std::fmt::Display for EmailAddress by writing the stored email text. Implement Display for EmailValidationError and then implement std::error::Error for it. Implement std::str::FromStr for EmailAddress. Reuse EmailAddress::try_from instead of duplicating validation. Derive Debug, Clone, Copy, PartialEq, Eq for EmailValidationError. Use \"email address is empty\" for Empty, \"email address is missing @\" for MissingAt and \"email address is missing a domain\" for MissingDomain.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part35_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part35_public.rs"
+    },
+    {
+      "path": "tests/part36_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part36_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use the checked conversion inside FromStr and keep the original value for Display."
+    },
+    {
+      "level": 2,
+      "body": "FromStr::Err is EmailValidationError. Call the existing conversion with the borrowed input and write the stored text in Display."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "FromStr gives callers the familiar \"text\".parse::<EmailAddress>() API. Delegating to TryFrom avoids two validation implementations that can drift apart.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_trait_for_type",
+            "traitName": "std::str::FromStr",
+            "typeName": "EmailAddress"
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "direct-field-construction",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "forbiddenDiagnostics": [
+              "has no field named"
+            ],
+            "sourcePath": "compile_fail/direct_field_construction.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

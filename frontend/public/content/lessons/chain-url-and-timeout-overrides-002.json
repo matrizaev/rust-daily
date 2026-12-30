@@ -1,0 +1,81 @@
+{
+  "id": "chain-url-and-timeout-overrides-002",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Add Config::with_service_url(self, service_url: impl Into<String>) -> Self. Update the field and return self. Add timeout_seconds: Option<u64> to Config. Use None in Default. Add with_timeout(self, seconds: u64) -> Self. Preserve unrelated settings in either order.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Config {\n    pub service_url: String,\n    pub max_connections: usize,\n    pub use_tls: bool,\n}\n\nimpl Default for Config {\n    fn default() -> Self {\n        Self {\n            service_url: \"http://localhost:8080\".to_owned(),\n            max_connections: 32,\n            use_tls: false,\n        }\n    }\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::Config;\n\n#[test]\nfn with_service_url_updates_only_the_url() {\n    let config = Config::default().with_service_url(\"https://api.example.com\");\n\n    assert_eq!(config.service_url, \"https://api.example.com\");\n    assert_eq!(config.max_connections, 32);\n    assert!(!config.use_tls);\n}\n"
+      },
+      {
+        "path": "tests/part4_public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::Config;\n\n#[test]\nfn timeout_is_explicitly_optional() {\n    let default_config = Config::default();\n    let configured = Config {\n        timeout_seconds: Some(30),\n        ..Config::default()\n    };\n\n    assert_eq!(default_config.timeout_seconds, None);\n    assert_eq!(configured.timeout_seconds, Some(30));\n}\n"
+      },
+      {
+        "path": "tests/behavior.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    let c = Config::default().with_timeout(5).with_service_url(\"https://example.org\");\n    assert_eq!(c.timeout_seconds, Some(5));\n    assert_eq!(c.service_url, \"https://example.org\");\n    assert_eq!(c.max_connections, 32);\n}\n\n#[test]\nfn overrides_preserve_custom_settings_in_both_orders() {\n    let base = Config {\n        max_connections: 8,\n        use_tls: true,\n        ..Config::default()\n    };\n    let url = String::from(\"https://service.example\");\n    let first = base.clone().with_service_url(url.clone()).with_timeout(17);\n    let second = base.with_timeout(17).with_service_url(url.as_str());\n    for config in [first, second] {\n        assert_eq!(config.service_url, url);\n        assert_eq!(config.timeout_seconds, Some(17));\n        assert_eq!(config.max_connections, 8);\n        assert!(config.use_tls);\n    }\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Option<T> represents a value that may be present or absent."
+      },
+      {
+        "level": 2,
+        "body": "A timeout expressed in seconds can be a u64."
+      },
+      {
+        "level": 3,
+        "body": "None is clearer than a magic value such as 0 when no timeout is configured.",
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Config {\n    pub service_url: String,\n    pub max_connections: usize,\n    pub use_tls: bool,\n    pub timeout_seconds: Option<u64>,\n}\n\nimpl Default for Config {\n    fn default() -> Self {\n        Self {\n            service_url: \"http://localhost:8080\".to_owned(),\n            max_connections: 32,\n            use_tls: false,\n            timeout_seconds: None,\n        }\n    }\n}\n\nimpl Config {\n    pub fn with_timeout(mut self, seconds: u64) -> Self {\n        self.timeout_seconds = Some(seconds);\n        self\n    }\n\n    pub fn with_service_url(mut self, service_url: impl Into<String>) -> Self {\n        self.service_url = service_url.into();\n        self\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "Option makes absence part of the type instead of encoding it with a sentinel value. Callers must handle both configured and not-configured cases.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "struct_fields",
+              "structName": "Config",
+              "requiredFields": [
+                {
+                  "name": "timeout_seconds",
+                  "typeIncludes": [
+                    "Option",
+                    "u64"
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "timeout_seconds",
+                "None"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

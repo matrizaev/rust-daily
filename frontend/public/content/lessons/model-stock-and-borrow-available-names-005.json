@@ -1,0 +1,69 @@
+{
+  "id": "model-stock-and-borrow-available-names-005",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Define Item with public fields sku: String, name: String, quantity: u32, and reserved: u32. Implement available_names(items: &[Item]) -> Vec<&str> with filter_map. Include an item name only when quantity is greater than reserved. Derive Debug, Clone, PartialEq, Eq for Item. Borrow names in input order.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "// Model stock and borrow available names\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::Item;\n\n#[test]\nfn item_names_inventory_fields() {\n    let item = Item {\n        sku: \"SKU-1\".to_owned(),\n        name: \"Keyboard\".to_owned(),\n        quantity: 10u32,\n        reserved: 3u32,\n    };\n\n    assert_eq!(item.sku, \"SKU-1\");\n    assert_eq!(item.name, \"Keyboard\");\n    assert_eq!(item.quantity, 10);\n    assert_eq!(item.reserved, 3);\n}\n"
+      },
+      {
+        "path": "tests/part15_public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{available_names, Item};\n\n#[test]\nfn collects_only_available_item_names() {\n    let items = vec![\n        Item {\n            name: \"Keyboard\".to_owned(),\n            sku: \"1\".to_owned(),\n            quantity: 10,\n            reserved: 2,\n        },\n        Item {\n            name: \"Mouse\".to_owned(),\n            sku: \"2\".to_owned(),\n            quantity: 4,\n            reserved: 4,\n        },\n    ];\n\n    assert_eq!(available_names(&items), vec![\"Keyboard\"]);\n}\n\n#[test]\nfn excludes_overallocated_items_and_borrows_each_available_name() {\n    let stock = |name: &str, quantity| Item {\n        sku: name.into(),\n        name: name.into(),\n        quantity,\n        reserved: 1,\n    };\n    let items = [stock(\"Tape\", 2), stock(\"Paper\", 0), stock(\"Ink\", 3)];\n    let names = available_names(&items);\n    assert_eq!(names, [\"Tape\", \"Ink\"]);\n    assert!(std::ptr::eq(names[1], items[2].name.as_str()));\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "available stock is quantity minus reserved, but compare before subtracting."
+      },
+      {
+        "level": 2,
+        "body": "filter_map can return Some(name) for included items and None for skipped items."
+      },
+      {
+        "level": 3,
+        "body": "Borrow names with as_str instead of cloning them.",
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Item {\n    pub sku: String,\n    pub name: String,\n    pub quantity: u32,\n    pub reserved: u32,\n}\n\npub fn available_names(items: &[Item]) -> Vec<&str> {\n    items\n        .iter()\n        .filter_map(|item| {\n            if item.quantity > item.reserved {\n                Some(item.name.as_str())\n            } else {\n                None\n            }\n        })\n        .collect()\n}\n"
+      }
+    ],
+    "completionExplanation": "filter_map fits this helper because filtering and mapping happen together. It keeps the output borrowed from the input slice instead of allocating new strings.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "function_signature",
+              "functionName": "available_names",
+              "requiredSignatureIncludes": [
+                "Vec<&str>"
+              ]
+            },
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "filter_map"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

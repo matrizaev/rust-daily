@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 2,
+  "id": "scope-observations-to-their-consumers-139",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 161,
+  "day": 47,
+  "arcLength": 53,
+  "title": "Scope observations to their consumers",
+  "conceptId": "scope-observations-to-their-consumers",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "An autonomous controller can already read its own life and an opponent’s liveness. A new inventory policy needs to know how many items the controlled actor holds. Extend only the owning view; a target’s exact health, corpse loot and potential drops are not policy inputs.",
+  "instructions": "Work in world::observation. Add inventory_items: usize to OwnActor using the already borrowed actor in observe. Expose no item list and leave VisibleActor unchanged. Write a cfg(test) privacy module with captured_count_is_detached. Compare observations taken before and after a lethal hit and collection.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "tests/gameplay.rs",
+      "role": "test",
+      "sourcePath": "tests/gameplay.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "The count belongs to the owning view. The target still needs only identity, position and liveness."
+    },
+    {
+      "level": 2,
+      "body": "Use own.inventory.len() with the actor you already looked up. Neither DTO should carry ActorLife or an inventory reference."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot."
+    }
+  ],
+  "completionExplanation": "The owning view conveys exactly one additional fact without widening the opponent view. Building both views from one borrowed lookup each keeps the snapshot detached without repeatedly querying authoritative state.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "#[test]"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "captured_count_is_detached",
+            "requiredSignatureIncludes": [
+              "captured_count_is_detached"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "opponent-health-not-visible",
+            "expectedDiagnostics": [
+              "no field `life`"
+            ],
+            "sourcePath": "compile_fail/opponent_health_not_visible.rs"
+          },
+          {
+            "name": "observation-does-not-expose-corpse-loot",
+            "expectedDiagnostics": [
+              "no field `loot`"
+            ],
+            "sourcePath": "compile_fail/observation_does_not_expose_corpse_loot.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

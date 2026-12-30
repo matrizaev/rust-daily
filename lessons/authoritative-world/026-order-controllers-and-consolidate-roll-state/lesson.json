@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 2,
+  "id": "order-controllers-and-consolidate-roll-state-122",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 140,
+  "day": 26,
+  "arcLength": 53,
+  "title": "Replay a seeded attack sequence",
+  "conceptId": "order-controllers-and-consolidate-roll-state",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "A replay test must yield identical combat results for two independent worlds given the same seed and inputs.",
+  "instructions": "Work in combat and the crate root. Keep the existing ordering on ActorId. Move RollStream from rolls into combat. Update World to import it from combat. Keep the generator and with_roll_seed behavior unchanged. Write a run(seed: u64) helper returning the sequence of action outcomes. Add a replay_matches unit test using the public API. Admit two adjacent actors with 100 health, 10 power, no armor and no exposure. Advance by ATTACK_COOLDOWN before each of two attacks. Check that replaying seed 1 gives the same outcomes and that seed 0 gives a different sequence. Ordering ActorId allows a caller to sort actor keys consistently. Keep RollStream beside AttackRoll so replay depends on a single combat module.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Keep RollStream, its field and next visible within the crate so world can use them. Use the same controller assignments and positions in each run."
+    },
+    {
+      "level": 2,
+      "body": "Build a fresh world for each seed and collect the two action outcomes. The target must survive both attacks."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Two fresh worlds produce the same rolls when they start with the same seed and receive the same attacks in order. Changing the seed checks that the replay actually uses the stream.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "#[test]"
+            ],
+            "forbiddenSnippets": [
+              "mod rolls {"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "replay_matches",
+            "requiredSignatureIncludes": [
+              "replay_matches"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "run",
+            "requiredSignatureIncludes": [
+              "u64"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

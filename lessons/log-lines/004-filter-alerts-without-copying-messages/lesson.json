@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "id": "filter-alerts-without-copying-messages-018",
+  "arcId": "log-lines",
+  "arcTitle": "Inspect log lines",
+  "order": 18,
+  "day": 4,
+  "arcLength": 5,
+  "title": "Filter alerts without copying messages",
+  "conceptId": "filter-alerts-without-copying-messages",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "An alert panel needs the warning and error messages from a mixed list of log entries, without copying their text.",
+  "instructions": "Define AlertEntry<'a> with public level: LogLevel and message: LogMessage<'a>. Write alert_messages<'a>(entries: &'a [AlertEntry<'a>]) -> Vec<&'a str>. Include warnings and errors in order. Derive Debug, Clone, PartialEq, Eq for AlertEntry. Bridge raw input to the alert panel with AlertEntry::from_log(entry: LogEntry<'a>) -> Option<Self>. Use LogLevel::parse and LogMessage::normalized. Skip unknown levels.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Match on level and borrow the text with as_ref()."
+    },
+    {
+      "level": 2,
+      "body": "For a known level, pass the message through LogMessage::normalized. In the filter, borrow the Cow text rather than moving it."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The result borrows from the entries, including messages that own their normalized text.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

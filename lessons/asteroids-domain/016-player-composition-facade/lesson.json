@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 2,
+  "id": "player-composition-facade-077",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 84,
+  "day": 16,
+  "arcLength": 21,
+  "title": "Player composition facade",
+  "conceptId": "player-composition-facade",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "The game service drives the player through one facade that binds the lives counter, the ship state machine, and the weapon. The facade turns service events such as being hit into outcomes and hides the delegation details.",
+  "instructions": "In src/domain/player.rs give Player a Weapon. Configure 250 ms cooldown, 20 offset, 520 speed and 1100 ms lifetime. Tick the weapon alongside the ship. Delegate rotate(turn, dt) and accelerate(dt) only when a ship exists. Implement fire(&mut self) -> Option<Bullet> using the current FiringPose, returning None while respawning.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use ship_mut() for steering. Keep the cooldown running even while the ship is absent."
+    },
+    {
+      "level": 2,
+      "body": "For fire, use ? on ship() to skip a missing ship. Convert its borrow to a pose, then ask the weapon to fire."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The player delegates movement to the optional ship and firing to the weapon. The session can forward input without repeating state checks.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "struct_fields",
+            "structName": "Player",
+            "requiredFields": [
+              {
+                "name": "lives",
+                "typeIncludes": [
+                  "NonZeroLives"
+                ]
+              },
+              {
+                "name": "ship",
+                "typeIncludes": [
+                  "ShipState"
+                ]
+              },
+              {
+                "name": "weapon",
+                "typeIncludes": [
+                  "Weapon"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "Player",
+            "methodName": "hit",
+            "requiredSignatureIncludes": [
+              "bool"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

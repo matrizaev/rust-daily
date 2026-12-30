@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "id": "share-an-in-memory-repository-safely-056",
+  "arcId": "register-user-use-case",
+  "arcTitle": "Register users across service boundaries",
+  "order": 59,
+  "day": 6,
+  "arcLength": 10,
+  "title": "Save registrations atomically",
+  "conceptId": "share-an-in-memory-repository-safely",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "Two requests can race to register the same address. The storage service must let exactly one insert succeed.",
+  "instructions": "In infrastructure implement UserRepository for InMemoryUserRepository. Use a read lock for email_exists. In save, hold one write lock while checking the address, assigning the next ID starting at 1 and inserting. Return RepositoryError::Conflict for a duplicate without consuming an ID. Clones must see each other’s inserts.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Arc allows cheap repository clones to share one state."
+    },
+    {
+      "level": 2,
+      "body": "Use a read lock for email_exists."
+    },
+    {
+      "level": 3,
+      "body": "Repeat duplicate detection under the write lock so concurrent saves stay atomic."
+    }
+  ],
+  "completionExplanation": "The infrastructure adapter supports concurrent async access without leaking synchronization primitives through the repository port.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "RwLock",
+              "write()",
+              "read()"
+            ]
+          },
+          {
+            "type": "impl_trait_for_type",
+            "traitName": "UserRepository",
+            "typeName": "InMemoryUserRepository"
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 2,
+  "id": "one-owner-per-consequence-140",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 162,
+  "day": 48,
+  "arcLength": 53,
+  "title": "One owner per consequence",
+  "conceptId": "one-owner-per-consequence",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "In the simulation service, a lethal hit should update health and produce exactly one defeat notification. Give combat sole responsibility for deciding when defeat occurred.",
+  "instructions": "Work in world::consequences and publication. Extend CombatFact with Defeated { actor }. Write AttackOutcome::defeat_consequence only for a lethal applied hit. In ClientProjection map each fact to exactly one update. Damage always yields Health and only Defeated yields a defeat message.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "tests/gameplay.rs",
+      "role": "test",
+      "sourcePath": "tests/gameplay.rs"
+    },
+    {
+      "path": "tests/navigation.rs",
+      "role": "test",
+      "sourcePath": "tests/navigation.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Inspect attack.target_state() in the consequence producer. Client code only translates the resulting facts."
+    },
+    {
+      "level": 2,
+      "body": "Only Applied with PostHitState::Defeated produces a second fact. Its target ID comes from the stored attack."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Combat emits a separate defeat fact for a lethal hit. The client turns the damage fact into a health update and the defeat fact into one notification. This keeps the rule for deciding defeat in combat.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "consequence-cannot-be-fabricated",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/consequence_cannot_be_fabricated.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

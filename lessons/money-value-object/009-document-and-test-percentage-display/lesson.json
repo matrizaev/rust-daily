@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 2,
+  "id": "document-and-test-percentage-display-027",
+  "arcId": "money-value-object",
+  "arcTitle": "Money and pricing",
+  "order": 28,
+  "day": 9,
+  "arcLength": 11,
+  "title": "Document and test percentage display",
+  "conceptId": "document-and-test-percentage-display",
+  "difficulty": "easy",
+  "estimatedMinutes": 7,
+  "scenario": "Other teams integrate the promotion API and parse campaign discount rates. An executable example should show fallible construction so malformed input returns an error instead of encouraging panic-based handling.",
+  "instructions": "Implement Display for Percentage and add a table-driven test for 0%, 50%, and 100%, preserving the existing range tests. Add a rustdoc example above Percentage. Call try_from with ? and assert the value without using unwrap or expect in the example. Use literal expected strings in your test and a fenced /// example with assert_eq!. Name the new test formats_percentages.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part89_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part89_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "A hidden Ok type lets the doctest use ?."
+    },
+    {
+      "level": 2,
+      "body": "Use the public API exactly as downstream callers would."
+    },
+    {
+      "level": 3,
+      "body": "Keep the example short and executable."
+    }
+  ],
+  "completionExplanation": "The public docs now give promotion-API callers an executable Result example for constructing a discount rate without unwrap.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "/// ```",
+              "/// assert_eq!",
+              "Percentage::try_from",
+              "\"0%\"",
+              "\"50%\"",
+              "\"100%\""
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "formats_percentages",
+            "requiredSignatureIncludes": [
+              "()"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "percentage-direct-construction",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/percentage_direct_construction.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

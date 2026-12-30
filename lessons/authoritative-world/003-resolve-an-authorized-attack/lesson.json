@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 2,
+  "id": "resolve-an-authorized-attack-104",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 117,
+  "day": 3,
+  "arcLength": 53,
+  "title": "Resolve an authorized attack",
+  "conceptId": "resolve-an-authorized-attack",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "An attack command names a target. Only the simulation can determine the source from the controller assignment and apply its attack power.",
+  "instructions": "In world::life write ActorLife::after_damage(health: NonZeroU16, damage: NonZeroU16) -> Self with crate visibility. Use saturating subtraction and return Dead for zero remaining health. Define ActionError with UnknownActor(ActorId), UnknownController, ActorDefeated, TargetDefeated and SelfTarget. Add World::actor_for(&self, controller: ControllerId) -> Option<ActorId> with pub(super) visibility so the parent module can resolve assignments. Expose World::submit_attack(controller, target) publicly. In a private inline attack module, implement attack using get_disjoint_mut. Reject self-target before lookup, require two live actors, and subtract attacker power without underflow. A zero hit leaves life unchanged. Derive Debug, Clone, Copy, PartialEq, Eq for ActionError. Reject identical IDs before requesting two distinct mutable references.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Resolve the controller to a source ID before borrowing the two actors. Return the rejected ID with UnknownActor."
+    },
+    {
+      "level": 2,
+      "body": "Check identical IDs before get_disjoint_mut. Convert a positive hit with NonZeroU16::new and skip the life transition for zero."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The controller assignment identifies the attacker. Rejecting a self-target before get_disjoint_mut keeps the two borrows distinct. Saturating subtraction handles lethal damage without unsigned underflow.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "fn after_damage",
+              "get_disjoint_mut"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "actor-is-not-controller",
+            "expectedDiagnostics": [
+              "mismatched types"
+            ],
+            "sourcePath": "compile_fail/actor_is_not_controller.rs"
+          },
+          {
+            "name": "alive-requires-positive-health",
+            "expectedDiagnostics": [
+              "mismatched types"
+            ],
+            "sourcePath": "compile_fail/alive_requires_positive_health.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

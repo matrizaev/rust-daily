@@ -1,0 +1,1 @@
+The function’s sequence is the turn contract. World still owns every authoritative check and state change, and publication remains a caller concern. Reusing existing operations keeps the integration short and prevents different mechanics for standalone and batched calls.

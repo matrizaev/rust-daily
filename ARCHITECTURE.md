@@ -35,7 +35,7 @@ The design follows four principles:
 4. **Source/runtime separation:** author notes and solutions stay in the
    authoring tree and are not shipped as normal lesson content.
 
-The current content set contains 140 schema-V2 lessons in 19 arcs. Lessons
+The current content set contains 167 schema-V2 lessons in 15 arcs. Lessons
 use Cargo-backed validation and may add structural or compile-fail checks.
 
 ## Repository Boundaries

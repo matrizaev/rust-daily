@@ -1,0 +1,86 @@
+{
+  "id": "sample-percentage-boundaries-with-proptest-147",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Keep the example tables. Import proptest::prelude::* inside the test module. Add two properties using proptest! and prop_assert_eq!. Sample 0u16..=100 and compare the stored value with the input. Sample 101u16..=u16::MAX and check OutOfRange. Name the properties accepts_every_value_in_range and rejects_every_value_above_range.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Currency {\n    Usd,\n    Eur,\n    Gbp,\n}\n\nimpl Currency {\n    pub fn code(self) -> &'static str {\n        match self {\n            Self::Usd => \"USD\",\n            Self::Eur => \"EUR\",\n            Self::Gbp => \"GBP\",\n        }\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Money {\n    amount: u64,\n    currency: Currency,\n}\n\nimpl Money {\n    pub fn new(amount: u64, currency: Currency) -> Self {\n        Self { amount, currency }\n    }\n\n    pub fn amount(&self) -> u64 {\n        self.amount\n    }\n\n    pub fn currency(&self) -> Currency {\n        self.currency\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum MoneyAddError {\n    CurrencyMismatch { left: Currency, right: Currency },\n    AmountOverflow,\n}\n\nimpl Money {\n    pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyAddError> {\n        if self.currency != rhs.currency {\n            return Err(MoneyAddError::CurrencyMismatch {\n                left: self.currency,\n                right: rhs.currency,\n            });\n        }\n\n        let amount = self\n            .amount\n            .checked_add(rhs.amount)\n            .ok_or(MoneyAddError::AmountOverflow)?;\n\n        Ok(Self {\n            amount,\n            currency: self.currency,\n        })\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum MoneyParseError {\n    Empty,\n    InvalidDigits,\n    TooManyDecimalPlaces,\n    AmountOverflow,\n}\n\npub fn decimal_parts(value: &str) -> Result<(u64, u64), MoneyParseError> {\n    if value.is_empty() {\n        return Err(MoneyParseError::Empty);\n    }\n    let (major, minor) = value.split_once('.').unwrap_or((value, \"00\"));\n    if minor.len() > 2 {\n        return Err(MoneyParseError::TooManyDecimalPlaces);\n    }\n    if major.is_empty() || minor.is_empty()\n        || !major.bytes().chain(minor.bytes()).all(|b| b.is_ascii_digit()) {\n        return Err(MoneyParseError::InvalidDigits);\n    }\n    let whole = major.parse().map_err(|_| MoneyParseError::AmountOverflow)?;\n    let cents: u64 = minor.parse().map_err(|_| MoneyParseError::InvalidDigits)?;\n    Ok((whole, if minor.len() == 1 { cents * 10 } else { cents }))\n}\n\nimpl TryFrom<&str> for Money {\n    type Error = MoneyParseError;\n\n    fn try_from(value: &str) -> Result<Self, Self::Error> {\n        let (major, minor) = decimal_parts(value)?;\n        let amount = major.checked_mul(100)\n            .and_then(|base| base.checked_add(minor))\n            .ok_or(MoneyParseError::AmountOverflow)?;\n        Ok(Self::new(amount, Currency::Usd))\n    }\n}\n\nimpl std::fmt::Display for Money {\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        let symbol = match self.currency {\n            Currency::Usd => \"$\",\n            Currency::Eur => \"€\",\n            Currency::Gbp => \"£\",\n        };\n        let major = self.amount / 100;\n        let minor = self.amount % 100;\n\n        write!(f, \"{symbol}{major}.{minor:02}\")\n    }\n}\n\n/// A bounded percentage from 0 through 100.\n///\n/// ```\n/// use rust_daily_lesson::Percentage;\n///\n/// let percentage = Percentage::try_from(75)?;\n/// assert_eq!(percentage.value(), 75);\n/// # Ok::<(), rust_daily_lesson::PercentageError>(())\n/// ```\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Percentage(u8);\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum PercentageError {\n    OutOfRange,\n}\n\nimpl Percentage {\n    pub fn value(self) -> u8 {\n        self.0\n    }\n}\n\nimpl TryFrom<u16> for Percentage {\n    type Error = PercentageError;\n\n    fn try_from(value: u16) -> Result<Self, Self::Error> {\n        if value > 100 {\n            return Err(PercentageError::OutOfRange);\n        }\n\n        Ok(Self(value as u8))\n    }\n}\n\nimpl std::fmt::Display for Percentage {\n    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        write!(formatter, \"{}%\", self.0)\n    }\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn accepts_valid_percentages() {\n        let cases = [(0, 0), (50, 50), (100, 100)];\n\n        for (input, expected) in cases {\n            assert_eq!(\n                Percentage::try_from(input).map(Percentage::value),\n                Ok(expected)\n            );\n        }\n    }\n\n    #[test]\n    fn rejects_invalid_percentages() {\n        for input in [101, 150, 1_000] {\n            assert_eq!(Percentage::try_from(input), Err(PercentageError::OutOfRange));\n        }\n    }\n\n    #[test]\n    fn formats_percentages() {\n        for (input, expected) in [(0, \"0%\"), (50, \"50%\"), (100, \"100%\")] {\n            let percentage = Percentage::try_from(input).expect(\"case is in range\");\n            assert_eq!(percentage.to_string(), expected);\n        }\n    }\n}\n\nimpl Money {\n    pub fn discount(self, rate: Percentage) -> Self {\n        let rate = u64::from(rate.value());\n        Self::new((self.amount / 100) * rate + (self.amount % 100) * rate / 100, self.currency)\n    }\n}\n\n#[cfg(test)]\n#[test]\nfn maximum_discount_preserves_currency() {\n    let price = Money::new(u64::MAX, Currency::Eur);\n    let full = Percentage::try_from(100).unwrap();\n    assert_eq!(price.discount(full), price);\n}\n"
+      },
+      {
+        "role": "test",
+        "path": "tests/contract.rs",
+        "content": "use rust_daily_lesson::{Percentage, PercentageError};\n\n#[test]\nfn public_examples_still_describe_key_cases() {\n    let cases = [\n        (\"zero\", 0, Ok(0)),\n        (\"maximum\", 100, Ok(100)),\n        (\"too large\", 101, Err(PercentageError::OutOfRange)),\n    ];\n\n    for (name, input, expected) in cases {\n        assert_eq!(\n            Percentage::try_from(input).map(Percentage::value),\n            expected,\n            \"case failed: {name}\"\n        );\n    }\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Generate values separately for each expectation."
+      },
+      {
+        "level": 2,
+        "body": "Use input in a range in the property signature. Extract the valid rate before comparing value() to input as u8."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Currency {\n    Usd,\n    Eur,\n    Gbp,\n}\n\nimpl Currency {\n    pub fn code(self) -> &'static str {\n        match self {\n            Self::Usd => \"USD\",\n            Self::Eur => \"EUR\",\n            Self::Gbp => \"GBP\",\n        }\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Money {\n    amount: u64,\n    currency: Currency,\n}\n\nimpl Money {\n    pub fn new(amount: u64, currency: Currency) -> Self {\n        Self { amount, currency }\n    }\n\n    pub fn amount(&self) -> u64 {\n        self.amount\n    }\n\n    pub fn currency(&self) -> Currency {\n        self.currency\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum MoneyAddError {\n    CurrencyMismatch { left: Currency, right: Currency },\n    AmountOverflow,\n}\n\nimpl Money {\n    pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyAddError> {\n        if self.currency != rhs.currency {\n            return Err(MoneyAddError::CurrencyMismatch {\n                left: self.currency,\n                right: rhs.currency,\n            });\n        }\n\n        let amount = self\n            .amount\n            .checked_add(rhs.amount)\n            .ok_or(MoneyAddError::AmountOverflow)?;\n\n        Ok(Self {\n            amount,\n            currency: self.currency,\n        })\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum MoneyParseError {\n    Empty,\n    InvalidDigits,\n    TooManyDecimalPlaces,\n    AmountOverflow,\n}\n\npub fn decimal_parts(value: &str) -> Result<(u64, u64), MoneyParseError> {\n    if value.is_empty() {\n        return Err(MoneyParseError::Empty);\n    }\n    let (major, minor) = value.split_once('.').unwrap_or((value, \"00\"));\n    if minor.len() > 2 {\n        return Err(MoneyParseError::TooManyDecimalPlaces);\n    }\n    if major.is_empty() || minor.is_empty()\n        || !major.bytes().chain(minor.bytes()).all(|b| b.is_ascii_digit()) {\n        return Err(MoneyParseError::InvalidDigits);\n    }\n    let whole = major.parse().map_err(|_| MoneyParseError::AmountOverflow)?;\n    let cents: u64 = minor.parse().map_err(|_| MoneyParseError::InvalidDigits)?;\n    Ok((whole, if minor.len() == 1 { cents * 10 } else { cents }))\n}\n\nimpl TryFrom<&str> for Money {\n    type Error = MoneyParseError;\n\n    fn try_from(value: &str) -> Result<Self, Self::Error> {\n        let (major, minor) = decimal_parts(value)?;\n        let amount = major.checked_mul(100)\n            .and_then(|base| base.checked_add(minor))\n            .ok_or(MoneyParseError::AmountOverflow)?;\n        Ok(Self::new(amount, Currency::Usd))\n    }\n}\n\nimpl std::fmt::Display for Money {\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        let symbol = match self.currency {\n            Currency::Usd => \"$\",\n            Currency::Eur => \"€\",\n            Currency::Gbp => \"£\",\n        };\n        let major = self.amount / 100;\n        let minor = self.amount % 100;\n\n        write!(f, \"{symbol}{major}.{minor:02}\")\n    }\n}\n\n/// A bounded percentage from 0 through 100.\n///\n/// ```\n/// use rust_daily_lesson::Percentage;\n///\n/// let percentage = Percentage::try_from(75)?;\n/// assert_eq!(percentage.value(), 75);\n/// # Ok::<(), rust_daily_lesson::PercentageError>(())\n/// ```\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Percentage(u8);\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum PercentageError {\n    OutOfRange,\n}\n\nimpl Percentage {\n    pub fn value(self) -> u8 {\n        self.0\n    }\n}\n\nimpl TryFrom<u16> for Percentage {\n    type Error = PercentageError;\n\n    fn try_from(value: u16) -> Result<Self, Self::Error> {\n        if value > 100 {\n            return Err(PercentageError::OutOfRange);\n        }\n\n        Ok(Self(value as u8))\n    }\n}\n\nimpl std::fmt::Display for Percentage {\n    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\n        write!(formatter, \"{}%\", self.0)\n    }\n}\n\n#[cfg(test)]\nmod tests {\n    use proptest::prelude::*;\n    use super::*;\n\n    #[test]\n    fn accepts_valid_percentages() {\n        let cases = [(0, 0), (50, 50), (100, 100)];\n\n        for (input, expected) in cases {\n            assert_eq!(\n                Percentage::try_from(input).map(Percentage::value),\n                Ok(expected)\n            );\n        }\n    }\n\n    #[test]\n    fn rejects_invalid_percentages() {\n        for input in [101, 150, 1_000] {\n            assert_eq!(Percentage::try_from(input), Err(PercentageError::OutOfRange));\n        }\n    }\n\n    #[test]\n    fn formats_percentages() {\n        for (input, expected) in [(0, \"0%\"), (50, \"50%\"), (100, \"100%\")] {\n            let percentage = Percentage::try_from(input).expect(\"case is in range\");\n            assert_eq!(percentage.to_string(), expected);\n        }\n    }\n\n    proptest! {\n        #[test]\n        fn accepts_every_value_in_range(input in 0u16..=100) {\n            let percentage = Percentage::try_from(input).expect(\"generated value is in range\");\n            prop_assert_eq!(percentage.value(), input as u8);\n        }\n\n        #[test]\n        fn rejects_every_value_above_range(input in 101u16..=u16::MAX) {\n            prop_assert_eq!(\n                Percentage::try_from(input),\n                Err(PercentageError::OutOfRange)\n            );\n        }\n    }\n}\n\nimpl Money {\n    pub fn discount(self, rate: Percentage) -> Self {\n        let rate = u64::from(rate.value());\n        Self::new((self.amount / 100) * rate + (self.amount % 100) * rate / 100, self.currency)\n    }\n}\n\n#[cfg(test)]\n#[test]\nfn maximum_discount_preserves_currency() {\n    let price = Money::new(u64::MAX, Currency::Eur);\n    let full = Percentage::try_from(100).unwrap();\n    assert_eq!(price.discount(full), price);\n}\n"
+      }
+    ],
+    "completionExplanation": "Sampling exercises many inputs while the named examples guarantee that exact boundaries run every time.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "proptest!",
+                "prop_assert_eq!"
+              ]
+            },
+            {
+              "type": "function_signature",
+              "functionName": "accepts_every_value_in_range",
+              "requiredSignatureIncludes": [
+                "..="
+              ]
+            },
+            {
+              "type": "function_signature",
+              "functionName": "rejects_every_value_above_range",
+              "requiredSignatureIncludes": [
+                "..="
+              ]
+            },
+            {
+              "type": "function_signature",
+              "functionName": "formats_percentages",
+              "requiredSignatureIncludes": [
+                "()"
+              ]
+            },
+            {
+              "type": "function_signature",
+              "functionName": "maximum_discount_preserves_currency",
+              "requiredSignatureIncludes": [
+                "()"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "advanced"
+        }
+      ]
+    }
+  }
+}

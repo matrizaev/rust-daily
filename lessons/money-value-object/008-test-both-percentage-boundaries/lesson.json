@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 2,
+  "id": "test-both-percentage-boundaries-026",
+  "arcId": "money-value-object",
+  "arcTitle": "Money and pricing",
+  "order": 27,
+  "day": 8,
+  "arcLength": 11,
+  "title": "Test both percentage boundaries",
+  "conceptId": "test-both-percentage-boundaries",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The campaign API can send discounts above 100%, which must be rejected before price calculation. Keep invalid rates visible beside accepted examples so reviewers can verify the boundary.",
+  "instructions": "Add a cfg(test) module with two table-driven tests. Loop over valid input and expected pairs for 0, 50 and 100. In the second test check 101 and at least two larger inputs for PercentageError::OutOfRange. Preserve the maximum discount test.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part87_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part87_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Invalid cases can share one expected error."
+    },
+    {
+      "level": 2,
+      "body": "Choose values close to and far from the boundary."
+    },
+    {
+      "level": 3,
+      "body": "Keep the loop assertion explicit."
+    }
+  ],
+  "completionExplanation": "The example suite now documents accepted promotion rates and rejects invalid campaign discounts before pricing uses them.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "#[test]",
+              "for ",
+              "PercentageError::OutOfRange",
+              "mod ",
+              "50",
+              "101",
+              "#[cfg(test)]",
+              "maximum_discount_preserves_currency"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "percentage-direct-construction",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/percentage_direct_construction.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

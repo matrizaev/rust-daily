@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 2,
+  "id": "steer-a-ship-071",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 75,
+  "day": 7,
+  "arcLength": 21,
+  "title": "Steer a ship",
+  "conceptId": "steer-a-ship",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "A steering input rotates a ship, while thrust changes its velocity. A long frame must never send it past the speed cap.",
+  "instructions": "In src/domain/ship.rs, define Ship with private position, velocity and heading. Spawn centered at rest facing up. Expose position and heading. Implement rotate at 3.5 radians/s, accelerate along (sin, -cos) with thrust 220 and speed cap 380, and update using Duration and screen wrapping. Derive Debug, Clone, Copy for Ship. Use heading 0.0 radians at spawn. Both rotate(turn, dt) and accelerate(dt) take a Duration.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use as_secs_f32 and scale the velocity by maximum speed divided by actual speed when needed."
+    },
+    {
+      "level": 2,
+      "body": "Compute the direction with heading.sin() and -heading.cos(). Clamp the velocity vector by scaling both components together."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Integrating motion in seconds keeps a ship predictable across frame lengths. Capping speed preserves direction.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

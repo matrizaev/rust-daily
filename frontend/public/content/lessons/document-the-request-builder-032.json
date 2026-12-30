@@ -1,0 +1,68 @@
+{
+  "id": "document-the-request-builder-032",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Add a short doc comment example above RequestBuilder. Show creating a builder, setting method and path, and checking the Result from build without unwrap or expect. Include an incomplete request and assert the MissingMethod error too. Use a fenced /// example and compare both results with Ok(...) and Err(...) using assert_eq!.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Request {\n    pub method: String,\n    pub path: String,\n    pub body: Option<String>,\n}\n\n#[derive(Debug, Clone, Default, PartialEq, Eq)]\npub struct RequestBuilder {\n    method: Option<String>,\n    path: Option<String>,\n}\n\nimpl RequestBuilder {\n    pub fn new() -> Self {\n        Self::default()\n    }\n\n    pub fn method(mut self, method: impl Into<String>) -> Self {\n        self.method = Some(method.into());\n        self\n    }\n\n    pub fn path(mut self, path: impl Into<String>) -> Self {\n        self.path = Some(path.into());\n        self\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum BuildError {\n    MissingMethod,\n    MissingPath,\n}\n\nimpl RequestBuilder {\n    pub fn build(self) -> Result<Request, BuildError> {\n        let method = self.method.ok_or(BuildError::MissingMethod)?;\n        let path = self.path.ok_or(BuildError::MissingPath)?;\n\n        Ok(Request {\n            method,\n            path,\n            body: None,\n        })\n    }\n}\n\npub struct RawRequest {\n    pub method: Option<String>,\n    pub path: Option<String>,\n    pub body: Option<String>,\n}\n\nimpl std::convert::TryFrom<RawRequest> for Request {\n    type Error = BuildError;\n\n    fn try_from(value: RawRequest) -> Result<Self, Self::Error> {\n        let mut request = RequestBuilder {\n            method: value.method,\n            path: value.path,\n        }.build()?;\n        request.body = value.body;\n        Ok(request)\n    }\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{Request, RequestBuilder};\n\n#[test]\nfn documented_builder_flow_works() {\n    assert_eq!(\n        RequestBuilder::default()\n            .method(\"GET\")\n            .path(\"/items\")\n            .build(),\n        Ok(Request {\n            method: \"GET\".to_owned(),\n            path: \"/items\".to_owned(),\n            body: None,\n        })\n    );\n}\n\n#[test]\nfn the_rustdoc_example_checks_both_build_results() {\n    let docs: String = include_str!(\"../src/lib.rs\")\n        .lines()\n        .filter_map(|line| line.trim_start().strip_prefix(\"///\"))\n        .flat_map(str::split_whitespace)\n        .collect();\n    assert!(docs.matches(\"```\").count() >= 2, \"Add a fenced Rust example.\");\n    assert!(docs.contains(\"Ok(\") && docs.contains(\"Err(\") && docs.contains(\"MissingMethod\"));\n    assert!(docs.contains(\".method(\") && docs.contains(\".path(\"));\n    assert!(!docs.contains(\".unwrap(\") && !docs.contains(\".expect(\"));\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Doc comments use /// before the item they describe."
+      },
+      {
+        "level": 2,
+        "body": "A compact example should show the normal path and assert on the Result instead of unwrapping it."
+      },
+      {
+        "level": 3,
+        "body": "Keep the example focused on how a caller should read the API.",
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Request {\n    pub method: String,\n    pub path: String,\n    pub body: Option<String>,\n}\n\n/// Builds a request from chainable setters.\n///\n/// ```\n/// use rust_daily_lesson::{Request, RequestBuilder};\n///\n/// let request = RequestBuilder::default()\n///     .method(\"GET\")\n///     .path(\"/items\")\n///     .build();\n///\n/// assert_eq!(\n///     request,\n///     Ok(Request {\n///         method: \"GET\".to_owned(),\n///         path: \"/items\".to_owned(),\n///         body: None,\n///     })\n/// );\n///\n/// assert_eq!(RequestBuilder::new().build(), Err(rust_daily_lesson::BuildError::MissingMethod));\n/// ```\n#[derive(Debug, Clone, Default, PartialEq, Eq)]\npub struct RequestBuilder {\n    method: Option<String>,\n    path: Option<String>,\n}\n\nimpl RequestBuilder {\n    pub fn new() -> Self {\n        Self::default()\n    }\n\n    pub fn method(mut self, method: impl Into<String>) -> Self {\n        self.method = Some(method.into());\n        self\n    }\n\n    pub fn path(mut self, path: impl Into<String>) -> Self {\n        self.path = Some(path.into());\n        self\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum BuildError {\n    MissingMethod,\n    MissingPath,\n}\n\nimpl RequestBuilder {\n    pub fn build(self) -> Result<Request, BuildError> {\n        let method = self.method.ok_or(BuildError::MissingMethod)?;\n        let path = self.path.ok_or(BuildError::MissingPath)?;\n\n        Ok(Request {\n            method,\n            path,\n            body: None,\n        })\n    }\n}\n\npub struct RawRequest {\n    pub method: Option<String>,\n    pub path: Option<String>,\n    pub body: Option<String>,\n}\n\nimpl std::convert::TryFrom<RawRequest> for Request {\n    type Error = BuildError;\n\n    fn try_from(value: RawRequest) -> Result<Self, Self::Error> {\n        let mut request = RequestBuilder {\n            method: value.method,\n            path: value.path,\n        }.build()?;\n        request.body = value.body;\n        Ok(request)\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "The executable `GET /items` example shows inventory-client callers how to build a complete request and handle the fallible API at the point of use.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "/// ```",
+                "Ok(",
+                "Err(",
+                "assert_eq!",
+                "build(",
+                ".method(",
+                ".path("
+              ],
+              "forbiddenSnippets": [
+                ".unwrap()",
+                ".expect(",
+                "panic!"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "id": "model-committed-attack-outcomes-112",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 128,
+  "day": 14,
+  "arcLength": 53,
+  "title": "Model committed attack outcomes",
+  "conceptId": "model-committed-attack-outcomes",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "An armored target may block a valid hit. The caller needs a result that distinguishes a rejection, a block and the exact damage applied.",
+  "instructions": "In world::attack define AttackOutcome::Blocked and Applied(AppliedAttack). Make ActorLife::post_hit_state crate-visible only. Change attack to return Result<AttackOutcome, ActionError> while preserving every rejection and its no-mutation behavior. Calculate nominal damage in the pure damage_amount(power, armor) function, cap applied loss at the target’s remaining health, and represent zero actual damage as a successful Blocked outcome. For positive loss, install the existing lifecycle transition and return an AppliedAttack containing the source, target, actual positive damage, and resulting PostHitState. Keep AppliedAttack fields private so only world code can construct a committed hit. Update submit and execute_intent to forward the attack outcome. Re-export AttackOutcome and derive Debug, Clone, Copy, PartialEq and Eq for it.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/world.rs",
+      "role": "test",
+      "sourcePath": "tests/world.rs"
+    },
+    {
+      "path": "tests/combat.rs",
+      "role": "test",
+      "sourcePath": "tests/combat.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Separate three answers: Can the attack commit? Does it commit a positive health loss? If so, which facts describe the installed transition?"
+    },
+    {
+      "level": 2,
+      "body": "Compute nominal damage without mutable state, then clamp it with the validated target health. A zero clamp is a successful block; a positive clamp must become NonZeroU16 and be applied exactly once before constructing the result."
+    },
+    {
+      "level": 3,
+      "body": "Reveal the authored implementation for this snapshot."
+    }
+  ],
+  "completionExplanation": "The attack now returns semantic facts at the point of commitment. Err retains rejection, Blocked represents accepted execution with zero damage, and AppliedAttack is constructible only by the world and carries positive actual loss plus the exact installed life state. Nominal damage remains a pure preview calculation.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "applied-attack-is-private",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/applied_attack_is_private.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

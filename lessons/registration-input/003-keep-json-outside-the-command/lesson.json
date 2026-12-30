@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 2,
+  "id": "keep-json-outside-the-command-048",
+  "arcId": "registration-input",
+  "arcTitle": "Validate registration input",
+  "order": 50,
+  "day": 3,
+  "arcLength": 6,
+  "title": "Keep JSON outside the command",
+  "conceptId": "keep-json-outside-the-command",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "scenario": "The application layer should receive a command type, not raw optional DTO fields. Keep command fields private and expose read-only accessors.",
+  "instructions": "Define RegisterUserDto with public email and display_name Option<String> fields, and derive serde::Deserialize so JSON boundary input can create it directly. Keep RegisterUserDto active. Add RegisterUserCommand with private email and display_name fields, a constructor, and borrowed accessors. Do not derive serde traits on the command. Accept an EmailAddress and impl Into<String> in new. Return &EmailAddress and &str from the accessors. Derive Debug, Clone, Deserialize, PartialEq, Eq for RegisterUserDto. Derive Debug, Clone, PartialEq, Eq for RegisterUserCommand.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part50_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part50_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "DTOs and commands serve different layers."
+    },
+    {
+      "level": 2,
+      "body": "The command owns validated data but exposes it through borrowed accessors."
+    },
+    {
+      "level": 3,
+      "body": "Keep Deserialize on RegisterUserDto only."
+    }
+  ],
+  "completionExplanation": "The DTO stays a boundary shape, while the command is a domain/application shape with private state and a narrow API.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "struct_fields",
+            "structName": "RegisterUserCommand",
+            "requiredFields": [
+              {
+                "name": "email",
+                "typeIncludes": [
+                  "EmailAddress"
+                ]
+              },
+              {
+                "name": "display_name",
+                "typeIncludes": [
+                  "String"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "impl_method",
+            "implFor": "RegisterUserCommand",
+            "methodName": "email",
+            "requiredSignatureIncludes": [
+              "fn email(&self) -> &EmailAddress"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced",
+        "cases": [
+          {
+            "name": "command-direct-fields",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "forbiddenDiagnostics": [
+              "no field"
+            ],
+            "sourcePath": "compile_fail/command_direct_fields.rs"
+          },
+          {
+            "name": "command-private-display-name",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "forbiddenDiagnostics": [
+              "no field"
+            ],
+            "sourcePath": "compile_fail/command_private_display_name.rs"
+          },
+          {
+            "name": "command-serde-free",
+            "expectedDiagnostics": [
+              "Serialize"
+            ],
+            "sourcePath": "compile_fail/command_serde_free.rs"
+          },
+          {
+            "name": "command-cannot-deserialize",
+            "expectedDiagnostics": [
+              "Deserialize"
+            ],
+            "sourcePath": "compile_fail/command_cannot_deserialize.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

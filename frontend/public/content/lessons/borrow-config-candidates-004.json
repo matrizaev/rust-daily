@@ -1,0 +1,127 @@
+{
+  "id": "borrow-config-candidates-004",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Write first_valid_config(configs: &[Config]) -> Option<&Config> from scratch. Use validate to return the first valid entry, or None if there is none. Keep the candidates in place. Add a cfg(test) module. Write selection_borrows_the_first_valid_entry to show that two equal valid candidates after an invalid one yield the first by identity. Check an empty slice too. Use std::ptr::eq to check identity.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Config {\n    pub service_url: String,\n    pub max_connections: usize,\n    pub use_tls: bool,\n    pub timeout_seconds: Option<u64>,\n}\n\nimpl Default for Config {\n    fn default() -> Self {\n        Self {\n            service_url: \"http://localhost:8080\".to_owned(),\n            max_connections: 32,\n            use_tls: false,\n            timeout_seconds: None,\n        }\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ConfigError {\n    EmptyServiceUrl,\n    ZeroConnections,\n}\n\nimpl Config {\n    pub fn with_timeout(mut self, seconds: u64) -> Self {\n        self.timeout_seconds = Some(seconds);\n        self\n    }\n\n    pub fn with_service_url(mut self, service_url: impl Into<String>) -> Self {\n        self.service_url = service_url.into();\n        self\n    }\n\n    pub fn validate(&self) -> Result<(), ConfigError> {\n        if self.service_url.is_empty() {\n            return Err(ConfigError::EmptyServiceUrl);\n        }\n\n        if self.max_connections == 0 {\n            return Err(ConfigError::ZeroConnections);\n        }\n\n        Ok(())\n    }\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{first_valid_config, Config, ConfigError};\n\n#[test]\nfn config_keeps_previous_arc_fields_and_validation() {\n    let config = Config {\n        service_url: \"https://api.example.com\".to_owned(),\n        max_connections: 8,\n        use_tls: true,\n        timeout_seconds: Some(30),\n    };\n\n    assert!(config.use_tls);\n    assert_eq!(config.timeout_seconds, Some(30));\n    assert_eq!(config.validate(), Ok(()));\n\n    let invalid = Config {\n        service_url: String::new(),\n        max_connections: 8,\n        use_tls: true,\n        timeout_seconds: Some(30),\n    };\n\n    assert_eq!(invalid.validate(), Err(ConfigError::EmptyServiceUrl));\n}\n\n#[test]\nfn selects_first_valid_config_without_consuming_candidates() {\n    let configs = vec![\n        Config {\n            service_url: String::new(),\n            max_connections: 8,\n            use_tls: true,\n            timeout_seconds: Some(30),\n        },\n        Config {\n            service_url: \"https://admin.example.com\".to_owned(),\n            max_connections: 4,\n            use_tls: true,\n            timeout_seconds: Some(15),\n        },\n    ];\n\n    let found = first_valid_config(&configs).expect(\"valid config should be found\");\n\n    assert!(std::ptr::eq(found, &configs[1]));\n    assert_eq!(found.max_connections, 4);\n    assert_eq!(found.timeout_seconds, Some(15));\n    assert_eq!(configs.len(), 2);\n}\n\n#[test]\nfn returns_none_when_no_candidate_is_valid() {\n    let configs = vec![\n        Config {\n            service_url: String::new(),\n            max_connections: 8,\n            use_tls: true,\n            timeout_seconds: Some(30),\n        },\n        Config {\n            service_url: \"https://admin.example.com\".to_owned(),\n            max_connections: 0,\n            use_tls: true,\n            timeout_seconds: Some(15),\n        },\n    ];\n\n    assert_eq!(first_valid_config(&configs), None);\n}\n"
+      },
+      {
+        "path": "tests/behavior.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{first_valid_config, Config};\n#[test]\nfn borrows_the_first_equal_candidate_after_an_invalid_one() {\n    let candidates = [\n        Config {\n            max_connections: 0,\n            ..Config::default()\n        },\n        Config::default(),\n        Config::default(),\n    ];\n    assert!(std::ptr::eq(\n        first_valid_config(&candidates).unwrap(),\n        &candidates[1]\n    ));\n    assert!(std::ptr::eq(\n        first_valid_config(&candidates[1..]).unwrap(),\n        &candidates[1]\n    ));\n    assert!(first_valid_config(&[]).is_none());\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "The function only needs to read candidate configs and call validate on each one."
+      },
+      {
+        "level": 2,
+        "body": "Returning &Config lets startup keep ownership of all candidates while the caller inspects the selected one."
+      },
+      {
+        "level": 3,
+        "body": "iter().find(...) can return the borrowed Config from the slice.",
+        "solutionCode": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Config {\n    pub service_url: String,\n    pub max_connections: usize,\n    pub use_tls: bool,\n    pub timeout_seconds: Option<u64>,\n}\n\nimpl Default for Config {\n    fn default() -> Self {\n        Self {\n            service_url: \"http://localhost:8080\".to_owned(),\n            max_connections: 32,\n            use_tls: false,\n            timeout_seconds: None,\n        }\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ConfigError {\n    EmptyServiceUrl,\n    ZeroConnections,\n}\n\nimpl Config {\n    pub fn with_timeout(mut self, seconds: u64) -> Self {\n        self.timeout_seconds = Some(seconds);\n        self\n    }\n\n    pub fn with_service_url(mut self, service_url: impl Into<String>) -> Self {\n        self.service_url = service_url.into();\n        self\n    }\n\n    pub fn validate(&self) -> Result<(), ConfigError> {\n        if self.service_url.is_empty() {\n            return Err(ConfigError::EmptyServiceUrl);\n        }\n\n        if self.max_connections == 0 {\n            return Err(ConfigError::ZeroConnections);\n        }\n\n        Ok(())\n    }\n}\n\npub fn first_valid_config(configs: &[Config]) -> Option<&Config> {\n    configs.iter().find(|config| config.validate().is_ok())\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn selection_borrows_the_first_valid_entry() {\n        let candidates = [\n            Config::default().with_service_url(\"\"),\n            Config::default(),\n            Config::default(),\n        ];\n        let selected = first_valid_config(&candidates).unwrap();\n        assert!(std::ptr::eq(selected, &candidates[1]));\n        assert_eq!(first_valid_config(&[]), None);\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "Borrowing keeps startup selection lightweight. The caller keeps ownership of every Config candidate, and the selected Config is a reference into the existing slice.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "#[cfg(test)]",
+                "#[test]",
+                "ptr::eq"
+              ],
+              "forbiddenSnippets": []
+            },
+            {
+              "type": "struct_fields",
+              "structName": "Config",
+              "requiredFields": [
+                {
+                  "name": "service_url",
+                  "typeIncludes": [
+                    "String"
+                  ]
+                },
+                {
+                  "name": "max_connections",
+                  "typeIncludes": [
+                    "usize"
+                  ]
+                },
+                {
+                  "name": "use_tls",
+                  "typeIncludes": [
+                    "bool"
+                  ]
+                },
+                {
+                  "name": "timeout_seconds",
+                  "typeIncludes": [
+                    "Option",
+                    "u64"
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "impl_method",
+              "implFor": "Config",
+              "methodName": "validate",
+              "requiredSignatureIncludes": [
+                "Result<(), ConfigError>"
+              ]
+            },
+            {
+              "type": "enum_unit_variants",
+              "enumName": "ConfigError",
+              "requiredVariants": [
+                "EmptyServiceUrl",
+                "ZeroConnections"
+              ]
+            },
+            {
+              "type": "function_signature",
+              "functionName": "first_valid_config",
+              "requiredSignatureIncludes": [
+                "&[Config]",
+                "Option<&Config>"
+              ]
+            },
+            {
+              "type": "function_signature",
+              "functionName": "selection_borrows_the_first_valid_entry",
+              "requiredSignatureIncludes": [
+                "()"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

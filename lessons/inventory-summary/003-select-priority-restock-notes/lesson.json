@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "id": "select-priority-restock-notes-007",
+  "arcId": "inventory-summary",
+  "arcTitle": "Summarize inventory",
+  "order": 7,
+  "day": 3,
+  "arcLength": 4,
+  "title": "Select priority restock notes",
+  "conceptId": "select-priority-restock-notes",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The inventory service attaches warehouse notes to its unavailable stock report. Isolate urgent restock messages while preserving the order in which staff submitted them.",
+  "instructions": "Write priority_restock_notes(notes: &[String]) -> Vec<String>. Use a for loop over the notes, trim and lowercase each, and keep those containing urgent or stock in input order. Preserve duplicates.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Normalize each note once before testing either keyword."
+    },
+    {
+      "level": 2,
+      "body": "Loop over borrowed strings. Push the normalized string once if either contains check succeeds."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Idiomatic Rust values clarity over using an iterator chain everywhere. The best shape is the one that makes the inventory rule easiest to verify during a review.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "function_signature",
+            "functionName": "priority_restock_notes",
+            "requiredSignatureIncludes": [
+              "Vec<String>"
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "for "
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "id": "classify-retries-and-map-failures-058",
+  "arcId": "register-user-use-case",
+  "arcTitle": "Register users across service boundaries",
+  "order": 61,
+  "day": 8,
+  "arcLength": 10,
+  "title": "Classify retries and map failures",
+  "conceptId": "classify-retries-and-map-failures",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Clients need to know which registration failures permit a retry, even after an error message changes.",
+  "instructions": "Add automatic conversion from RegisterUserError into RegistrationFailure::Service. Implement status_code and is_retryable on RegistrationFailure. Map invalid input to 400, duplicates and conflicts to 409, unavailable storage to 503 and elapsed work to 504. Only unavailable storage qualifies for retry. Use \"registration failed\" for the public Service message and preserve the original RegisterUserError as its source.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Handle repository conflicts alongside duplicate email. Avoid parsing messages."
+    },
+    {
+      "level": 2,
+      "body": "Match the typed service error inside RegistrationFailure. A timeout has status 504 even though only unavailability permits retry."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Matching typed outcomes keeps HTTP responses stable when error wording changes. A timeout may have an unknown write outcome.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

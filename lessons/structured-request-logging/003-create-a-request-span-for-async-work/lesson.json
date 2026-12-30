@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 2,
+  "id": "create-a-request-span-for-async-work-062",
+  "arcId": "structured-request-logging",
+  "arcTitle": "Trace registration requests",
+  "order": 66,
+  "day": 3,
+  "arcLength": 5,
+  "title": "Create a request span for async work",
+  "conceptId": "create-a-request-span-for-async-work",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "A span carries context shared by multiple events. Request-scoped fields should not be rebuilt by every call site.",
+  "instructions": "Implement request_span(request_id, path) -> tracing::Span with tracing::info_span!. Name it \"http.request\" and record request_id and path fields so async work can enter or instrument the span. Add in_request_span<F: std::future::Future>(request_id: &str, path: &str, work: F) as an async function returning F::Output. Instrument the future with request_span and await it.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Spans represent work with a beginning and end."
+    },
+    {
+      "level": 2,
+      "body": "Return the Span so callers can enter it or instrument a future."
+    },
+    {
+      "level": 3,
+      "body": "Keep request context on the span instead of repeating it in every message."
+    }
+  ],
+  "completionExplanation": "Request-scoped context can now propagate through synchronous or asynchronous work with a real tracing span.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "info_span!",
+              "http.request",
+              "instrument"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

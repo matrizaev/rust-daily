@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 2,
+  "id": "dispatch-explicit-turn-inputs-144",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 166,
+  "day": 52,
+  "arcLength": 53,
+  "title": "Dispatch explicit turn inputs",
+  "conceptId": "dispatch-explicit-turn-inputs",
+  "difficulty": "advanced",
+  "estimatedMinutes": 9,
+  "scenario": "Movement, combat and loot can arrive together. Each input needs its own report even if another command fails.",
+  "instructions": "In src/turn.rs, write TurnInput with Intent { controller, intent } and Loot { controller, defeated }. Implement submit_to(self, world: &mut World) -> InputReport. Wrap intent outcomes in ActionReport and preserve the controller and result for loot. Define TurnReport with ordered routes, inputs and autonomous vectors. Derive Debug, Clone, Copy, PartialEq, Eq for TurnInput. Derive Debug, PartialEq, Eq for InputReport, TurnReport. Use InputReport::Action(ActionReport) and Loot { controller: ControllerId, outcome: Result<LootCollected, LootError> }. Expose routes: Vec<Result<MovementOutcome, RouteApplyError>>, inputs: Vec<InputReport> and autonomous: Vec<AutonomousReport>.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "src/regression.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/regression.rs"
+    },
+    {
+      "path": "src/turn.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/turn.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Match the input once. Delegate both cases to the same public operations used outside a turn."
+    },
+    {
+      "level": 2,
+      "body": "Use the existing ActionReport for intents. In the loot branch retain the controller even if collection returns an error."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "An explicit input describes one operation and its caller. Recording individual failures lets the simulation continue with the other inputs.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

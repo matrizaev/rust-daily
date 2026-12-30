@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "id": "preserve-the-drop-across-combat-transitions-162",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 131,
+  "day": 17,
+  "arcLength": 53,
+  "title": "Preserve the drop across combat transitions",
+  "conceptId": "preserve-the-drop-across-combat-transitions",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The combat system must preserve a potential reward across a nonlethal hit and make it available on defeat.",
+  "instructions": "Define Item (IronOre, Hide), add potential_drop to ActorSetup and LivingTarget and store it in ActorLife::Alive. Keep the drop after nonlethal damage and transfer it to Dead { loot } on defeat. Update observation patterns without exposing items. Use Option<Item> for potential_drop and loot. Derive Debug, Clone, Copy, PartialEq and Eq for Item.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Start in world::life. A living target needs both health and its potential drop."
+    },
+    {
+      "level": 2,
+      "body": "Match the checked remaining health. Carry the same option into the new Alive record or into Dead as loot."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The reward follows the same transition as health. Observers can still see liveness without learning the item.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

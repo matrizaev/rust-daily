@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "id": "translate-controls-and-detect-overlap-067",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 71,
+  "day": 3,
+  "arcLength": 21,
+  "title": "Translate controls and detect overlap",
+  "conceptId": "translate-controls-and-detect-overlap",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "scenario": "The simulation reads one input sample per frame and checks circular objects for collision. A tangent contact should leave both objects intact.",
+  "instructions": "Define Input with turn: Option<Turn>, thrust and fire flags. Give Turn Left and Right directions of -1 and 1 via direction(). Write circle_collide with two Vec2 centers and radii. Touching edges do not overlap. Derive Debug, Clone, Copy, Default for Input. Derive Debug, Clone, Copy, PartialEq, Eq for Turn. Use direction(self) -> f32 and circle_collide(a: Vec2, radius_a: f32, b: Vec2, radius_b: f32) -> bool.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Compare the length of the position difference to the sum of radii."
+    },
+    {
+      "level": 2,
+      "body": "Subtract the two centers, take the length and compare with < so a tangent contact is excluded."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "One input record drives a frame. A strict distance comparison distinguishes a hit from a tangent.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

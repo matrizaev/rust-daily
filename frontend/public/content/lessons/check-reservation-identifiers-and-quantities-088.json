@@ -1,0 +1,88 @@
+{
+  "id": "check-reservation-identifiers-and-quantities-088",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Create public inline domain with ItemId(NonZeroI64) and Quantity(NonZeroU32). Provide new returning Option and value for each. Accept only positive values. Declare public application and inline infrastructure and adapter modules. Declare public controlled_repository, inventory_row and sqlite_repository files in infrastructure and reservation_response in adapter. Leave those files empty. Derive Debug, Clone, Copy, PartialEq, Eq for ItemId, Quantity. Declare the application file as pub mod application; infrastructure and adapter are inline modules whose child modules are separate files.",
+    "files": [
+      {
+        "path": "src/application.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/adapter/reservation_response.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/infrastructure/controlled_repository.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/infrastructure/inventory_row.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/infrastructure/sqlite_repository.rs",
+        "role": "readonly",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "// Check reservation identifiers and quantities\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    use domain::*;\n    assert!(ItemId::new(-1).is_none());\n    assert!(ItemId::new(0).is_none());\n    assert!(Quantity::new(0).is_none());\n    assert_eq!(ItemId::new(5).unwrap().value(),5);\n    assert_eq!(Quantity::new(3).unwrap().value(),3);\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Filter out negative IDs after checking for zero."
+      },
+      {
+        "level": 2,
+        "body": "NonZeroI64 can still hold a negative value. Use filter before mapping the inner value into ItemId."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "pub mod domain {\n    use std::num::{NonZeroI64, NonZeroU32};\n\n\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct ItemId(NonZeroI64);\n\n    impl ItemId {\n        pub fn new(value: i64) -> Option<Self> {\n            NonZeroI64::new(value).filter(|value| value.get() > 0).map(Self)\n        }\n\n        pub fn value(self) -> i64 {\n            self.0.get()\n        }\n    }\n\n    #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n    pub struct Quantity(NonZeroU32);\n\n    impl Quantity {\n        pub fn new(value: u32) -> Option<Self> {\n            NonZeroU32::new(value).map(Self)\n        }\n\n        pub fn value(self) -> u32 {\n            self.0.get()\n        }\n    }\n}\n\npub mod application;\npub mod infrastructure {\n    pub mod controlled_repository;\n    pub mod inventory_row;\n    pub mod sqlite_repository;\n}\npub mod adapter {\n    pub mod reservation_response;\n}\n"
+      }
+    ],
+    "completionExplanation": "A stock service should reject unusable identifiers and quantities before touching storage.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "pub mod application;",
+                "pub mod infrastructure",
+                "pub mod adapter",
+                "pub mod controlled_repository;",
+                "pub mod inventory_row;",
+                "pub mod sqlite_repository;",
+                "pub mod reservation_response;"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "advanced"
+        }
+      ]
+    }
+  }
+}

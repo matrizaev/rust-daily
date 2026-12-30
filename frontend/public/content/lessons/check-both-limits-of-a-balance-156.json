@@ -1,0 +1,108 @@
+{
+  "id": "check-both-limits-of-a-balance-156",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "In src/preparation.rs, add pub(super) Money::checked_add(self, rhs: Self) and checked_sub(self, rhs: Self) returning Option<Self>. Write a unit test named balance_limits for a one-cent debit from zero, credit to u64::MAX and both successful operations between zero and one cent.",
+    "files": [
+      {
+        "path": "src/account.rs",
+        "role": "readonly",
+        "content": "use crate::{AccountId, Money};\nuse std::collections::HashSet;\n\n/// Returned when a ledger is built from entries that repeat an account ID.\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct DuplicateAccount(AccountId);\n\nimpl DuplicateAccount {\n    pub const fn id(self) -> AccountId {\n        self.0\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub(super) struct Account {\n    pub(super) id: AccountId,\n    pub(super) balance: Money,\n}\n\n/// The in-memory account store that later lessons mutate.\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Ledger {\n    pub(super) accounts: Vec<Account>,\n}\n\nimpl Ledger {\n    /// Build a ledger, rejecting an entry that repeats an account ID.\n    pub fn try_new(\n        entries: impl IntoIterator<Item = (AccountId, Money)>,\n    ) -> Result<Self, DuplicateAccount> {\n        let mut ids = HashSet::new();\n        let mut accounts = Vec::new();\n\n        for (id, balance) in entries {\n            if !ids.insert(id) {\n                return Err(DuplicateAccount(id));\n            }\n            accounts.push(Account { id, balance });\n        }\n\n        Ok(Self { accounts })\n    }\n\n    /// The balance of one account, if this ledger holds it.\n    pub fn balance(&self, id: AccountId) -> Option<Money> {\n        self.accounts\n            .iter()\n            .find(|account| account.id == id)\n            .map(|account| account.balance)\n    }\n}\n"
+      },
+      {
+        "path": "src/request.rs",
+        "role": "readonly",
+        "content": "use crate::{AccountId, Money};\nuse std::num::NonZeroU64;\n\n/// A transfer exactly as the caller supplied it.\n///\n/// A request can still describe work the domain must never execute: a transfer\n/// to the same account or a transfer of nothing.\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct TransferRequest {\n    source: AccountId,\n    destination: AccountId,\n    amount_cents: u64,\n}\n\nimpl TransferRequest {\n    pub const fn new(source: AccountId, destination: AccountId, amount_cents: u64) -> Self {\n        Self {\n            source,\n            destination,\n            amount_cents,\n        }\n    }\n}\n\n/// The request-only reasons a transfer must not be executed.\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum TransferRequestError {\n    SameAccount,\n    ZeroAmount,\n}\n\nimpl TransferRequest {\n    pub fn validate(&self) -> Result<NonZeroU64, TransferRequestError> {\n        if self.source == self.destination {\n            return Err(TransferRequestError::SameAccount);\n        }\n        NonZeroU64::new(self.amount_cents).ok_or(TransferRequestError::ZeroAmount)\n    }\n}\n\n/// A transfer amount that cannot be zero.\n///\n/// The inner representation stays private so the only way to build one is the\n/// checked conversion in this module.\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\nstruct TransferAmount(NonZeroU64);\n\nimpl TransferAmount {\n    const fn as_money(self) -> Money {\n        Money::from_cents(self.0.get())\n    }\n}\n\n/// A transfer request that passed every request-only rule.\n///\n/// The fields are private: `TryFrom<TransferRequest>` is the only way for\n/// outside code to obtain a command, so a command is evidence that the request\n/// was legal and not merely well formed.\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct TransferCommand {\n    source: AccountId,\n    destination: AccountId,\n    amount: TransferAmount,\n}\n\nimpl TransferCommand {\n    pub const fn source(self) -> AccountId {\n        self.source\n    }\n\n    pub const fn destination(self) -> AccountId {\n        self.destination\n    }\n\n    pub const fn amount(self) -> Money {\n        self.amount.as_money()\n    }\n}\n\nimpl TryFrom<TransferRequest> for TransferCommand {\n    type Error = TransferRequestError;\n\n    fn try_from(request: TransferRequest) -> Result<Self, Self::Error> {\n        let amount = request.validate()?;\n        Ok(Self {\n            source: request.source,\n            destination: request.destination,\n            amount: TransferAmount(amount),\n        })\n    }\n}\n"
+      },
+      {
+        "path": "src/preparation.rs",
+        "role": "editable",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "src/commit.rs",
+        "role": "readonly",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "src/pipeline.rs",
+        "role": "readonly",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "src/lib.rs",
+        "role": "readonly",
+        "content": "/// Identifies one account held by the ledger.\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct AccountId(u32);\n\nimpl AccountId {\n    pub const fn new(value: u32) -> Self {\n        Self(value)\n    }\n\n    pub const fn value(self) -> u32 {\n        self.0\n    }\n}\n\n/// An amount in whole cents. Money carries no sign; direction comes from the\n/// transfer that moves it.\n#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]\npub struct Money(u64);\n\nimpl Money {\n    pub const fn from_cents(cents: u64) -> Self {\n        Self(cents)\n    }\n\n    pub const fn cents(self) -> u64 {\n        self.0\n    }\n}\n\nmod account;\npub use account::*;\nmod request;\npub use request::*;\nmod preparation;\npub use preparation::*;\nmod commit;\npub use commit::*;\nmod pipeline;\npub use pipeline::*;\n"
+      },
+      {
+        "role": "test",
+        "path": "tests/contract.rs",
+        "content": "include!(\"../src/lib.rs\");\n#[test]\nfn movements_require_exact_results_within_the_unsigned_range() {\n    let cents = Money::from_cents;\n    assert_eq!(cents(0).checked_sub(cents(1)), None);\n    assert_eq!(cents(u64::MAX).checked_add(cents(1)), None);\n    assert_eq!(cents(75).checked_sub(cents(20)), Some(cents(55)));\n    assert_eq!(cents(75).checked_add(cents(20)), Some(cents(95)));\n    assert_eq!(cents(20).checked_sub(cents(20)), Some(cents(0)));\n    assert_eq!(\n        cents(u64::MAX - 1).checked_add(cents(1)),\n        Some(cents(u64::MAX))\n    );\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Use the integer operations on cents."
+      },
+      {
+        "level": 2,
+        "body": "Map the resulting Option with Money::from_cents. Use pub(super) on both methods to keep them internal to the ledger crate."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "use crate::Money;\n\nimpl Money {\n    pub(super) fn checked_add(self, rhs: Self) -> Option<Self> {\n        self.cents().checked_add(rhs.cents()).map(Self::from_cents)\n    }\n\n    pub(super) fn checked_sub(self, rhs: Self) -> Option<Self> {\n        self.cents().checked_sub(rhs.cents()).map(Self::from_cents)\n    }\n}\n\n#[cfg(test)]\n#[test]\nfn balance_limits() {\n    let zero = Money::from_cents(0);\n    let one = Money::from_cents(1);\n    let max = Money::from_cents(u64::MAX);\n    assert_eq!(zero.checked_sub(one), None);\n    assert_eq!(max.checked_add(one), None);\n    assert_eq!(one.checked_sub(one), Some(zero));\n    assert_eq!(zero.checked_add(one), Some(one));\n}\n"
+      }
+    ],
+    "completionExplanation": "Checked arithmetic makes failed movements visible before any account is changed.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "impl_method",
+              "implFor": "Money",
+              "methodName": "checked_add",
+              "requiredSignatureIncludes": [
+                "Option<Self>"
+              ]
+            },
+            {
+              "type": "impl_method",
+              "implFor": "Money",
+              "methodName": "checked_sub",
+              "requiredSignatureIncludes": [
+                "Option<Self>"
+              ]
+            },
+            {
+              "type": "function_signature",
+              "functionName": "balance_limits",
+              "requiredSignatureIncludes": [
+                "balance_limits"
+              ]
+            },
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "checked_add",
+                "checked_sub",
+                "#[test]",
+                "u64::MAX"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

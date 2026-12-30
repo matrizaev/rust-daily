@@ -2,17 +2,17 @@
   "id": "request-builder-result-004",
   "schemaVersion": 2,
   "detail": {
-    "instructions": "Add a path setter, define BuildError with MissingMethod and MissingPath, and implement build so missing required fields return the matching error. A built Request should keep body as None for now.",
+    "instructions": "Add RequestBuilder::path(self, path: impl Into<String>) -> Self, define BuildError with MissingMethod and MissingPath, and implement build so missing required fields return the matching error. A built Request should keep body as None for now. Derive Debug, Clone, PartialEq, Eq for BuildError. When both are missing, return MissingMethod first.",
     "files": [
       {
         "path": "src/lib.rs",
         "role": "editable",
-        "content": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Request {\n    pub method: String,\n    pub path: String,\n    pub body: Option<String>,\n}\n\n#[derive(Debug, Clone, Default, PartialEq, Eq)]\npub struct RequestBuilder {\n    method: Option<String>,\n    path: Option<String>,\n}\n\nimpl RequestBuilder {\n    pub fn new() -> Self {\n        Self::default()\n    }\n\n    pub fn method(mut self, method: impl Into<String>) -> Self {\n        self.method = Some(method.into());\n        self\n    }\n}\n\n// Continue from the previous lesson.\n// TODO: add path, build, and specific BuildError variants.\n"
+        "content": "#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Request {\n    pub method: String,\n    pub path: String,\n    pub body: Option<String>,\n}\n\n#[derive(Debug, Clone, Default, PartialEq, Eq)]\npub struct RequestBuilder {\n    method: Option<String>,\n    path: Option<String>,\n}\n\nimpl RequestBuilder {\n    pub fn new() -> Self {\n        Self::default()\n    }\n\n    pub fn method(mut self, method: impl Into<String>) -> Self {\n        self.method = Some(method.into());\n        self\n    }\n}\n"
       },
       {
         "path": "tests/public.rs",
         "role": "test",
-        "content": "use rust_daily_lesson::{BuildError, Request, RequestBuilder};\n\n#[test]\nfn builds_complete_request() {\n    assert_eq!(\n        RequestBuilder::new().method(\"GET\").path(\"/health\").build(),\n        Ok(Request {\n            method: \"GET\".to_owned(),\n            path: \"/health\".to_owned(),\n            body: None,\n        })\n    );\n}\n\n#[test]\nfn reports_missing_fields() {\n    assert_eq!(\n        RequestBuilder::new().path(\"/health\").build(),\n        Err(BuildError::MissingMethod)\n    );\n    assert_eq!(\n        RequestBuilder::new().method(\"GET\").build(),\n        Err(BuildError::MissingPath)\n    );\n}\n"
+        "content": "use rust_daily_lesson::{BuildError, Request, RequestBuilder};\n\n#[test]\nfn builds_complete_request() {\n    assert_eq!(\n        RequestBuilder::new().method(\"GET\").path(\"/health\").build(),\n        Ok(Request {\n            method: \"GET\".to_owned(),\n            path: \"/health\".to_owned(),\n            body: None,\n        })\n    );\n}\n\n#[test]\nfn reports_missing_fields() {\n    assert_eq!(\n        RequestBuilder::new().path(\"/health\").build(),\n        Err(BuildError::MissingMethod)\n    );\n    assert_eq!(\n        RequestBuilder::new().method(\"GET\").build(),\n        Err(BuildError::MissingPath)\n    );\n}\n\n#[test]\nfn missing_method_takes_priority_and_path_accepts_owned_strings() {\n    assert_eq!(\n        RequestBuilder::new().build(),\n        Err(BuildError::MissingMethod)\n    );\n    let request = RequestBuilder::new()\n        .path(String::from(\"/items\"))\n        .method(\"POST\")\n        .build()\n        .unwrap();\n    assert_eq!(request.path, \"/items\");\n    assert_eq!(request.method, \"POST\");\n}\n"
       }
     ],
     "hints": [
@@ -57,8 +57,8 @@
             {
               "type": "source_includes",
               "requiredSnippets": [
-                "ok_or(BuildError::MissingMethod)",
-                "ok_or(BuildError::MissingPath)"
+                "MissingMethod",
+                "MissingPath"
               ],
               "forbiddenSnippets": [
                 "Incomplete",

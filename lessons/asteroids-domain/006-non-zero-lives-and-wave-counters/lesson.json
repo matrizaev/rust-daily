@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 2,
+  "id": "non-zero-lives-and-wave-counters-070",
+  "arcId": "asteroids-domain",
+  "arcTitle": "Asteroids game domain",
+  "order": 74,
+  "day": 6,
+  "arcLength": 21,
+  "title": "Non-zero lives and wave counters",
+  "conceptId": "non-zero-lives-and-wave-counters",
+  "difficulty": "easy",
+  "estimatedMinutes": 9,
+  "scenario": "A player session counts remaining lives and the current wave. Losing the last life must be the terminal game-over outcome, never a zero counter, and the wave must never overflow, so both counters need non-zero representations enforced at validation time and total transitions.",
+  "instructions": "In src/domain/lives_wave.rs add NonZeroLives (wrapping std::num::NonZeroU8) with new, value, and lose_one returning LifeLoss, and Wave (wrapping std::num::NonZeroU32) with FIRST, new, value, and next. Derive Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord for NonZeroLives, Wave. Derive Debug, Clone, Copy, PartialEq, Eq for LifeLoss. Both new functions return Option<Self>. Use LifeLoss::Remaining(NonZeroLives) or LifeLoss::GameOver. Wave::next returns None on overflow.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/domain/score.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/score.rs"
+    },
+    {
+      "path": "src/domain/lives_wave.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/domain/lives_wave.rs"
+    },
+    {
+      "path": "src/domain/ship.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/ship.rs"
+    },
+    {
+      "path": "src/domain/weapon.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/weapon.rs"
+    },
+    {
+      "path": "src/domain/asteroid.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/asteroid.rs"
+    },
+    {
+      "path": "src/domain/player.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/player.rs"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/domain/session.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Wrap std::num::NonZeroU8 / NonZeroU32 in your own newtypes so the zero value cannot be represented."
+    },
+    {
+      "level": 2,
+      "body": "lose_one returns LifeLoss::Remaining when lives remain and LifeLoss::GameOver when the last life is lost; Wave::next returns None when checked_add would overflow."
+    },
+    {
+      "level": 3,
+      "body": "The reference approach for this lesson."
+    }
+  ],
+  "completionExplanation": "The last life produces GameOver. Keeping the count nonzero prevents an active ship from being represented with zero lives.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "tuple_struct_fields",
+            "structName": "NonZeroLives",
+            "requiredTypes": [
+              "NonZeroU8"
+            ]
+          },
+          {
+            "type": "tuple_struct_fields",
+            "structName": "Wave",
+            "requiredTypes": [
+              "NonZeroU32"
+            ]
+          },
+          {
+            "type": "enum_unit_variants",
+            "enumName": "LifeLoss",
+            "requiredVariants": [
+              "Remaining",
+              "GameOver"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "lives-private-field",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "forbiddenDiagnostics": [
+              "has no field named"
+            ],
+            "sourcePath": "compile_fail/lives_private_field.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 2,
+  "id": "invalidate-routes-when-an-actor-moves-167",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 157,
+  "day": 43,
+  "arcLength": 53,
+  "title": "Invalidate routes when an actor moves",
+  "conceptId": "invalidate-routes-when-an-actor-moves",
+  "difficulty": "advanced",
+  "estimatedMinutes": 9,
+  "scenario": "A stale route from the navigation service can look current when an actor moves away and returns to the original position.",
+  "instructions": "Make Actor::relocate return Option<MovementOutcome>. Call bump_route_revision before actual movement only. On overflow, preserve position and return None. Map None to RevisionExhausted in ActionError and RouteApplyError. In apply_route compare revisions alone after generation and liveness checks. Keep origin for path geometry.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Handle unchanged movement before trying to increment. Apply this rule to direct and routed movement alike."
+    },
+    {
+      "level": 2,
+      "body": "Use ? on the checked bump before writing position. Convert the optional relocation to a Result at each call site."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "An actor can revisit an old position. A monotonic revision identifies movement history even when coordinates repeat.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "std"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

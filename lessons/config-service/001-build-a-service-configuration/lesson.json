@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 2,
+  "id": "build-a-service-configuration-001",
+  "arcId": "config-service",
+  "arcTitle": "Configure a small service",
+  "order": 1,
+  "day": 1,
+  "arcLength": 4,
+  "title": "Build a service configuration",
+  "conceptId": "build-a-service-configuration",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "scenario": "A service needs a configuration that it can keep after startup. Most deployments use the same local settings.",
+  "instructions": "Define Config with owned fields: service_url: String, max_connections: usize, and use_tls: bool. Make all fields public. Implement Default for Config. Use http://localhost:8080, 32 max connections, and false for use_tls. Derive Debug, Clone, PartialEq, Eq for Config.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part2_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part2_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Define the owned fields first. Return a struct literal from default()."
+    },
+    {
+      "level": 2,
+      "body": "Use an owned String for the URL. Inside default(), use Self to construct the three fields."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Default gives callers a clear starting point while keeping each field explicit. It is useful when most configuration values are optional overrides.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "impl_trait_for_type",
+            "traitName": "Default",
+            "typeName": "Config"
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "fn default",
+              "localhost"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 2,
+  "id": "implement-an-async-use-case-over-the-port-055",
+  "arcId": "register-user-use-case",
+  "arcTitle": "Register users across service boundaries",
+  "order": 57,
+  "day": 4,
+  "arcLength": 10,
+  "title": "Implement an async use case over the port",
+  "conceptId": "implement-an-async-use-case-over-the-port",
+  "difficulty": "medium",
+  "estimatedMinutes": 9,
+  "scenario": "A competing registration can claim an email after the availability check. Treat a conflict at save time as the same duplicate rejection.",
+  "instructions": "In the application module add RegisterUserError and implement async register_user over UserRepository. Check for an existing email, then save NewUser. Return DuplicateEmail for an existing email or a conflict during save. Propagate other repository errors in Repository(RepositoryError). Derive From for Repository and keep the repository cause. Derive Debug, Clone, Copy, Error, PartialEq, Eq for RegisterUserError.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Await each repository operation at the application boundary."
+    },
+    {
+      "level": 2,
+      "body": "Keep DuplicateEmail as an application-level outcome."
+    },
+    {
+      "level": 3,
+      "body": "Do not convert repository errors into strings."
+    }
+  ],
+  "completionExplanation": "The use case coordinates asynchronous persistence while staying generic over the repository implementation.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "function_signature",
+            "functionName": "register_user",
+            "requiredSignatureIncludes": [
+              "async fn register_user",
+              "Result<UserId, RegisterUserError>"
+            ]
+          },
+          {
+            "type": "derived_trait_for_type",
+            "traitName": "thiserror::Error",
+            "typeName": "RegisterUserError"
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

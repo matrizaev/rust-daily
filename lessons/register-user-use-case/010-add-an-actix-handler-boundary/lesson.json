@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 2,
+  "id": "add-an-actix-handler-boundary-059",
+  "arcId": "register-user-use-case",
+  "arcTitle": "Register users across service boundaries",
+  "order": 63,
+  "day": 10,
+  "arcLength": 10,
+  "title": "Add an Actix handler boundary",
+  "conceptId": "add-an-actix-handler-boundary",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "A handler adapter should translate request DTOs, call timeout-aware application code, and return response data without pushing HTTP concepts into domain code.",
+  "instructions": "In adapters add public async register_user_handler<R: UserRepository + 'static> accepting web::Data<R> and web::Json<RegisterUserDto> and returning impl Responder. Delegate to handle_register_user. Convert the status with StatusCode::from_u16, falling back to 500, and forward the response body.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Let handle_register_user validate the DTO. Build an HttpResponse using the safe status and body."
+    },
+    {
+      "level": 2,
+      "body": "Use get_ref() on web::Data and into_inner() on web::Json. Await the adapter once and pass its body to HttpResponse::build(status)."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The arc ends with cancellation-aware async application code and a thin Actix boundary that preserves module ownership.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "register_user_handler",
+              "handle_register_user",
+              "Data",
+              "Json"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

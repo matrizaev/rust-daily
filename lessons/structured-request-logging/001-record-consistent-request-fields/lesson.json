@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 2,
+  "id": "record-consistent-request-fields-060",
+  "arcId": "structured-request-logging",
+  "arcTitle": "Trace registration requests",
+  "order": 64,
+  "day": 1,
+  "arcLength": 5,
+  "title": "Record consistent request fields",
+  "conceptId": "record-consistent-request-fields",
+  "difficulty": "easy",
+  "estimatedMinutes": 7,
+  "scenario": "Useful logs carry fields such as request_id and attempt count so operators can filter and correlate events.",
+  "instructions": "Implement log_request_received(request_id: &str) with tracing::info!. Record event_name = \"request.received\" and request_id as structured fields instead of formatting them into the message. Add log_request_started with request_id, optional user_id, and attempt parameters. Emit event_name, request_id, user_id, and attempt as separate tracing fields. Continue in the same registration project. For request.started use user_id: Option<&str> with \"anonymous\" for None and attempt: u32.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part80_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part80_public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Use the same field names across events."
+    },
+    {
+      "level": 2,
+      "body": "Record anonymous when no user id exists."
+    },
+    {
+      "level": 3,
+      "body": "Keep numeric values as numbers instead of formatting them into text."
+    }
+  ],
+  "completionExplanation": "Request metadata is now queryable by stable field names across tracing backends.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "request.started",
+              "request.received",
+              "anonymous"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

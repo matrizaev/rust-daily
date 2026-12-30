@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "id": "bound-the-registration-attempt-057",
+  "arcId": "register-user-use-case",
+  "arcTitle": "Register users across service boundaries",
+  "order": 60,
+  "day": 7,
+  "arcLength": 10,
+  "title": "Bound the registration attempt",
+  "conceptId": "bound-the-registration-attempt",
+  "difficulty": "medium",
+  "estimatedMinutes": 10,
+  "scenario": "A slow storage service can leave a caller waiting. Give registration a deadline without hiding the difference between a timeout and a duplicate email.",
+  "instructions": "Add RegisterUserError::TimedOut and register_user_with_timeout to application. Accept a repository, command and Duration. Use tokio::time::timeout around register_user. Return other outcomes unchanged.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Map the outer elapsed error to TimedOut. Preserve the inner result."
+    },
+    {
+      "level": 2,
+      "body": "Await timeout(duration, register_user(...)). Map the outer error and use ? once to return the inner result intact."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A timeout states that waiting ended. It cannot guarantee that a storage operation did not finish.",
+  "validation": {
+    "mode": "backend-cargo-test",
+    "timeoutMs": 10000,
+    "dependencySet": "advanced"
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

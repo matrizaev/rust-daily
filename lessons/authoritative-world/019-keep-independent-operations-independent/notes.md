@@ -1,0 +1,1 @@
+ActorLife moves the potential drop into the dead state as part of the hit. Collection consumes that item only after its own authorization and validation. A rejected claim cannot undo a hit or consume the item.

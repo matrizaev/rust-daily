@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "id": "validate-a-promotion-rate-146",
+  "arcId": "money-value-object",
+  "arcTitle": "Money and pricing",
+  "order": 25,
+  "day": 6,
+  "arcLength": 11,
+  "title": "Validate a promotion rate",
+  "conceptId": "validate-a-promotion-rate",
+  "difficulty": "easy",
+  "estimatedMinutes": 8,
+  "scenario": "A pricing service receives promotion rates as u16 input. An invalid rate must never reach a calculation.",
+  "instructions": "Define a public tuple struct Percentage with a private u8 field and value(self) -> u8. Implement TryFrom<u16>, accepting 0 through 100 inclusive and returning PercentageError::OutOfRange otherwise. Derive Debug, Clone, Copy, PartialEq and Eq for both types.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "role": "test",
+      "path": "tests/contract.rs",
+      "sourcePath": "tests/contract.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Store only valid values in the private u8 field."
+    },
+    {
+      "level": 2,
+      "body": "Validate before casting from u16."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "Percentage establishes a compact 0–100 invariant for promotion rates, so invalid campaign input cannot flow into pricing calculations.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "TryFrom<u16>"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "percentage-direct-construction",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/percentage_direct_construction.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

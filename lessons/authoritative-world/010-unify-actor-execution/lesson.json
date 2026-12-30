@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 2,
+  "id": "unify-actor-execution-110",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 124,
+  "day": 10,
+  "arcLength": 53,
+  "title": "Unify actor execution",
+  "conceptId": "unify-actor-execution",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Human and automated controllers submit the same attack. Route both sources of input through one world operation.",
+  "instructions": "Move ActorId to the crate root and observation into world so Actor and lookups can become private. Move Intent to a private inline control module, re-export it and replace submit_attack with World::submit(controller, intent). Resolve the source, then delegate to execute_intent and the existing attack. Keep policy separate from execution. Derive Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord for ActorId. After the move, lib.rs owns ActorId, world::observation owns the views and world::control owns Intent. Keep the existing public re-exports.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Keep submit_move intact while directing both policy and user attacks to the same method."
+    },
+    {
+      "level": 2,
+      "body": "Use a match on Intent in execute_intent. submit resolves identity, and the private attack still receives two actor IDs."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A policy can propose the same intent as a human without special access to the world. Both submit under their assigned ControllerId, which identifies a controller but does not authenticate it. The trusted host must bind callers to their identities; the simulation resolves the actor and owns every gameplay decision.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "std",
+        "cases": [
+          {
+            "name": "no-direct-intent-execution",
+            "expectedDiagnostics": [
+              "method `execute_intent` is private"
+            ],
+            "sourcePath": "compile_fail/no_direct_intent_execution.rs"
+          },
+          {
+            "name": "no-direct-actor-storage",
+            "expectedDiagnostics": [
+              "field `actors` of struct `World` is private"
+            ],
+            "sourcePath": "compile_fail/no_direct_actor_storage.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

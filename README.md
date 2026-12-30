@@ -17,7 +17,7 @@ Terra was used for implementation.
 
 ## What It Teaches
 
-The current curriculum contains 140 lessons across 19 progressive arcs. It
+The current curriculum contains 167 lessons across 15 progressive arcs. It
 covers ownership and borrowing, domain modeling, iterators, error design,
 conversions, API boundaries, testing, async Rust, structured logging, and
 selected ecosystem crates such as Tokio, Serde, thiserror, tracing, and Actix.

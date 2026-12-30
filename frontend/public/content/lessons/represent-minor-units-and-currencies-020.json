@@ -1,0 +1,116 @@
+{
+  "id": "represent-minor-units-and-currencies-020",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Define Currency with Usd, Eur and Gbp. Return uppercase ISO codes from code(self) -> &'static str. Define a public Money struct with private amount (u64 minor units) and currency (Currency) fields. Expose Money::new(amount: u64, currency: Currency) -> Self and accessor methods amount(&self) -> u64 and currency(&self) -> Currency. Derive Debug, Clone, Copy, PartialEq, Eq for Currency, Money.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "// Represent minor units and currencies\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::Currency;\n\n#[test]\nfn currency_variants() {\n    assert_ne!(Currency::Usd, Currency::Eur);\n    assert_ne!(Currency::Eur, Currency::Gbp);\n}\n\n#[test]\nfn currency_codes_are_stable_iso_values() {\n    let code: fn(Currency) -> &'static str = Currency::code;\n    assert_eq!(code(Currency::Usd), \"USD\");\n    assert_eq!(Currency::Eur.code(), \"EUR\");\n    assert_eq!(Currency::Gbp.code(), \"GBP\");\n}\n"
+      },
+      {
+        "path": "tests/part39_public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::{Currency, Money};\n\n#[test]\nfn money_constructor_and_accessors() {\n    let money = Money::new(100, Currency::Gbp);\n\n    assert_eq!(money.amount(), 100);\n    assert_eq!(money.currency(), Currency::Gbp);\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Put the constructor and accessors inside an impl Money block."
+      },
+      {
+        "level": 2,
+        "body": "new should return Self. The accessors should borrow self and return copyable values."
+      },
+      {
+        "level": 3,
+        "body": "A canonical solution keeps the fields private and exposes a narrow public API.",
+        "solutionCode": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum Currency {\n    Usd,\n    Eur,\n    Gbp,\n}\n\nimpl Currency {\n    pub fn code(self) -> &'static str {\n        match self {\n            Self::Usd => \"USD\",\n            Self::Eur => \"EUR\",\n            Self::Gbp => \"GBP\",\n        }\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct Money {\n    amount: u64,\n    currency: Currency,\n}\n\nimpl Money {\n    pub fn new(amount: u64, currency: Currency) -> Self {\n        Self { amount, currency }\n    }\n\n    pub fn amount(&self) -> u64 {\n        self.amount\n    }\n\n    pub fn currency(&self) -> Currency {\n        self.currency\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "A constructor and read-only accessors give callers the operations they need while keeping the representation under the type's control. That makes later validation and checked operations possible without changing every call site.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "impl_method",
+              "implFor": "Money",
+              "methodName": "new",
+              "requiredSignatureIncludes": [
+                "fn new",
+                "amount: u64",
+                "currency: Currency",
+                "Self"
+              ]
+            },
+            {
+              "type": "impl_method",
+              "implFor": "Money",
+              "methodName": "amount",
+              "requiredSignatureIncludes": [
+                "fn amount",
+                "&self",
+                "u64"
+              ]
+            },
+            {
+              "type": "impl_method",
+              "implFor": "Money",
+              "methodName": "currency",
+              "requiredSignatureIncludes": [
+                "fn currency",
+                "&self",
+                "Currency"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        },
+        {
+          "mode": "backend-compile-fail",
+          "timeoutMs": 10000,
+          "dependencySet": "std",
+          "cases": [
+            {
+              "name": "money-direct-fields",
+              "expectedDiagnostics": [
+                "private"
+              ],
+              "forbiddenDiagnostics": [
+                "no field"
+              ],
+              "path": "compile_fail/money_direct_fields.rs",
+              "content": "use rust_daily_lesson::{Currency, Money};\n\nfn main() {\n    let value = Money::new(500, Currency::Usd);\n    let _ = value.amount;\n}\n"
+            },
+            {
+              "name": "money-private-currency",
+              "expectedDiagnostics": [
+                "private"
+              ],
+              "forbiddenDiagnostics": [
+                "no field"
+              ],
+              "path": "compile_fail/money_private_currency.rs",
+              "content": "use rust_daily_lesson::{Currency, Money};\n\nfn main() {\n    let value = Money::new(500, Currency::Usd);\n    let _ = value.currency;\n}\n"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "id": "specify-the-async-registration-port-054",
+  "arcId": "register-user-use-case",
+  "arcTitle": "Register users across service boundaries",
+  "order": 56,
+  "day": 3,
+  "arcLength": 10,
+  "title": "Specify the async registration port",
+  "conceptId": "specify-the-async-registration-port",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "Registration needs to check an email and save a user through an asynchronous repository whose futures can run on a worker thread.",
+  "instructions": "Extend application with a non-exhaustive RepositoryError for Unavailable and Conflict. Derive Debug, Clone, Copy, PartialEq, Eq and thiserror::Error. Give each variant a message. Define UserRepository: Send + Sync with email_exists(&self, email: &str) and save(&self, user: NewUser) returning Send futures for Result<bool, RepositoryError> and Result<UserId, RepositoryError>.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Persistence operations are asynchronous, but a public trait should state the Send bound of each returned future."
+    },
+    {
+      "level": 2,
+      "body": "Use return-position impl Future<Output = Result<...>> + Send in the trait."
+    },
+    {
+      "level": 3,
+      "body": "Concrete implementations can still use async fn."
+    }
+  ],
+  "completionExplanation": "The application owns an async persistence contract whose returned futures are explicitly safe to move between runtime worker threads.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "UserRepository",
+              "Send",
+              "Sync"
+            ]
+          },
+          {
+            "type": "derived_trait_for_type",
+            "traitName": "thiserror::Error",
+            "typeName": "RepositoryError"
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

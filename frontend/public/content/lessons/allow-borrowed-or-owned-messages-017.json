@@ -1,0 +1,76 @@
+{
+  "id": "allow-borrowed-or-owned-messages-017",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Keep the existing log view and level code, then define LogMessage<'a> with public text: Cow<'a, str>. Import Cow from std::borrow. Implement LogMessage::normalized(text: &'a str) -> Self. Replace tabs with spaces, borrowing when no replacement is needed. Derive Debug, Clone, PartialEq, Eq for LogMessage.",
+    "files": [
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogView<'a> {\n    pub entries: &'a [LogEntry<'a>],\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum LogLevel {\n    Info,\n    Warn,\n    Error,\n}\n\npub fn alert_priority(level: LogLevel) -> u8 {\n    match level {\n        LogLevel::Info => 0,\n        LogLevel::Warn => 1,\n        LogLevel::Error => 2,\n    }\n}\n\nimpl<'a> LogView<'a> {\n    pub fn first_message(&self, level: &str) -> Option<&'a str> {\n        self.entries.iter().find(|entry| entry.level == level).map(|entry| entry.message)\n    }\n}\n\nimpl LogLevel {\n    pub fn parse(level: &str) -> Option<Self> {\n        match level {\n            \"INFO\" => Some(Self::Info),\n            \"WARN\" => Some(Self::Warn),\n            \"ERROR\" => Some(Self::Error),\n            _ => None,\n        }\n    }\n}\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use std::borrow::Cow;\n\nuse rust_daily_lesson::LogMessage;\n\n#[test]\nfn log_message_can_borrow_or_own_text() {\n    let borrowed = LogMessage {\n        text: Cow::Borrowed(\"started\"),\n    };\n    let owned = LogMessage {\n        text: Cow::Owned(\"normalized\".to_owned()),\n    };\n\n    assert_eq!(borrowed.text, \"started\");\n    assert_eq!(owned.text, \"normalized\");\n}\n"
+      },
+      {
+        "path": "tests/behavior.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::LogMessage;\nuse std::borrow::Cow;\n#[test]\nfn leaves_unchanged_text_borrowed_and_replaces_each_tab() {\n    let plain = String::from(\"  two words  \");\n    let normalized = LogMessage::normalized(&plain);\n    assert!(matches!(normalized.text, Cow::Borrowed(s) if std::ptr::eq(s, plain.as_str())));\n    assert!(matches!(LogMessage::normalized(\"a\\t\\tb\\t\").text, Cow::Owned(s) if s==\"a  b \"));\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Cow means clone-on-write and lives in std::borrow."
+      },
+      {
+        "level": 2,
+        "body": "The borrowed form for text is str, so the field type is Cow<'a, str>."
+      },
+      {
+        "level": 3,
+        "body": "This is useful when most data can be borrowed but a few cases need ownership.",
+        "solutionCode": "use std::borrow::Cow;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogEntry<'a> {\n    pub level: &'a str,\n    pub message: &'a str,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub struct LogView<'a> {\n    pub entries: &'a [LogEntry<'a>],\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum LogLevel {\n    Info,\n    Warn,\n    Error,\n}\n\npub fn alert_priority(level: LogLevel) -> u8 {\n    match level {\n        LogLevel::Info => 0,\n        LogLevel::Warn => 1,\n        LogLevel::Error => 2,\n    }\n}\n\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct LogMessage<'a> {\n    pub text: Cow<'a, str>,\n}\n\nimpl<'a> LogMessage<'a> {\n    pub fn normalized(text: &'a str) -> Self {\n        let text = if text.contains('\\t') {\n            Cow::Owned(text.replace('\\t', \" \"))\n        } else {\n            Cow::Borrowed(text)\n        };\n        Self { text }\n    }\n}\n\nimpl<'a> LogView<'a> {\n    pub fn first_message(&self, level: &str) -> Option<&'a str> {\n        self.entries.iter().find(|entry| entry.level == level).map(|entry| entry.message)\n    }\n}\n\nimpl LogLevel {\n    pub fn parse(level: &str) -> Option<Self> {\n        match level {\n            \"INFO\" => Some(Self::Info),\n            \"WARN\" => Some(Self::Warn),\n            \"ERROR\" => Some(Self::Error),\n            _ => None,\n        }\n    }\n}\n"
+      }
+    ],
+    "completionExplanation": "Cow lets the API accept borrowed text by default while still supporting owned normalized messages. It avoids unnecessary allocation without giving up flexibility.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "struct_fields",
+              "structName": "LogMessage",
+              "requiredFields": [
+                {
+                  "name": "text",
+                  "typeIncludes": [
+                    "Cow",
+                    "str"
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "Cow",
+                "str"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

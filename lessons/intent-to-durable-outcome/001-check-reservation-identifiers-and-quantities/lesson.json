@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 2,
+  "id": "check-reservation-identifiers-and-quantities-088",
+  "arcId": "intent-to-durable-outcome",
+  "arcTitle": "Intent to durable outcome",
+  "order": 100,
+  "day": 1,
+  "arcLength": 15,
+  "title": "Check reservation identifiers and quantities",
+  "conceptId": "check-reservation-identifiers-and-quantities",
+  "difficulty": "advanced",
+  "estimatedMinutes": 8,
+  "scenario": "Reservation input uses signed database IDs and unsigned quantities. Reject invalid values before any stock lookup.",
+  "instructions": "Create public inline domain with ItemId(NonZeroI64) and Quantity(NonZeroU32). Provide new returning Option and value for each. Accept only positive values. Declare public application and inline infrastructure and adapter modules. Declare public controlled_repository, inventory_row and sqlite_repository files in infrastructure and reservation_response in adapter. Leave those files empty. Derive Debug, Clone, Copy, PartialEq, Eq for ItemId, Quantity. Declare the application file as pub mod application; infrastructure and adapter are inline modules whose child modules are separate files.",
+  "files": [
+    {
+      "path": "src/application.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/application.rs"
+    },
+    {
+      "path": "src/adapter/reservation_response.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/adapter/reservation_response.rs"
+    },
+    {
+      "path": "src/infrastructure/controlled_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/controlled_repository.rs"
+    },
+    {
+      "path": "src/infrastructure/inventory_row.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/inventory_row.rs"
+    },
+    {
+      "path": "src/infrastructure/sqlite_repository.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/infrastructure/sqlite_repository.rs"
+    },
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Filter out negative IDs after checking for zero."
+    },
+    {
+      "level": 2,
+      "body": "NonZeroI64 can still hold a negative value. Use filter before mapping the inner value into ItemId."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A stock service should reject unusable identifiers and quantities before touching storage.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "pub mod application;",
+              "pub mod infrastructure",
+              "pub mod adapter",
+              "pub mod controlled_repository;",
+              "pub mod inventory_row;",
+              "pub mod sqlite_repository;",
+              "pub mod reservation_response;"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

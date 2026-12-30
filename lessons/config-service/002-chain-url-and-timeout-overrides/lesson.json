@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 2,
+  "id": "chain-url-and-timeout-overrides-002",
+  "arcId": "config-service",
+  "arcTitle": "Configure a small service",
+  "order": 2,
+  "day": 2,
+  "arcLength": 4,
+  "title": "Chain URL and timeout overrides",
+  "conceptId": "chain-url-and-timeout-overrides",
+  "difficulty": "easy",
+  "estimatedMinutes": 6,
+  "scenario": "Some deployments need a request timeout while others should inherit the platform default. The type should make that optionality explicit.",
+  "instructions": "Add Config::with_service_url(self, service_url: impl Into<String>) -> Self. Update the field and return self. Add timeout_seconds: Option<u64> to Config. Use None in Default. Add with_timeout(self, seconds: u64) -> Self. Preserve unrelated settings in either order.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    },
+    {
+      "path": "tests/part4_public.rs",
+      "role": "test",
+      "sourcePath": "tests/part4_public.rs"
+    },
+    {
+      "path": "tests/behavior.rs",
+      "role": "test",
+      "sourcePath": "tests/behavior.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Option<T> represents a value that may be present or absent."
+    },
+    {
+      "level": 2,
+      "body": "A timeout expressed in seconds can be a u64."
+    },
+    {
+      "level": 3,
+      "body": "None is clearer than a magic value such as 0 when no timeout is configured."
+    }
+  ],
+  "completionExplanation": "Option makes absence part of the type instead of encoding it with a sentinel value. Callers must handle both configured and not-configured cases.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "struct_fields",
+            "structName": "Config",
+            "requiredFields": [
+              {
+                "name": "timeout_seconds",
+                "typeIncludes": [
+                  "Option",
+                  "u64"
+                ]
+              }
+            ]
+          },
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "timeout_seconds",
+              "None"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

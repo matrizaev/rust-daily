@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 2,
+  "id": "capture-the-exact-post-hit-state-137",
+  "arcId": "authoritative-world",
+  "arcTitle": "The Authoritative World",
+  "order": 159,
+  "day": 45,
+  "arcLength": 53,
+  "title": "Capture the exact post-hit state",
+  "conceptId": "capture-the-exact-post-hit-state",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "The target can disappear before a combat log consumes the hit. Keep the exact outcome independent of subsequent world state.",
+  "instructions": "Work in world::attack and the crate root. Move the post-hit conversion into World::attack. Match the same life_after used for the world write to derive PostHitState without exposing loot. Remove the old post_hit_state helper. Write a cfg(test) regression named hit_survives_removal in the crate root proving an AppliedAttack survives removal of its target. Call remove on the world, then check damage() and target_state() on the saved hit.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "src/policy.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/policy.rs"
+    },
+    {
+      "path": "src/worker.rs",
+      "role": "readonly",
+      "sourcePath": "starter/src/worker.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Keep the outcome outside the world and assert its fields after removing the actor."
+    },
+    {
+      "level": 2,
+      "body": "Keep the AppliedAttack value from the result, remove its target and inspect damage() and target_state() on the saved value."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "A stored combat report describes the committed hit even when an actor is later removed.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "#[test]",
+              "remove(",
+              "target_state()",
+              ".remove(",
+              ".damage()"
+            ],
+            "forbiddenSnippets": [
+              "fn post_hit_state"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "hit_survives_removal",
+            "requiredSignatureIncludes": [
+              "hit_survives_removal"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "std"
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}

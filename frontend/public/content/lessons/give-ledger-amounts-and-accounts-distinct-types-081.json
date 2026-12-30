@@ -1,0 +1,91 @@
+{
+  "id": "give-ledger-amounts-and-accounts-distinct-types-081",
+  "schemaVersion": 2,
+  "detail": {
+    "instructions": "Write AccountId(u32) with new and value, plus Money(u64) with from_cents and cents. Keep both fields private. Declare private account, request, preparation, commit and pipeline modules and re-export each public API with pub use name::*. Derive Debug, Clone, Copy, PartialEq, Eq, Hash for AccountId. Derive Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord for Money. These declarations connect the empty files for the five stages. Each will become editable while this root file stays read-only.",
+    "files": [
+      {
+        "path": "src/account.rs",
+        "role": "readonly",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "src/request.rs",
+        "role": "readonly",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "src/preparation.rs",
+        "role": "readonly",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "src/commit.rs",
+        "role": "readonly",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "src/pipeline.rs",
+        "role": "readonly",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "src/lib.rs",
+        "role": "editable",
+        "content": "// Give ledger amounts and accounts distinct types\n"
+      },
+      {
+        "path": "tests/public.rs",
+        "role": "test",
+        "content": "use rust_daily_lesson::*;\n\n#[test]\nfn checks_behavior() {\n    assert_eq!(AccountId::new(42).value(),42);\n    assert_eq!(Money::from_cents(u64::MAX).cents(),u64::MAX);\n}\n"
+      }
+    ],
+    "hints": [
+      {
+        "level": 1,
+        "body": "Use separate tuple structs with const constructors. Each declared module starts empty."
+      },
+      {
+        "level": 2,
+        "body": "Keep each numeric field private. Declare every file with mod and re-export its public items at the crate root."
+      },
+      {
+        "level": 3,
+        "body": "Compare the reference solution with your implementation.",
+        "solutionCode": "/// Identifies one account held by the ledger.\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]\npub struct AccountId(u32);\n\nimpl AccountId {\n    pub const fn new(value: u32) -> Self {\n        Self(value)\n    }\n\n    pub const fn value(self) -> u32 {\n        self.0\n    }\n}\n\n/// An amount in whole cents. Money carries no sign; direction comes from the\n/// transfer that moves it.\n#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]\npub struct Money(u64);\n\nimpl Money {\n    pub const fn from_cents(cents: u64) -> Self {\n        Self(cents)\n    }\n\n    pub const fn cents(self) -> u64 {\n        self.0\n    }\n}\n\nmod account;\npub use account::*;\nmod request;\npub use request::*;\nmod preparation;\npub use preparation::*;\nmod commit;\npub use commit::*;\nmod pipeline;\npub use pipeline::*;\n"
+      }
+    ],
+    "completionExplanation": "A transfer takes two identifiers and a monetary amount. Distinct types prevent a numeric amount being passed as an account ID.",
+    "validation": {
+      "mode": "all",
+      "validations": [
+        {
+          "mode": "structural",
+          "timeoutMs": 10000,
+          "checks": [
+            {
+              "type": "source_includes",
+              "requiredSnippets": [
+                "mod account;",
+                "mod request;",
+                "mod preparation;",
+                "mod commit;",
+                "mod pipeline;",
+                "pub use account::*",
+                "pub use request::*",
+                "pub use preparation::*",
+                "pub use commit::*",
+                "pub use pipeline::*"
+              ]
+            }
+          ]
+        },
+        {
+          "mode": "backend-cargo-test",
+          "timeoutMs": 10000,
+          "dependencySet": "std"
+        }
+      ]
+    }
+  }
+}

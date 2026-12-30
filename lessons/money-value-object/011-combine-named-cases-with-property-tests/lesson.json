@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 2,
+  "id": "combine-named-cases-with-property-tests-028",
+  "arcId": "money-value-object",
+  "arcTitle": "Money and pricing",
+  "order": 30,
+  "day": 11,
+  "arcLength": 11,
+  "title": "Combine named cases with property tests",
+  "conceptId": "combine-named-cases-with-property-tests",
+  "difficulty": "medium",
+  "estimatedMinutes": 8,
+  "scenario": "When discount validation regresses, maintainers need to distinguish no discount, a typical promotion, maximum discount, and invalid input. Named cases and generated ranges make diagnosis faster.",
+  "instructions": "Consolidate the two conversion tables into a local macro_rules! helper. Accept named input and expected-result pairs. Name the macro percentage_cases and invoke it with percentage_cases!. Include the case name in each failure and cover all six existing examples (0, 50, 100, 101, 150 and 1_000). Keep the display test, both properties and the maximum discount test.",
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "role": "editable",
+      "sourcePath": "starter/src/lib.rs"
+    },
+    {
+      "path": "tests/public.rs",
+      "role": "test",
+      "sourcePath": "tests/public.rs"
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "body": "Capture a case name as an ident and an input and expected result as expressions."
+    },
+    {
+      "level": 2,
+      "body": "Use stringify! on each name and repeat the tuples inside an array. The generated test can loop over the array."
+    },
+    {
+      "level": 3,
+      "body": "Compare the reference solution with your implementation."
+    }
+  ],
+  "completionExplanation": "The final suite combines readable promotion-rate examples, executable docs, and generated range coverage without hiding discount policy behind macro complexity.",
+  "validation": {
+    "mode": "all",
+    "validations": [
+      {
+        "mode": "structural",
+        "timeoutMs": 10000,
+        "checks": [
+          {
+            "type": "source_includes",
+            "requiredSnippets": [
+              "macro_rules!",
+              "percentage_cases!",
+              "proptest!",
+              "prop_assert_eq!"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "accepts_every_value_in_range",
+            "requiredSignatureIncludes": [
+              "..="
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "rejects_every_value_above_range",
+            "requiredSignatureIncludes": [
+              "..="
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "formats_percentages",
+            "requiredSignatureIncludes": [
+              "()"
+            ]
+          },
+          {
+            "type": "function_signature",
+            "functionName": "maximum_discount_preserves_currency",
+            "requiredSignatureIncludes": [
+              "()"
+            ]
+          }
+        ]
+      },
+      {
+        "mode": "backend-cargo-test",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced"
+      },
+      {
+        "mode": "backend-compile-fail",
+        "timeoutMs": 10000,
+        "dependencySet": "advanced",
+        "cases": [
+          {
+            "name": "percentage-direct-construction",
+            "expectedDiagnostics": [
+              "private"
+            ],
+            "sourcePath": "compile_fail/percentage_direct_construction.rs"
+          }
+        ]
+      }
+    ]
+  },
+  "author": {
+    "solutionPath": "solution",
+    "notesPath": "notes.md"
+  }
+}
